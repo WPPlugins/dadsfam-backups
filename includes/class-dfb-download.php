@@ -275,11 +275,11 @@ class DadsFam_Backups_Download {
 		if ( function_exists( 'session_write_close' ) ) {
 			@session_write_close();
 		}
-		@ini_set( 'zlib.output_compression', 'Off' );
+		@ini_set( 'zlib.output_compression', 'Off' ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Must turn PHP output compression off before streaming a backup file, or the download is corrupted.
 		if ( ! headers_sent() ) {
 			@header_remove( 'Content-Encoding' );
 		}
-		@set_time_limit( 0 );
+		@set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- A large backup download must not time out mid-stream.
 		ignore_user_abort( true );
 
 		if ( 416 === $r['status'] ) {

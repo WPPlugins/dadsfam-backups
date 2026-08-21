@@ -942,7 +942,7 @@ class DadsFam_Backups_Engine {
 		// step runs exactly once, and the fingerprint itself is chunked and
 		// resumes across requests, so a kill costs seconds, never the stage.
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 );
+			@set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- One backup slice may run longer than the default limit on large sites.
 		}
 		@ignore_user_abort( true );
 

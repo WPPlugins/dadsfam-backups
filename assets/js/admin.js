@@ -21,7 +21,9 @@
 		data = data || {};
 		data.action = action;
 		data.nonce = CFG.nonce;
-		return $.post(CFG.ajaxurl, data);
+		// Fall back to WordPress' own admin-ajax global if our localised
+		// config ever fails to load.
+		return $.post(CFG.ajaxurl || window.ajaxurl, data);
 	}
 
 	function verifyBackup($btn) {
