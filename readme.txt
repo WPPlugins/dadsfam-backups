@@ -1,10 +1,10 @@
 === DadsFam Backups ===
 Contributors: dadsfam
 Tags: backup, restore, database backup, migration, scheduled backup
-Requires at least: 5.6
-Tested up to: 7.0
-Requires PHP: 7.2
-Stable tag: 1.8.1
+Requires at least: 6.0
+Tested up to: 7.1
+Requires PHP: 8.0
+Stable tag: 1.8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -34,7 +34,30 @@ No nag screens, no crippled free version, no surprise server configuration. The 
 
 = Going further with Pro =
 
-[DadsFam Backups Pro](https://dadsfam.co.za/plugins/dadsfam-backups/) adds off-site storage (Amazon S3 and S3-compatible, FTP/FTPS, SFTP), encrypted off-site copies, automatic upload after every backup with remote retention, and hourly/twice-daily schedules.
+An optional commercial add-on, DadsFam Backups Pro, sends your backups off-site and keeps them there. It is a separate plugin and is not required — this plugin is complete on its own. It is at [plugins.dadsfam.co.za](https://plugins.dadsfam.co.za/).
+
+= A word about PRO =
+
+Right, let me be straight with you, because I hate being sold to as much as you do.
+
+Everything above is free and it stays free. Backing your site up on a schedule, restoring it, cloning it to a new domain, downloading the archive, verifying every backup is not corrupt — none of those are premium features. Those are things a backup plugin should just do, and if I put them behind a paywall I would be taking the mickey.
+
+There is a PRO add-on. It exists because I am a dad in Cape Town, and this is one of the things that puts food on the table at my house. That is the honest reason. Not "unlock your potential", not "supercharge your workflow". Just: if this plugin saved your site and you can spare it, PRO helps me keep building.
+
+What PRO adds is the stuff you only want once your backups need to live somewhere other than the same server as your site — sending each one off to Amazon S3, an FTP or SFTP box, Google Drive or OneDrive, encrypting those off-site copies, keeping a set number of them out there, and running on a tighter schedule. That is convenience and peace of mind. It is not the plugin working properly, because the plugin already works properly.
+
+So if the free one does everything you need, brilliant. Genuinely. Use it, and I hope it saves you the afternoon nobody wants — the one where the site is gone and there is no backup. If you get to the point where off-site copies would let you sleep easier, PRO is at plugins.dadsfam.co.za.
+
+Either way, thanks for using something I built. — Zak, DadsFam
+
+PRO adds:
+
+- Off-site backups to Amazon S3 and S3-compatible storage (Wasabi, Backblaze B2, DigitalOcean Spaces, MinIO)
+- FTP, FTPS and SFTP destinations
+- Google Drive and OneDrive
+- Encrypted off-site copies
+- Remote retention — keep a set number of backups off-site
+- More frequent, advanced backup schedules
 
 == Installation ==
 
@@ -66,6 +89,10 @@ Yes — that's the point of a restore. Always take a fresh backup first, and ide
 No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
+
+= 1.8.2 =
+* Added: a plain-English "A word about PRO" note in the readme — what stays free, why the optional add-on exists, and what it does. No features were moved behind a paywall.
+* Housekeeping: the readme now lists the current WordPress and PHP versions it is tested against, and the "learn more about Pro" link points at the live plugins site instead of a page that had moved. No code changes.
 
 = 1.8.1 =
 * Hardening: admin actions now fall back to WordPress' own admin-ajax address if the plugin's own settings object ever fails to load, so buttons keep working instead of silently doing nothing. No change to what the plugin does day to day.
