@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Exception messages are translated strings, escaped where they are displayed to the user.
 
-class DFB_Engine {
+class DadsFam_Backups_Engine {
 
 	/**
 	 * A job whose heartbeat is older than this (seconds) is treated as dead,
@@ -32,7 +32,7 @@ class DFB_Engine {
 	/**
 	 * Singleton.
 	 *
-	 * @var DFB_Engine
+	 * @var DadsFam_Backups_Engine
 	 */
 	private static $instance = null;
 
@@ -69,7 +69,7 @@ class DFB_Engine {
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_Engine
+	 * @return DadsFam_Backups_Engine
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -92,7 +92,7 @@ class DFB_Engine {
 		if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
 			return; // AJAX polls (live console, ticks) must never be drivers.
 		}
-		$job = get_option( DFB_OPT_JOB, false );
+		$job = get_option( DADSFAM_BACKUPS_OPT_JOB, false );
 		if ( ! is_array( $job ) || empty( $job['id'] ) || in_array( $job['stage'], array( 'complete', 'error' ), true ) ) {
 			return;
 		}
@@ -112,7 +112,7 @@ class DFB_Engine {
 			// heartbeat — worst case it just reports status and does nothing.
 			$this->tick();
 		} catch ( \Throwable $e ) { // tick() catches its own; belt and braces.
-			DFB_Logger::log( __( 'Heartbeat tick failed: ', 'dadsfam-backups' ) . $e->getMessage(), 'error' );
+			DadsFam_Backups_Logger::log( __( 'Heartbeat tick failed: ', 'dadsfam-backups' ) . $e->getMessage(), 'error' );
 		}
 	}
 
@@ -122,7 +122,7 @@ class DFB_Engine {
 	 * @return array|false
 	 */
 	public function get_job() {
-		$job = get_option( DFB_OPT_JOB, false );
+		$job = get_option( DADSFAM_BACKUPS_OPT_JOB, false );
 		return is_array( $job ) ? $job : false;
 	}
 
@@ -133,7 +133,7 @@ class DFB_Engine {
 	 */
 	private function save_job( $job ) {
 		$job['updated'] = time();
-		update_option( DFB_OPT_JOB, $job, false );
+		update_option( DADSFAM_BACKUPS_OPT_JOB, $job, false );
 	}
 
 	/**
@@ -164,15 +164,15 @@ class DFB_Engine {
 	 */
 	public function start( $type = 'manual', $components = null ) {
 		if ( $this->is_running() ) {
-			return new WP_Error( 'dfb_busy', __( 'A backup is already in progress.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_busy', __( 'A backup is already in progress.', 'dadsfam-backups' ) );
 		}
-		if ( ! DFB_Archiver::available() ) {
-			return new WP_Error( 'dfb_nozip', __( 'PHP ZipArchive is not available on this server. Please ask your host to enable the PHP zip extension.', 'dadsfam-backups' ) );
+		if ( ! DadsFam_Backups_Archiver::available() ) {
+			return new WP_Error( 'dadsfam_backups_nozip', __( 'PHP ZipArchive is not available on this server. Please ask your host to enable the PHP zip extension.', 'dadsfam-backups' ) );
 		}
 
-		$fs       = DFB_Filesystem::instance();
+		$fs       = DadsFam_Backups_Filesystem::instance();
 		$fs->ensure_backup_dir();
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		$comp     = is_array( $components ) ? $components : $settings['components'];
 
 		$id      = $fs->new_backup_id( $type );
@@ -208,12 +208,12 @@ class DFB_Engine {
 		// At least one component must be selected.
 		$has_files = $job['components']['plugins'] || $job['components']['themes'] || $job['components']['uploads'] || $job['components']['content'] || $job['components']['core'];
 		if ( ! $job['components']['database'] && ! $has_files ) {
-			return new WP_Error( 'dfb_empty', __( 'Select at least one thing to back up (database or files).', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_empty', __( 'Select at least one thing to back up (database or files).', 'dadsfam-backups' ) );
 		}
 
 		$this->save_job( $job );
 		$start_label = ( 'scheduled' === $type ) ? __( 'Scheduled backup', 'dadsfam-backups' ) : __( 'Manual backup', 'dadsfam-backups' );
-		DFB_Logger::log(
+		DadsFam_Backups_Logger::log(
 			sprintf(
 				/* translators: 1: run type label, 2: backup id */
 				__( '%1$s started (%2$s).', 'dadsfam-backups' ),
@@ -252,8 +252,8 @@ class DFB_Engine {
 		// mutually exclusive no matter who calls: a caller that cannot acquire
 		// just reports current status. A lock left by a host-killed request
 		// self-heals in 90 seconds.
-		if ( false === add_option( 'dfb_tick_lock', time(), '', 'no' ) ) {
-			$ts = (int) get_option( 'dfb_tick_lock', 0 );
+		if ( false === add_option( 'dadsfam_backups_tick_lock', time(), '', 'no' ) ) {
+			$ts = (int) get_option( 'dadsfam_backups_tick_lock', 0 );
 			// A LIVE slice keeps this timestamp fresh (see time_left()), so a
 			// 45s-old lock belongs to a host-killed request.
 			if ( ( time() - $ts ) < 45 ) {
@@ -265,13 +265,13 @@ class DFB_Engine {
 			// (The old non-atomic steal let multiple winners run concurrent
 			// slices, which archived the same files twice and made the backup
 			// grow forever.)
-			delete_option( 'dfb_tick_lock' );
-			if ( false === add_option( 'dfb_tick_lock', time(), '', 'no' ) ) {
+			delete_option( 'dadsfam_backups_tick_lock' );
+			if ( false === add_option( 'dadsfam_backups_tick_lock', time(), '', 'no' ) ) {
 				return $this->status( $job ); // Someone else won the steal.
 			}
 		}
 
-		$settings     = dfb_get_settings();
+		$settings     = dadsfam_backups_get_settings();
 		$tick_seconds = max( 5, (int) $settings['tick_seconds'] );
 		// Never let one slice's work budget flirt with the host's request kill
 		// wall: archive close/flush overhead comes ON TOP of the budget, and a
@@ -309,13 +309,13 @@ class DFB_Engine {
 			$job['stage']   = 'error';
 			$job['error']   = $e->getMessage();
 			$job['message'] = __( 'Backup failed: ', 'dadsfam-backups' ) . $e->getMessage();
-			DFB_Logger::log( $job['message'], 'error' );
-			DFB_Notifications::backup_failed( $e->getMessage() );
+			DadsFam_Backups_Logger::log( $job['message'], 'error' );
+			DadsFam_Backups_Notifications::backup_failed( $e->getMessage() );
 		}
 
 		$this->save_job( $job );
 		$this->disarm_watchdog();
-		delete_option( 'dfb_tick_lock' );
+		delete_option( 'dadsfam_backups_tick_lock' );
 		return $this->status( $job );
 	}
 
@@ -406,7 +406,7 @@ class DFB_Engine {
 	 * @return resource|false
 	 */
 	private function open_manifest_append( $path ) {
-		$fs = DFB_Filesystem::instance();
+		$fs = DadsFam_Backups_Filesystem::instance();
 		$fs->ensure_backup_dir();
 		wp_mkdir_p( dirname( $path ) );
 
@@ -484,8 +484,8 @@ class DFB_Engine {
 		$job['error']   = $raw;
 		$job['message'] = __( 'Backup stopped: ', 'dadsfam-backups' ) . $hint;
 		$this->save_job( $job );
-		if ( class_exists( 'DFB_Logger' ) ) {
-			DFB_Logger::log( __( 'Backup stopped by a server limit: ', 'dadsfam-backups' ) . $raw, 'error' );
+		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+			DadsFam_Backups_Logger::log( __( 'Backup stopped by a server limit: ', 'dadsfam-backups' ) . $raw, 'error' );
 		}
 		$this->watchdog_job_id = '';
 	}
@@ -517,7 +517,7 @@ class DFB_Engine {
 	private function stage_init( $job, $settings ) {
 		// Database planning.
 		if ( $job['components']['database'] ) {
-			$db     = new DFB_Database();
+			$db     = new DadsFam_Backups_Database();
 			$tables = $db->get_tables();
 			$plan   = array();
 			$total  = 0;
@@ -546,7 +546,7 @@ class DFB_Engine {
 			'scan_jobs'   => $scan_jobs,
 			'sj'          => 0,
 			'queue'       => empty( $scan_jobs ) ? array() : array( $scan_jobs[0]['root'] ),
-			'manifest'    => DFB_Filesystem::instance()->tmp_dir() . '/' . $job['id'] . '.manifest',
+			'manifest'    => DadsFam_Backups_Filesystem::instance()->tmp_dir() . '/' . $job['id'] . '.manifest',
 			'scanned'     => empty( $scan_jobs ),
 			'total'       => 0,
 			'bytes_total' => 0,
@@ -574,13 +574,12 @@ class DFB_Engine {
 	 * @return array
 	 */
 	private function build_scan_jobs( $components ) {
-		$fs          = DFB_Filesystem::instance();
+		$fs          = DadsFam_Backups_Filesystem::instance();
 		$backup_dir  = trailingslashit( $fs->dir() );
-		$plugins_dir = trailingslashit( WP_PLUGIN_DIR );
-		$themes_dir  = trailingslashit( get_theme_root() );
-		$uploads     = wp_get_upload_dir();
-		$uploads_dir = trailingslashit( isset( $uploads['basedir'] ) ? $uploads['basedir'] : WP_CONTENT_DIR . '/uploads' );
-		$content_dir = trailingslashit( WP_CONTENT_DIR );
+		$plugins_dir = DadsFam_Backups_Paths::plugins_dir();
+		$themes_dir  = DadsFam_Backups_Paths::themes_dir();
+		$uploads_dir = DadsFam_Backups_Paths::uploads_dir();
+		$content_dir = DadsFam_Backups_Paths::content_dir();
 
 		$jobs = array();
 
@@ -616,7 +615,7 @@ class DFB_Engine {
 		if ( ! empty( $components['core'] ) ) {
 			// WordPress core + root files; wp-content handled above.
 			$jobs[] = array(
-				'root'   => trailingslashit( ABSPATH ),
+				'root'   => DadsFam_Backups_Paths::site_root(),
 				'prefix' => '',
 				'skip'   => array( $content_dir, $backup_dir ),
 			);
@@ -631,22 +630,16 @@ class DFB_Engine {
 	 * @return string
 	 */
 	private function rel_to_abspath( $abs ) {
-		$abspath = str_replace( '\\', '/', trailingslashit( ABSPATH ) );
-		$abs     = str_replace( '\\', '/', $abs );
-		if ( 0 === strpos( $abs, $abspath ) ) {
-			return trim( substr( $abs, strlen( $abspath ) ), '/' );
-		}
-		// Root lives outside ABSPATH (rare). Fall back to its basename.
-		return trim( basename( rtrim( $abs, '/' ) ), '/' );
+		return DadsFam_Backups_Paths::relative_to_root( $abs );
 	}
 
 	/**
 	 * DATABASE — write structure + rows in batches.
 	 */
 	private function stage_database( $job, $settings ) {
-		$db    = new DFB_Database();
+		$db    = new DadsFam_Backups_Database();
 		$batch = max( 50, (int) $settings['db_batch'] );
-		DFB_Filesystem::instance()->ensure_backup_dir();
+		DadsFam_Backups_Filesystem::instance()->ensure_backup_dir();
 
 		if ( ! isset( $job['db']['sql_bytes'] ) ) {
 			$job['db']['sql_bytes'] = 0;
@@ -722,7 +715,7 @@ class DFB_Engine {
 	 * SCAN — walk the file roots and build the manifest (resumable).
 	 */
 	private function stage_scan( $job, $settings ) {
-		$fs        = DFB_Filesystem::instance();
+		$fs        = DadsFam_Backups_Filesystem::instance();
 		$scan_jobs = $job['files']['scan_jobs'];
 
 		$fh = $this->open_manifest_append( $job['files']['manifest'] );
@@ -784,8 +777,8 @@ class DFB_Engine {
 					continue;
 				}
 
-				// User exclusions (relative to ABSPATH).
-				$rel_abs = ltrim( str_replace( str_replace( '\\', '/', trailingslashit( ABSPATH ) ), '', $full_n ), '/' );
+				// User exclusions (relative to the WordPress root).
+				$rel_abs = ltrim( str_replace( DadsFam_Backups_Paths::site_root(), '', $full_n ), '/' );
 				if ( $fs->is_excluded( $rel_abs ) ) {
 					continue;
 				}
@@ -800,7 +793,7 @@ class DFB_Engine {
 					// site's archive with an entire other website; that site runs
 					// its own copy of the plugin and backs itself up.
 					if ( $this->is_nested_wp( $full ) ) {
-						DFB_Logger::log( sprintf( /* translators: %s: folder name */ __( 'Skipped a nested WordPress installation inside this site (%s) — it backs itself up with its own copy of DadsFam Backups.', 'dadsfam-backups' ), $item ), 'info' );
+						DadsFam_Backups_Logger::log( sprintf( /* translators: %s: folder name */ __( 'Skipped a nested WordPress installation inside this site (%s) — it backs itself up with its own copy of DadsFam Backups.', 'dadsfam-backups' ), $item ), 'info' );
 						continue;
 					}
 					$job['files']['queue'][] = $full;
@@ -835,7 +828,7 @@ class DFB_Engine {
 	 * FILES — add files from the manifest to the archive in bounded batches.
 	 */
 	private function stage_files( $job, $settings ) {
-		$archiver   = new DFB_Archiver();
+		$archiver   = new DadsFam_Backups_Archiver();
 		$max_files  = max( 25, (int) $settings['tick_files'] );
 		$max_bytes  = max( 1048576, (int) $settings['tick_bytes'] );
 
@@ -894,7 +887,7 @@ class DFB_Engine {
 					if ( $job['files']['skipped_logged'] >= 10 ) {
 						break;
 					}
-					DFB_Logger::log(
+					DadsFam_Backups_Logger::log(
 						sprintf(
 							/* translators: file path */
 							__( 'Backup: a file could not be read and was skipped (%s).', 'dadsfam-backups' ),
@@ -932,7 +925,7 @@ class DFB_Engine {
 			__( 'Archiving files… %1$s / %2$s files (%3$s)', 'dadsfam-backups' ),
 			number_format_i18n( $job['files']['added'] ),
 			number_format_i18n( $disp_total ),
-			DFB_Filesystem::human_size( $job['files']['bytes_done'] )
+			DadsFam_Backups_Filesystem::human_size( $job['files']['bytes_done'] )
 		);
 		return $job;
 	}
@@ -953,8 +946,8 @@ class DFB_Engine {
 		}
 		@ignore_user_abort( true );
 
-		$archiver = new DFB_Archiver();
-		$fs       = DFB_Filesystem::instance();
+		$archiver = new DadsFam_Backups_Archiver();
+		$fs       = DadsFam_Backups_Filesystem::instance();
 		$fs->ensure_backup_dir();
 
 		if ( ! isset( $job['fin'] ) || ! is_array( $job['fin'] ) || empty( $job['fin']['step'] ) ) {
@@ -963,7 +956,7 @@ class DFB_Engine {
 		$say = function ( $msg, $pct ) use ( &$job ) {
 			$job['message']  = $msg;
 			$job['progress'] = (int) $pct;
-			update_option( DFB_OPT_JOB, $job, false );
+			update_option( DADSFAM_BACKUPS_OPT_JOB, $job, false );
 		};
 
 		switch ( $job['fin']['step'] ) {
@@ -971,7 +964,7 @@ class DFB_Engine {
 			case 'db':
 				if ( $job['components']['database'] && file_exists( $job['sql'] ) ) {
 					$say( __( 'Finalising archive — folding the database in…', 'dadsfam-backups' ), 96 );
-					DFB_Logger::log( __( 'Finalising: folding the database into the archive…', 'dadsfam-backups' ), 'info' );
+					DadsFam_Backups_Logger::log( __( 'Finalising: folding the database into the archive…', 'dadsfam-backups' ), 'info' );
 					$archiver->add_file( $job['archive'], $job['sql'], 'database/db.sql' );
 				}
 				$job['fin']['step'] = 'meta';
@@ -985,11 +978,11 @@ class DFB_Engine {
 					'completed'   => time(),
 					'type'        => $job['type'],
 					'plugin'      => 'DadsFam Backups',
-					'version'     => DFB_VERSION,
+					'version'     => DADSFAM_BACKUPS_VERSION,
 					'components'  => $job['components'],
 					'site_url'    => site_url(),
 					'home_url'    => home_url(),
-					'abspath'     => ABSPATH,
+					'abspath'     => DadsFam_Backups_Paths::site_root(),
 					'table_prefix'=> $wpdb->prefix,
 					'db_charset'  => ( isset( $wpdb->charset ) && '' !== $wpdb->charset ) ? $wpdb->charset : 'utf8mb4',
 					'wp_version'  => isset( $wp_version ) ? $wp_version : '',
@@ -1005,7 +998,7 @@ class DFB_Engine {
 
 			case 'verify':
 				$say( __( 'Finalising archive — verifying integrity…', 'dadsfam-backups' ), 97 );
-				DFB_Logger::log( __( 'Finalising: verifying archive integrity…', 'dadsfam-backups' ), 'info' );
+				DadsFam_Backups_Logger::log( __( 'Finalising: verifying archive integrity…', 'dadsfam-backups' ), 'info' );
 				// Integrity check: the finished archive must open and contain
 				// what we expect. Never present a corrupt or truncated backup
 				// as successful.
@@ -1030,7 +1023,7 @@ class DFB_Engine {
 					'off' => 0,
 					'ctx' => '',
 				);
-				DFB_Logger::log( __( 'Finalising: fingerprinting the archive (SHA-256)…', 'dadsfam-backups' ), 'info' );
+				DadsFam_Backups_Logger::log( __( 'Finalising: fingerprinting the archive (SHA-256)…', 'dadsfam-backups' ), 'info' );
 				return $job;
 
 			case 'hash':
@@ -1062,7 +1055,7 @@ class DFB_Engine {
 				}
 				$h['leo'] = $entry_off;
 				if ( $h['stalls'] >= 3 ) {
-					DFB_Logger::log( __( 'Fingerprinting kept being interrupted by the server and was skipped — the backup itself is complete, verified and fully restorable; only the optional integrity fingerprint is unavailable.', 'dadsfam-backups' ), 'warning' );
+					DadsFam_Backups_Logger::log( __( 'Fingerprinting kept being interrupted by the server and was skipped — the backup itself is complete, verified and fully restorable; only the optional integrity fingerprint is unavailable.', 'dadsfam-backups' ), 'warning' );
 					$job['fin']['checksum'] = '';
 					unset( $job['fin']['h'] );
 					$job['fin']['step'] = 'record';
@@ -1071,7 +1064,7 @@ class DFB_Engine {
 				// Persist the stall bookkeeping BEFORE the heavy work, so even
 				// a call the host kills instantly still counts as an attempt.
 				$job['fin']['h'] = $h;
-				update_option( DFB_OPT_JOB, $job, false );
+				update_option( DADSFAM_BACKUPS_OPT_JOB, $job, false );
 
 				$ctx = null;
 				if ( '' !== (string) $h['ctx'] ) {
@@ -1096,13 +1089,13 @@ class DFB_Engine {
 				 *
 				 * @param int $secs Default 18.
 				 */
-				$budget = (int) apply_filters( 'dfb_finalize_hash_budget', 18 );
+				$budget = (int) apply_filters( 'dadsfam_backups_finalize_hash_budget', 18 );
 				/**
 				 * Max bytes hashed per call regardless of time (resumable).
 				 *
 				 * @param int $bytes Default 96 MB.
 				 */
-				$call_cap  = (int) apply_filters( 'dfb_finalize_hash_call_cap', 100663296 );
+				$call_cap  = (int) apply_filters( 'dadsfam_backups_finalize_hash_call_cap', 100663296 );
 				$deadline  = time() + max( 1, $budget );
 				$call_done = 0;
 				$last_ck   = 0;
@@ -1125,7 +1118,7 @@ class DFB_Engine {
 						try {
 							$h['ctx']        = base64_encode( serialize( $ctx ) );
 							$job['fin']['h'] = $h;
-							update_option( DFB_OPT_JOB, $job, false );
+							update_option( DADSFAM_BACKUPS_OPT_JOB, $job, false );
 						} catch ( \Throwable $e ) {
 							$can_pack = false; // PHP < 8.1: no persistable state.
 						}
@@ -1184,16 +1177,16 @@ class DFB_Engine {
 				$this->apply_retention( (int) $settings['retention'], $job['id'] );
 
 				// Notify.
-				DFB_Notifications::backup_complete( $meta );
+				DadsFam_Backups_Notifications::backup_complete( $meta );
 
 				$job['stage']    = 'complete';
 				$job['progress'] = 100;
 				$job['message']  = sprintf(
 					/* translators: archive size */
 					__( 'Backup complete (%s).', 'dadsfam-backups' ),
-					DFB_Filesystem::human_size( $meta['size'] )
+					DadsFam_Backups_Filesystem::human_size( $meta['size'] )
 				);
-				update_option( 'dfb_last_result', $meta, false );
+				update_option( 'dadsfam_backups_last_result', $meta, false );
 				$done_label = ( isset( $job['type'] ) && 'scheduled' === $job['type'] ) ? __( 'Scheduled backup', 'dadsfam-backups' ) : __( 'Manual backup', 'dadsfam-backups' );
 				$skipped    = isset( $job['files']['skipped'] ) ? (int) $job['files']['skipped'] : 0;
 				$extra      = $skipped > 0 ? sprintf(
@@ -1201,12 +1194,12 @@ class DFB_Engine {
 					_n( ', %s file skipped', ', %s files skipped', $skipped, 'dadsfam-backups' ),
 					number_format_i18n( $skipped )
 				) : '';
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: 1: run type, 2: size, 3: file count, 4: skipped suffix */
 						__( '%1$s complete (%2$s, %3$s files%4$s).', 'dadsfam-backups' ),
 						$done_label,
-						DFB_Filesystem::human_size( $meta['size'] ),
+						DadsFam_Backups_Filesystem::human_size( $meta['size'] ),
 						number_format_i18n( isset( $job['files']['added'] ) ? (int) $job['files']['added'] : 0 ),
 						$extra
 					),
@@ -1220,7 +1213,7 @@ class DFB_Engine {
 				 *
 				 * @param array $meta Backup metadata (includes 'id').
 				 */
-				do_action( 'dfb_backup_complete', $meta );
+				do_action( 'dadsfam_backups_backup_complete', $meta );
 
 				return $job;
 		}
@@ -1236,14 +1229,14 @@ class DFB_Engine {
 		if ( $keep <= 0 ) {
 			return;
 		}
-		$fs       = DFB_Filesystem::instance();
+		$fs       = DadsFam_Backups_Filesystem::instance();
 		$backups  = $fs->list_backups(); // newest first.
 		$i        = 0;
 		foreach ( $backups as $id => $meta ) {
 			$i++;
 			if ( $i > $keep && $id !== $fs->sanitize_id( $keepid ) ) {
 				$fs->delete_backup( $id );
-				DFB_Logger::log( sprintf( /* translators: backup id */ __( 'Retention: removed old backup %s.', 'dadsfam-backups' ), $id ), 'info' );
+				DadsFam_Backups_Logger::log( sprintf( /* translators: backup id */ __( 'Retention: removed old backup %s.', 'dadsfam-backups' ), $id ), 'info' );
 			}
 		}
 	}
@@ -1261,11 +1254,11 @@ class DFB_Engine {
 			if ( isset( $job['files']['manifest'] ) ) {
 				@unlink( $job['files']['manifest'] );
 			}
-			DFB_Logger::log( __( 'Backup cancelled by user.', 'dadsfam-backups' ), 'warning' );
+			DadsFam_Backups_Logger::log( __( 'Backup cancelled by user.', 'dadsfam-backups' ), 'warning' );
 		}
-		delete_option( DFB_OPT_JOB );
-		delete_option( 'dfb_tick_lock' );
-		delete_option( 'dfb_hb_lock' );
+		delete_option( DADSFAM_BACKUPS_OPT_JOB );
+		delete_option( 'dadsfam_backups_tick_lock' );
+		delete_option( 'dadsfam_backups_hb_lock' );
 	}
 
 	/**
@@ -1277,7 +1270,7 @@ class DFB_Engine {
 		static $lock_bump = 0;
 		if ( time() - $lock_bump >= 10 ) {
 			$lock_bump = time();
-			update_option( 'dfb_tick_lock', time(), false ); // Keepalive: this slice is ALIVE.
+			update_option( 'dadsfam_backups_tick_lock', time(), false ); // Keepalive: this slice is ALIVE.
 		}
 		return microtime( true ) < $this->deadline;
 	}

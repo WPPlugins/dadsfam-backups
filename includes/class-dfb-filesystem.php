@@ -12,12 +12,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Direct file I/O is required to stream backup archives that can be multiple GB (WP_Filesystem loads whole files into memory); the @ silences best-effort temp cleanup where a missing file is not an error.
 
-class DFB_Filesystem {
+class DadsFam_Backups_Filesystem {
 
 	/**
 	 * Singleton instance.
 	 *
-	 * @var DFB_Filesystem
+	 * @var DadsFam_Backups_Filesystem
 	 */
 	private static $instance = null;
 
@@ -31,7 +31,7 @@ class DFB_Filesystem {
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_Filesystem
+	 * @return DadsFam_Backups_Filesystem
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -41,9 +41,9 @@ class DFB_Filesystem {
 	}
 
 	private function __construct() {
-		$uploads   = wp_get_upload_dir();
-		$base      = isset( $uploads['basedir'] ) ? $uploads['basedir'] : WP_CONTENT_DIR;
-		$this->dir = trailingslashit( $base ) . 'dadsfam-backups';
+		// Backups live in their own folder inside the uploads directory,
+		// named after the plugin slug.
+		$this->dir = DadsFam_Backups_Paths::uploads_dir() . 'dadsfam-backups';
 	}
 
 	/**
@@ -140,7 +140,7 @@ class DFB_Filesystem {
 	 * @return array
 	 */
 	public function exclusion_patterns() {
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		$raw      = isset( $settings['exclusions'] ) ? $settings['exclusions'] : '';
 		$lines    = preg_split( '/\r\n|\r|\n/', (string) $raw );
 		$out      = array();
@@ -163,8 +163,8 @@ class DFB_Filesystem {
 		$relative = ltrim( str_replace( '\\', '/', $relative ), '/' );
 
 		// Always exclude our own backup directory.
-		$self_rel = ltrim( str_replace( ABSPATH, '', trailingslashit( $this->dir ) ), '/' );
-		$self_rel = str_replace( '\\', '/', $self_rel );
+		$self_rel = DadsFam_Backups_Paths::relative_to_root( $this->dir );
+		$self_rel = ( '' !== $self_rel ) ? trailingslashit( $self_rel ) : '';
 		if ( '' !== $self_rel && ( $relative === rtrim( $self_rel, '/' ) || 0 === strpos( $relative, $self_rel ) ) ) {
 			return true;
 		}
@@ -213,12 +213,12 @@ class DFB_Filesystem {
 		$file = $this->dir . '/' . $id . '.json';
 		@file_put_contents( $file, wp_json_encode( $meta ) );
 
-		$index = get_option( DFB_OPT_INDEX, array() );
+		$index = get_option( DADSFAM_BACKUPS_OPT_INDEX, array() );
 		if ( ! is_array( $index ) ) {
 			$index = array();
 		}
 		$index[ $id ] = $meta;
-		update_option( DFB_OPT_INDEX, $index, false );
+		update_option( DADSFAM_BACKUPS_OPT_INDEX, $index, false );
 	}
 
 	/**
@@ -227,7 +227,7 @@ class DFB_Filesystem {
 	 * @return array
 	 */
 	public function list_backups() {
-		$index = get_option( DFB_OPT_INDEX, array() );
+		$index = get_option( DADSFAM_BACKUPS_OPT_INDEX, array() );
 		if ( ! is_array( $index ) ) {
 			$index = array();
 		}
@@ -260,7 +260,7 @@ class DFB_Filesystem {
 			}
 		}
 
-		update_option( DFB_OPT_INDEX, $reconciled, false );
+		update_option( DADSFAM_BACKUPS_OPT_INDEX, $reconciled, false );
 
 		uasort(
 			$reconciled,
@@ -281,7 +281,7 @@ class DFB_Filesystem {
 	 */
 	public function get_meta( $id ) {
 		$id    = $this->sanitize_id( $id );
-		$index = get_option( DFB_OPT_INDEX, array() );
+		$index = get_option( DADSFAM_BACKUPS_OPT_INDEX, array() );
 		if ( is_array( $index ) && isset( $index[ $id ] ) && is_array( $index[ $id ] ) ) {
 			return $index[ $id ];
 		}
@@ -404,10 +404,10 @@ class DFB_Filesystem {
 		if ( file_exists( $json ) ) {
 			@unlink( $json );
 		}
-		$index = get_option( DFB_OPT_INDEX, array() );
+		$index = get_option( DADSFAM_BACKUPS_OPT_INDEX, array() );
 		if ( is_array( $index ) && isset( $index[ $id ] ) ) {
 			unset( $index[ $id ] );
-			update_option( DFB_OPT_INDEX, $index, false );
+			update_option( DADSFAM_BACKUPS_OPT_INDEX, $index, false );
 		}
 		return true;
 	}

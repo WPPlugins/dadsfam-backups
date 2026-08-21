@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 
-	class DFB_CLI {
+	class DadsFam_Backups_CLI {
 
 		/**
 		 * Run a full backup now and wait for it to finish.
@@ -29,7 +29,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		 * @param array $assoc_args Assoc args.
 		 */
 		public function backup( $args, $assoc_args ) {
-			$engine = DFB_Engine::instance();
+			$engine = DadsFam_Backups_Engine::instance();
 			if ( $engine->is_running() ) {
 				WP_CLI::error( 'A backup is already in progress.' );
 			}
@@ -71,12 +71,12 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		 */
 		public function list( $args, $assoc_args ) { // phpcs:ignore Universal.NamingConventions -- reserved-word method names are valid in PHP 7+.
 			$rows = array();
-			foreach ( DFB_Filesystem::instance()->list_backups() as $id => $meta ) {
+			foreach ( DadsFam_Backups_Filesystem::instance()->list_backups() as $id => $meta ) {
 				$rows[] = array(
 					'id'      => $id,
 					'created' => isset( $meta['created'] ) ? gmdate( 'Y-m-d H:i:s', (int) $meta['created'] ) : '—',
 					'type'    => isset( $meta['type'] ) ? $meta['type'] : '—',
-					'size'    => DFB_Filesystem::human_size( isset( $meta['size'] ) ? $meta['size'] : 0 ),
+					'size'    => DadsFam_Backups_Filesystem::human_size( isset( $meta['size'] ) ? $meta['size'] : 0 ),
 					'files'   => isset( $meta['file_count'] ) ? (int) $meta['file_count'] : 0,
 					'db_rows' => isset( $meta['db_rows'] ) ? (int) $meta['db_rows'] : 0,
 				);
@@ -98,7 +98,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		 *
 		 * ## EXAMPLES
 		 *
-		 *     wp dfb verify dfb_20260701_154346_a3d0b3e0
+		 *     wp dfb verify dadsfam_backups_20260701_154346_a3d0b3e0
 		 *
 		 * @param array $args       Positional args.
 		 * @param array $assoc_args Assoc args.
@@ -108,19 +108,19 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 			if ( '' === $id ) {
 				WP_CLI::error( 'Please provide a backup ID (see `wp dfb list`).' );
 			}
-			$result = DFB_Filesystem::instance()->verify_backup( $id );
+			$result = DadsFam_Backups_Filesystem::instance()->verify_backup( $id );
 			foreach ( $result['checks'] as $c ) {
 				WP_CLI::log( ( $c['pass'] ? '  [ok]   ' : '  [FAIL] ' ) . $c['label'] . ( $c['note'] ? ' — ' . $c['note'] : '' ) );
 			}
 			if ( $result['ok'] ) {
-				DFB_Logger::log( sprintf( 'Backup %s passed verification (archive intact).', $id ), 'success' );
+				DadsFam_Backups_Logger::log( sprintf( 'Backup %s passed verification (archive intact).', $id ), 'success' );
 				WP_CLI::success( 'Backup verified — everything checks out.' );
 			} else {
-				DFB_Logger::log( sprintf( 'Backup %s FAILED verification.', $id ), 'error' );
+				DadsFam_Backups_Logger::log( sprintf( 'Backup %s FAILED verification.', $id ), 'error' );
 				WP_CLI::error( 'Backup FAILED verification.' );
 			}
 		}
 	}
 
-	WP_CLI::add_command( 'dfb', 'DFB_CLI' );
+	WP_CLI::add_command( 'dadsfam-backups', 'DadsFam_Backups_CLI' );
 }

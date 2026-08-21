@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class DFB_Archiver {
+class DadsFam_Backups_Archiver {
 
 	/**
 	 * Whether ZipArchive is available on this host.

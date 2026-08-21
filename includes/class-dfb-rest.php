@@ -2,7 +2,7 @@
 /**
  * REST API — drive backups from an AI assistant, a monitor, or another site.
  *
- * Namespace: dfb/v1
+ * Namespace: dadsfam-backups/v1
  *
  * WHAT IS DELIBERATELY *NOT* HERE, AND WHY
  * ----------------------------------------
@@ -15,14 +15,14 @@
  *    human who had to log in and click. There is no safe version of this route.
  *  - DOWNLOAD. The archive is the whole site plus the whole database. An API
  *    caller that can download it does not need to hack anything else. The
- *    existing signed-token download (DFB_Download) already covers humans.
+ *    existing signed-token download (DadsFam_Backups_Download) already covers humans.
  *  - SETTINGS WRITE. Settings hold off-site credentials (S3 keys, FTP, SFTP).
  *    Writing them via API is a credential-injection path — point the backups
  *    at an attacker's bucket and the site exfiltrates itself, nightly.
  *  - DELETE. An attacker who can delete backups can destroy the safety net
  *    first and the site second. Retention already prunes; a human can delete.
  *  - TICK. The engine is single-writer by design (see the mutex in
- *    DFB_Engine::tick() and the 1.2.6–1.2.10 changelog). It drives itself from
+ *    DadsFam_Backups_Engine::tick() and the 1.2.6–1.2.10 changelog). It drives itself from
  *    the shutdown heartbeat and cron. Another driver adds no speed and invites
  *    exactly the concurrency class of bug those releases closed.
  *
@@ -39,12 +39,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Direct file I/O is required to stream backup archives that can be multiple GB (WP_Filesystem loads whole files into memory); the @ silences best-effort temp cleanup where a missing file is not an error.
 
-class DFB_REST {
+class DadsFam_Backups_REST {
 
 	/**
 	 * REST namespace.
 	 */
-	const NS = 'dfb/v1';
+	const NS = 'dadsfam-backups/v1';
 
 	/**
 	 * Minimum seconds between API-initiated backup starts.
@@ -61,14 +61,14 @@ class DFB_REST {
 	/**
 	 * Singleton instance.
 	 *
-	 * @var DFB_REST
+	 * @var DadsFam_Backups_REST
 	 */
 	private static $instance = null;
 
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_REST
+	 * @return DadsFam_Backups_REST
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -94,12 +94,12 @@ class DFB_REST {
 	 * Defaults to the same capability the admin UI uses. Filter it if you want
 	 * a read-only monitoring account:
 	 *
-	 *     add_filter( 'dfb_rest_capability_read', function () { return 'edit_posts'; } );
+	 *     add_filter( 'dadsfam_backups_rest_capability_read', function () { return 'edit_posts'; } );
 	 *
 	 * @return string
 	 */
 	private function cap_read() {
-		return (string) apply_filters( 'dfb_rest_capability_read', apply_filters( 'dfb_capability', 'manage_options' ) );
+		return (string) apply_filters( 'dadsfam_backups_rest_capability_read', apply_filters( 'dadsfam_backups_capability', 'manage_options' ) );
 	}
 
 	/**
@@ -108,7 +108,7 @@ class DFB_REST {
 	 * @return string
 	 */
 	private function cap_write() {
-		return (string) apply_filters( 'dfb_rest_capability_write', apply_filters( 'dfb_capability', 'manage_options' ) );
+		return (string) apply_filters( 'dadsfam_backups_rest_capability_write', apply_filters( 'dadsfam_backups_capability', 'manage_options' ) );
 	}
 
 	/**
@@ -139,7 +139,7 @@ class DFB_REST {
 	private function denied() {
 		$logged_in = is_user_logged_in();
 		return new WP_Error(
-			'dfb_forbidden',
+			'dadsfam_backups_forbidden',
 			$logged_in
 				? __( 'Your account is not allowed to manage backups.', 'dadsfam-backups' )
 				: __( 'You must be authenticated to manage backups.', 'dadsfam-backups' ),
@@ -158,7 +158,7 @@ class DFB_REST {
 
 		$id_arg = array(
 			'id' => array(
-				'description'       => __( 'Backup ID, e.g. dfb_20260717_132351_ab299e4d.', 'dadsfam-backups' ),
+				'description'       => __( 'Backup ID, e.g. dadsfam_backups_20260717_132351_ab299e4d.', 'dadsfam-backups' ),
 				'type'              => 'string',
 				'required'          => true,
 				'validate_callback' => array( $this, 'validate_id' ),
@@ -334,7 +334,7 @@ class DFB_REST {
 	 * @return string
 	 */
 	public function sanitize_id_arg( $value ) {
-		return DFB_Filesystem::instance()->sanitize_id( (string) $value );
+		return DadsFam_Backups_Filesystem::instance()->sanitize_id( (string) $value );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -349,9 +349,9 @@ class DFB_REST {
 	 * @return WP_REST_Response
 	 */
 	public function route_status() {
-		$engine  = DFB_Engine::instance();
+		$engine  = DadsFam_Backups_Engine::instance();
 		$running = $engine->is_running();
-		$job     = get_option( DFB_OPT_JOB, false );
+		$job     = get_option( DADSFAM_BACKUPS_OPT_JOB, false );
 
 		$out = array(
 			'running' => (bool) $running,
@@ -374,7 +374,7 @@ class DFB_REST {
 			);
 		}
 
-		$last = get_option( 'dfb_last_result', false );
+		$last = get_option( 'dadsfam_backups_last_result', false );
 		if ( is_array( $last ) && ! empty( $last['id'] ) ) {
 			$out['last'] = $this->shape_meta( $last['id'], $last );
 		}
@@ -392,9 +392,9 @@ class DFB_REST {
 	 * @return WP_REST_Response
 	 */
 	public function route_health() {
-		$fs       = DFB_Filesystem::instance();
+		$fs       = DadsFam_Backups_Filesystem::instance();
 		$dir      = $fs->dir();
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 
 		$zip_ok      = class_exists( 'ZipArchive' );
 		$dir_ok      = is_dir( $dir ) && is_writable( $dir );
@@ -431,15 +431,24 @@ class DFB_REST {
 			$issues[] = __( 'There are no backups stored on this server.', 'dadsfam-backups' );
 		}
 
-		$history   = DFB_History::instance()->all();
+		$history   = DadsFam_Backups_History::instance()->all();
 		$last_done = 0;
 		foreach ( $history as $entry ) {
 			$last_done = max( $last_done, isset( $entry['completed'] ) ? (int) $entry['completed'] : 0 );
 		}
 
-		$next_free = wp_next_scheduled( 'dfb_scheduled_backup' );
-		$next_pro  = wp_next_scheduled( 'dfbp_scheduled_backup' );
-		$next_runs = array_filter( array( (int) $next_free, (int) $next_pro ) );
+		$next_free = (int) wp_next_scheduled( 'dadsfam_backups_scheduled_backup' );
+
+		/**
+		 * Next scheduled run contributed by an add-on (the Pro schedule, for
+		 * example). Add-ons return their own timestamp rather than this plugin
+		 * reaching into their internals by name.
+		 *
+		 * @param int $timestamp Unix timestamp, or 0 when nothing is scheduled.
+		 */
+		$next_addon = (int) apply_filters( 'dadsfam_backups_addon_next_scheduled', 0 );
+
+		$next_runs = array_filter( array( $next_free, $next_addon ) );
 		$next_run  = $next_runs ? min( $next_runs ) : 0;
 
 		return rest_ensure_response(
@@ -449,21 +458,21 @@ class DFB_REST {
 				'dir_writable'          => $dir_ok,
 				'dir_protected'         => $htaccess_ok,
 				'disk_free_bytes'       => $free,
-				'disk_free_human'       => ( null === $free ) ? null : DFB_Filesystem::human_size( $free ),
+				'disk_free_human'       => ( null === $free ) ? null : DadsFam_Backups_Filesystem::human_size( $free ),
 				'space_for_next'        => $space_ok,
 				'backup_count'          => count( $backups ),
-				'backups_total_size'    => DFB_Filesystem::human_size( $total ),
+				'backups_total_size'    => DadsFam_Backups_Filesystem::human_size( $total ),
 				'history_count'         => count( $history ),
 				'last_backup_at'        => $last_done,
 				'last_backup_age_hours' => $last_done ? round( ( time() - $last_done ) / HOUR_IN_SECONDS, 1 ) : null,
 				'next_scheduled_at'     => $next_run,
 				'next_scheduled_date'   => $next_run ? gmdate( 'c', $next_run ) : '',
-				'running'               => DFB_Engine::instance()->is_running(),
+				'running'               => DadsFam_Backups_Engine::instance()->is_running(),
 				'schedule_enabled'      => ! empty( $settings['schedule_enabled'] ),
 				'schedule_freq'         => isset( $settings['schedule_freq'] ) ? (string) $settings['schedule_freq'] : '',
 				'retention'             => isset( $settings['retention'] ) ? (int) $settings['retention'] : 0,
 				'components'            => isset( $settings['components'] ) ? array_map( 'boolval', (array) $settings['components'] ) : array(),
-				'plugin_version'        => defined( 'DFB_VERSION' ) ? DFB_VERSION : '',
+				'plugin_version'        => defined( 'DADSFAM_BACKUPS_VERSION' ) ? DADSFAM_BACKUPS_VERSION : '',
 				'pro_active'            => ( class_exists( 'DFBP_License' ) && method_exists( 'DFBP_License', 'instance' ) )
 					? (bool) DFBP_License::instance()->is_active()
 					: false,
@@ -482,7 +491,7 @@ class DFB_REST {
 		$limit = (int) $request->get_param( 'limit' );
 		$out   = array();
 
-		foreach ( DFB_Filesystem::instance()->list_backups() as $id => $meta ) {
+		foreach ( DadsFam_Backups_Filesystem::instance()->list_backups() as $id => $meta ) {
 			$out[] = $this->shape_meta( $id, $meta );
 			if ( count( $out ) >= $limit ) {
 				break;
@@ -505,11 +514,11 @@ class DFB_REST {
 	 */
 	public function route_backup_get( $request ) {
 		$id   = (string) $request->get_param( 'id' );
-		$meta = DFB_Filesystem::instance()->get_meta( $id );
+		$meta = DadsFam_Backups_Filesystem::instance()->get_meta( $id );
 
 		if ( empty( $meta ) ) {
 			return new WP_Error(
-				'dfb_not_found',
+				'dadsfam_backups_not_found',
 				__( 'No backup with that ID.', 'dadsfam-backups' ),
 				array( 'status' => 404 )
 			);
@@ -528,10 +537,10 @@ class DFB_REST {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function route_backup_start( $request ) {
-		$cooldown = get_transient( 'dfb_rest_start_cooldown' );
+		$cooldown = get_transient( 'dadsfam_backups_rest_start_cooldown' );
 		if ( false !== $cooldown ) {
 			return new WP_Error(
-				'dfb_cooldown',
+				'dadsfam_backups_cooldown',
 				__( 'A backup was started through the API moments ago. Wait a few seconds and check /status first.', 'dadsfam-backups' ),
 				array( 'status' => 429 )
 			);
@@ -540,18 +549,18 @@ class DFB_REST {
 		$components = $request->get_param( 'components' );
 		$components = is_array( $components ) ? array_map( 'boolval', $components ) : null;
 
-		$result = DFB_Engine::instance()->start( 'manual', $components );
+		$result = DadsFam_Backups_Engine::instance()->start( 'manual', $components );
 		if ( is_wp_error( $result ) ) {
-			$code = ( 'dfb_busy' === $result->get_error_code() ) ? 409 : 500;
+			$code = ( 'dadsfam_backups_busy' === $result->get_error_code() ) ? 409 : 500;
 			$result->add_data( array( 'status' => $code ) );
 			return $result;
 		}
 
-		set_transient( 'dfb_rest_start_cooldown', 1, self::START_COOLDOWN );
+		set_transient( 'dadsfam_backups_rest_start_cooldown', 1, self::START_COOLDOWN );
 
 		// Audit trail. On a client site you want to know a backup was started
 		// by an API caller and which account did it, not just that it happened.
-		DFB_Logger::log(
+		DadsFam_Backups_Logger::log(
 			sprintf(
 				/* translators: %s: WordPress username */
 				__( 'Backup started via the REST API (by %s).', 'dadsfam-backups' ),
@@ -560,13 +569,13 @@ class DFB_REST {
 			'info'
 		);
 
-		$job = get_option( DFB_OPT_JOB, array() );
+		$job = get_option( DADSFAM_BACKUPS_OPT_JOB, array() );
 
 		return rest_ensure_response(
 			array(
 				'started' => true,
 				'id'      => is_array( $job ) && isset( $job['id'] ) ? (string) $job['id'] : '',
-				'message' => __( 'Backup started. Poll /dfb/v1/status for progress — the engine finishes on its own.', 'dadsfam-backups' ),
+				'message' => __( 'Backup started. Poll /dadsfam-backups/v1/status for progress — the engine finishes on its own.', 'dadsfam-backups' ),
 			)
 		);
 	}
@@ -577,16 +586,16 @@ class DFB_REST {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function route_backup_cancel( $request ) {
-		if ( ! DFB_Engine::instance()->is_running() ) {
+		if ( ! DadsFam_Backups_Engine::instance()->is_running() ) {
 			return new WP_Error(
-				'dfb_not_running',
+				'dadsfam_backups_not_running',
 				__( 'No backup is currently running.', 'dadsfam-backups' ),
 				array( 'status' => 409 )
 			);
 		}
 
-		DFB_Engine::instance()->cancel();
-		DFB_Logger::log(
+		DadsFam_Backups_Engine::instance()->cancel();
+		DadsFam_Backups_Logger::log(
 			sprintf(
 				/* translators: %s: WordPress username */
 				__( 'Backup cancelled via the REST API (by %s).', 'dadsfam-backups' ),
@@ -616,17 +625,17 @@ class DFB_REST {
 	public function route_verify( $request ) {
 		$id = (string) $request->get_param( 'id' );
 
-		$key = 'dfb_rest_verify_' . md5( $id );
+		$key = 'dadsfam_backups_rest_verify_' . md5( $id );
 		if ( false !== get_transient( $key ) ) {
 			return new WP_Error(
-				'dfb_cooldown',
+				'dadsfam_backups_cooldown',
 				__( 'That backup was verified moments ago. Verification hashes the whole archive — give it a few seconds.', 'dadsfam-backups' ),
 				array( 'status' => 429 )
 			);
 		}
 		set_transient( $key, 1, self::VERIFY_COOLDOWN );
 
-		$result = DFB_Filesystem::instance()->verify_backup( $id );
+		$result = DadsFam_Backups_Filesystem::instance()->verify_backup( $id );
 
 		$checks = array();
 		foreach ( (array) $result['checks'] as $c ) {
@@ -637,7 +646,7 @@ class DFB_REST {
 			);
 		}
 
-		DFB_Logger::log(
+		DadsFam_Backups_Logger::log(
 			sprintf(
 				/* translators: 1: backup id, 2: username */
 				! empty( $result['ok'] )
@@ -669,7 +678,7 @@ class DFB_REST {
 		$level = $request->get_param( 'level' );
 		$out   = array();
 
-		foreach ( DFB_Logger::get() as $entry ) {
+		foreach ( DadsFam_Backups_Logger::get() as $entry ) {
 			if ( ! is_array( $entry ) ) {
 				continue;
 			}
@@ -710,10 +719,10 @@ class DFB_REST {
 	 */
 	public function route_history( $request ) {
 		$limit = (int) $request->get_param( 'limit' );
-		$fs    = DFB_Filesystem::instance();
+		$fs    = DadsFam_Backups_Filesystem::instance();
 		$out   = array();
 
-		foreach ( DFB_History::instance()->all() as $id => $entry ) {
+		foreach ( DadsFam_Backups_History::instance()->all() as $id => $entry ) {
 			$out[] = array(
 				'id'             => (string) $entry['id'],
 				'created'        => (int) $entry['created'],
@@ -721,7 +730,7 @@ class DFB_REST {
 				'completed_date' => $entry['completed'] ? gmdate( 'c', (int) $entry['completed'] ) : '',
 				'type'           => (string) $entry['type'],
 				'size'           => (int) $entry['size'],
-				'size_human'     => DFB_Filesystem::human_size( (int) $entry['size'] ),
+				'size_human'     => DadsFam_Backups_Filesystem::human_size( (int) $entry['size'] ),
 				'file_count'     => (int) $entry['file_count'],
 				'db_rows'        => (int) $entry['db_rows'],
 				'components'     => (array) $entry['components'],
@@ -771,7 +780,7 @@ class DFB_REST {
 				: 0,
 			'type'         => isset( $meta['type'] ) ? (string) $meta['type'] : '',
 			'size'         => $size,
-			'size_human'   => DFB_Filesystem::human_size( $size ),
+			'size_human'   => DadsFam_Backups_Filesystem::human_size( $size ),
 			'file_count'   => isset( $meta['file_count'] ) ? (int) $meta['file_count'] : 0,
 			'db_rows'      => isset( $meta['db_rows'] ) ? (int) $meta['db_rows'] : 0,
 			'components'   => isset( $meta['components'] ) ? array_map( 'boolval', (array) $meta['components'] ) : array(),
@@ -785,7 +794,7 @@ class DFB_REST {
 				&& ! empty( $meta['version'] )
 				&& version_compare( (string) $meta['version'], '1.2.10', '>=' )
 			),
-			'exists'       => ! empty( $meta['exists'] ) || is_file( DFB_Filesystem::instance()->archive_path( $id ) ),
+			'exists'       => ! empty( $meta['exists'] ) || is_file( DadsFam_Backups_Filesystem::instance()->archive_path( $id ) ),
 			'plugin'       => isset( $meta['plugin'] ) ? (string) $meta['plugin'] : '',
 			'version'      => isset( $meta['version'] ) ? (string) $meta['version'] : '',
 		);

@@ -240,6 +240,22 @@
 	letter-spacing: 0.04em;
 }
 
+/* Optional small line under a stat number (e.g. "4 off-site"). Populated by
+   add-ons via the dfb_dashboard_stats filter; hidden entirely when empty so
+   the base plugin looks exactly as before. */
+.dfb-stat-sub {
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.3;
+	letter-spacing: 0.01em;
+	color: var(--dfb-blue);
+	margin-top: -1px;
+}
+
+.dfb-stat-sub:empty {
+	display: none;
+}
+
 /* ---------- Component checkboxes ---------- */
 .dfb-components {
 	display: grid;

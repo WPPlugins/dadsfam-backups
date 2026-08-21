@@ -26,14 +26,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.Security.EscapeOutput.ExceptionNotEscaped -- This class restores a database dump: statements read from the user's own backup are replayed and table names are interpolated (they cannot be bound). Exception messages are translated strings, escaped where they are displayed.
 
-class DFB_Restore {
+class DadsFam_Backups_Restore {
 
-	const OPTION = 'dfb_restore_job';
+	const OPTION = 'dadsfam_backups_restore_job';
 
 	/**
 	 * Singleton.
 	 *
-	 * @var DFB_Restore
+	 * @var DadsFam_Backups_Restore
 	 */
 	private static $instance = null;
 
@@ -68,7 +68,7 @@ class DFB_Restore {
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_Restore
+	 * @return DadsFam_Backups_Restore
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -115,20 +115,20 @@ class DFB_Restore {
 	 */
 	public function start( $id, $opts = array() ) {
 		if ( $this->is_running() ) {
-			return new WP_Error( 'dfb_busy', __( 'A restore is already in progress.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_busy', __( 'A restore is already in progress.', 'dadsfam-backups' ) );
 		}
-		if ( DFB_Engine::instance()->is_running() ) {
-			return new WP_Error( 'dfb_busy', __( 'A backup is currently running. Please wait for it to finish.', 'dadsfam-backups' ) );
+		if ( DadsFam_Backups_Engine::instance()->is_running() ) {
+			return new WP_Error( 'dadsfam_backups_busy', __( 'A backup is currently running. Please wait for it to finish.', 'dadsfam-backups' ) );
 		}
 
-		$fs      = DFB_Filesystem::instance();
+		$fs      = DadsFam_Backups_Filesystem::instance();
 		$id      = $fs->sanitize_id( $id );
 		$archive = $fs->archive_path( $id );
 		if ( ! file_exists( $archive ) ) {
-			return new WP_Error( 'dfb_missing', __( 'That backup file could not be found.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_missing', __( 'That backup file could not be found.', 'dadsfam-backups' ) );
 		}
-		if ( ! DFB_Archiver::available() ) {
-			return new WP_Error( 'dfb_nozip', __( 'PHP ZipArchive is not available on this server.', 'dadsfam-backups' ) );
+		if ( ! DadsFam_Backups_Archiver::available() ) {
+			return new WP_Error( 'dadsfam_backups_nozip', __( 'PHP ZipArchive is not available on this server.', 'dadsfam-backups' ) );
 		}
 
 		// Per-component selection. Back-compat: a bare 'files' flag maps to all file parts.
@@ -184,7 +184,7 @@ class DFB_Restore {
 			'copy_stuck'    => 0,
 		);
 		$this->save_job( $job );
-		DFB_Logger::log( sprintf( /* translators: backup id */ __( 'Restore started from %s.', 'dadsfam-backups' ), $id ), 'warning' );
+		DadsFam_Backups_Logger::log( sprintf( /* translators: backup id */ __( 'Restore started from %s.', 'dadsfam-backups' ), $id ), 'warning' );
 		return $job;
 	}
 
@@ -207,7 +207,7 @@ class DFB_Restore {
 			return $this->status( $job );
 		}
 
-		$settings       = dfb_get_settings();
+		$settings       = dadsfam_backups_get_settings();
 		$this->deadline = microtime( true ) + max( 5, (int) $settings['tick_seconds'] );
 
 		// Catch uncatchable fatals (memory / time) so a restore reports or
@@ -239,7 +239,7 @@ class DFB_Restore {
 			$job['stage']   = 'error';
 			$job['error']   = $e->getMessage();
 			$job['message'] = __( 'Restore failed: ', 'dadsfam-backups' ) . $e->getMessage();
-			DFB_Logger::log( $job['message'], 'error' );
+			DadsFam_Backups_Logger::log( $job['message'], 'error' );
 		}
 
 		$this->save_job( $job );
@@ -342,8 +342,8 @@ class DFB_Restore {
 		$job['error']   = $raw;
 		$job['message'] = __( 'Restore stopped: ', 'dadsfam-backups' ) . $hint;
 		$this->save_job( $job );
-		if ( class_exists( 'DFB_Logger' ) ) {
-			DFB_Logger::log( __( 'Restore stopped by a server limit: ', 'dadsfam-backups' ) . $raw, 'error' );
+		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+			DadsFam_Backups_Logger::log( __( 'Restore stopped by a server limit: ', 'dadsfam-backups' ) . $raw, 'error' );
 		}
 		$this->watchdog_job_id = '';
 	}
@@ -370,7 +370,7 @@ class DFB_Restore {
 	 * PREPARE — read metadata, validate, count entries.
 	 */
 	private function stage_prepare( $job ) {
-		$archiver = new DFB_Archiver();
+		$archiver = new DadsFam_Backups_Archiver();
 		$metaRaw  = $archiver->read_entry( $job['archive'], 'dadsfam-backup.json' );
 		$meta     = $metaRaw ? json_decode( $metaRaw, true ) : array();
 
@@ -406,7 +406,7 @@ class DFB_Restore {
 			}
 		}
 		if ( $needed > 0 ) {
-			$fs = DFB_Filesystem::instance();
+			$fs = DadsFam_Backups_Filesystem::instance();
 			$fs->ensure_backup_dir(); // The folder has to exist to be measured.
 			$free = @disk_free_space( $fs->tmp_dir() );
 
@@ -637,7 +637,7 @@ class DFB_Restore {
 			$sniffed = $this->detect_dump_prefix( $sql_file );
 			if ( '' !== $sniffed ) {
 				$job['prefix_from'] = $sniffed;
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: %s: table prefix */
 						__( 'Restore: the backup did not record its table prefix, so it was read from the backup itself (%s).', 'dadsfam-backups' ),
@@ -710,8 +710,8 @@ class DFB_Restore {
 					$ok = $wpdb->query( $stmt );
 					if ( false === $ok && '' !== $wpdb->last_error ) {
 						$job['db_errors']++;
-						if ( $job['db_errors'] <= 10 && class_exists( 'DFB_Logger' ) ) {
-							DFB_Logger::log(
+						if ( $job['db_errors'] <= 10 && class_exists( 'DadsFam_Backups_Logger' ) ) {
+							DadsFam_Backups_Logger::log(
 								sprintf(
 									/* translators: db error */
 									__( 'Restore: a statement was skipped (%s).', 'dadsfam-backups' ),
@@ -754,8 +754,8 @@ class DFB_Restore {
 		fclose( $fh );
 
 		if ( $eof ) {
-			if ( ! empty( $job['db_errors'] ) && class_exists( 'DFB_Logger' ) ) {
-				DFB_Logger::log(
+			if ( ! empty( $job['db_errors'] ) && class_exists( 'DadsFam_Backups_Logger' ) ) {
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: number of skipped statements */
 						_n( 'Restore finished the database with %d skipped statement (see warnings above).', 'Restore finished the database with %d skipped statements (see warnings above).', (int) $job['db_errors'], 'dadsfam-backups' ),
@@ -877,13 +877,13 @@ class DFB_Restore {
 		// A backup dumps the options table while it is still running, so the
 		// snapshot can contain this plugin's own "backup in progress" marker.
 		// Clear it after a restore so a stale flag can never block new backups.
-		if ( defined( 'DFB_OPT_JOB' ) ) {
-			delete_option( DFB_OPT_JOB );
+		if ( defined( 'DADSFAM_BACKUPS_OPT_JOB' ) ) {
+			delete_option( DADSFAM_BACKUPS_OPT_JOB );
 		} else {
-			delete_option( 'dfb_active_job' );
+			delete_option( 'dadsfam_backups_active_job' );
 		}
 
-		if ( class_exists( 'DFB_Logger' ) ) {
+		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
 			$note = ( '' !== $from && $from !== $to )
 				? sprintf(
 					/* translators: 1: source prefix, 2: target prefix */
@@ -892,7 +892,7 @@ class DFB_Restore {
 					$to
 				)
 				: __( 'Database restored; site URLs reset for this site.', 'dadsfam-backups' );
-			DFB_Logger::log( $note, 'info' );
+			DadsFam_Backups_Logger::log( $note, 'info' );
 		}
 	}
 
@@ -1047,8 +1047,8 @@ class DFB_Restore {
 		if ( $job['sr_ti'] >= $count ) {
 			$job['stage']    = 'files';
 			$job['progress'] = 82;
-			if ( class_exists( 'DFB_Logger' ) ) {
-				DFB_Logger::log( __( 'Rewrote all site URLs throughout the database for this site.', 'dadsfam-backups' ), 'info' );
+			if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+				DadsFam_Backups_Logger::log( __( 'Rewrote all site URLs throughout the database for this site.', 'dadsfam-backups' ), 'info' );
 			}
 		} else {
 			$job['progress'] = 81;
@@ -1177,7 +1177,7 @@ class DFB_Restore {
 		// separate plugin that does not run the restore, so it is copied across
 		// like anything else; holding it back only meant a cloned site arrived
 		// without it.
-		$self = defined( 'DFB_SLUG' ) ? DFB_SLUG : 'dadsfam-backups';
+		$self = defined( 'DADSFAM_BACKUPS_SLUG' ) ? DADSFAM_BACKUPS_SLUG : 'dadsfam-backups';
 		if ( 'wp-content/plugins/' . $self === $rel || 0 === strpos( $rel, 'wp-content/plugins/' . $self . '/' ) ) {
 			return __( 'the backup plugin itself, which is running this restore', 'dadsfam-backups' );
 		}
@@ -1241,10 +1241,11 @@ class DFB_Restore {
 
 		// Never overwrite this site's own backup library / working folder.
 		$backup_rel = '';
-		if ( class_exists( 'DFB_Filesystem' ) ) {
-			$bdir = DFB_Filesystem::instance()->dir();
-			if ( 0 === strpos( $bdir, ABSPATH ) ) {
-				$backup_rel = trim( str_replace( '\\', '/', substr( $bdir, strlen( ABSPATH ) ) ), '/' );
+		if ( class_exists( 'DadsFam_Backups_Filesystem' ) ) {
+			$bdir = DadsFam_Backups_Paths::normalize( DadsFam_Backups_Filesystem::instance()->dir() );
+			$root = DadsFam_Backups_Paths::site_root();
+			if ( 0 === strpos( $bdir, $root ) ) {
+				$backup_rel = trim( substr( $bdir, strlen( $root ) ), '/' );
 			}
 		}
 
@@ -1310,7 +1311,7 @@ class DFB_Restore {
 				}
 				$full = $dir . '/' . $item;
 				$rel  = ltrim( substr( $full, strlen( $src_root ) ), '/' );
-				$dest = trailingslashit( ABSPATH ) . $rel;
+				$dest = DadsFam_Backups_Paths::site_root() . $rel;
 
 				// Skip the live backup folder so a restore never wipes your backups.
 				if ( '' !== $backup_rel && ( $rel === $backup_rel || 0 === strpos( $rel, $backup_rel . '/' ) ) ) {
@@ -1409,7 +1410,7 @@ class DFB_Restore {
 	 * CLEANUP — remove temp files and flush caches.
 	 */
 	private function stage_cleanup( $job ) {
-		DFB_Filesystem::instance()->rrmdir( $job['extract'] );
+		DadsFam_Backups_Filesystem::instance()->rrmdir( $job['extract'] );
 
 		// Clear the cache FIRST. The database was written with direct SQL, which
 		// WordPress's own option cache knows nothing about - so without this,
@@ -1428,14 +1429,14 @@ class DFB_Restore {
 		$job['stage']    = 'complete';
 		$job['progress'] = 100;
 		$job['message']  = __( 'Restore complete. Please review your site.', 'dadsfam-backups' );
-		DFB_Logger::log( $job['message'], 'success' );
+		DadsFam_Backups_Logger::log( $job['message'], 'success' );
 
 		/**
 		 * Fires after a successful restore.
 		 *
 		 * @param array $job Restore job.
 		 */
-		do_action( 'dfb_restore_complete', $job );
+		do_action( 'dadsfam_backups_restore_complete', $job );
 		return $job;
 	}
 
@@ -1461,7 +1462,7 @@ class DFB_Restore {
 		if ( is_array( $active ) ) {
 			$keep = array();
 			foreach ( $active as $plugin ) {
-				$file = WP_PLUGIN_DIR . '/' . $plugin;
+				$file = DadsFam_Backups_Paths::plugins_dir() . $plugin;
 				if ( file_exists( $file ) ) {
 					$keep[] = $plugin;
 				} else {
@@ -1470,7 +1471,7 @@ class DFB_Restore {
 			}
 			if ( ! empty( $missing ) ) {
 				update_option( 'active_plugins', array_values( $keep ) );
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: %s: comma separated plugin files */
 						__( 'Restore safety: these plugins were switched on in the backup but their files are not on this site, so they have been left off to keep the site loading: %s', 'dadsfam-backups' ),
@@ -1494,7 +1495,7 @@ class DFB_Restore {
 			}
 			if ( $fallback && $fallback->exists() ) {
 				switch_theme( $fallback->get_stylesheet() );
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: %s: theme name */
 						__( 'Restore safety: the theme in the backup is not installed here, so the site was switched to %s. Install the original theme and switch back when you are ready.', 'dadsfam-backups' ),
@@ -1517,7 +1518,7 @@ class DFB_Restore {
 				/* translators: %d: number of further files */
 				$list .= ' ' . sprintf( _n( 'and %d other', 'and %d others', $extra, 'dadsfam-backups' ), $extra );
 			}
-			DFB_Logger::log(
+			DadsFam_Backups_Logger::log(
 				sprintf(
 					/* translators: %s: list of files */
 					__( 'Restore: these files could not be written and were left as they were - %s. Check free disk space and folder permissions, then run the restore again.', 'dadsfam-backups' ),
@@ -1546,7 +1547,7 @@ class DFB_Restore {
 					/* translators: %d: number of further files */
 					$list .= ' ' . sprintf( _n( 'and %d other', 'and %d others', $extra, 'dadsfam-backups' ), $extra );
 				}
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: 1: reason, 2: file list */
 						__( 'Restore safety: left alone because each is a %1$s - %2$s. This is deliberate; copying these is what breaks a restored site.', 'dadsfam-backups' ),
@@ -1567,14 +1568,14 @@ class DFB_Restore {
 	 * @param array $job Job.
 	 */
 	private function post_restore_report( $job ) {
-		if ( ! class_exists( 'DFB_Logger' ) ) {
+		if ( ! class_exists( 'DadsFam_Backups_Logger' ) ) {
 			return;
 		}
 		global $wpdb;
 		$opt = $wpdb->prefix . 'options';
 
 		if ( ! empty( $job['from_home'] ) && ! empty( $job['to_home'] ) && $job['from_home'] !== $job['to_home'] ) {
-			DFB_Logger::log(
+			DadsFam_Backups_Logger::log(
 				sprintf(
 					/* translators: 1: old url, 2: new url */
 					__( 'Migration: site address changed from %1$s to %2$s.', 'dadsfam-backups' ),
@@ -1595,18 +1596,18 @@ class DFB_Restore {
 
 		if ( $stylesheet ) {
 			if ( is_dir( $theme_root . '/' . $stylesheet ) ) {
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf( /* translators: theme */ __( 'Active theme after restore: %s (files present).', 'dadsfam-backups' ), $stylesheet ),
 					'info'
 				);
 			} else {
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf( /* translators: theme */ __( 'IMPORTANT: the site’s active theme “%s” is not in wp-content/themes, so it will look unstyled or show a theme error. Re-create the backup with Themes (and “Other wp-content”) ticked, then restore again.', 'dadsfam-backups' ), $stylesheet ),
 					'error'
 				);
 			}
 			if ( $template && $template !== $stylesheet && ! is_dir( $theme_root . '/' . $template ) ) {
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf( /* translators: parent theme */ __( 'IMPORTANT: the parent theme “%s” is missing — the active child theme needs it. Include Themes in the backup.', 'dadsfam-backups' ), $template ),
 					'error'
 				);
@@ -1618,12 +1619,12 @@ class DFB_Restore {
 		if ( is_array( $list ) && ! empty( $list ) ) {
 			$missing = 0;
 			foreach ( $list as $plugin ) {
-				if ( is_string( $plugin ) && ! file_exists( WP_PLUGIN_DIR . '/' . $plugin ) ) {
+				if ( is_string( $plugin ) && ! file_exists( DadsFam_Backups_Paths::plugins_dir() . $plugin ) ) {
 					$missing++;
 				}
 			}
 			if ( $missing > 0 ) {
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: number of plugins */
 						_n( 'Note: %d active plugin is missing its files and could cause an error. Include Plugins in the backup.', 'Note: %d active plugins are missing their files and could cause errors. Include Plugins in the backup.', $missing, 'dadsfam-backups' ),
@@ -1638,7 +1639,7 @@ class DFB_Restore {
 			$from_major = implode( '.', array_slice( explode( '.', $job['backup_php'] ), 0, 2 ) );
 			$to_major   = implode( '.', array_slice( explode( '.', PHP_VERSION ), 0, 2 ) );
 			if ( $from_major !== $to_major ) {
-				DFB_Logger::log(
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: 1: source php, 2: this php */
 						__( 'Note: the source site ran PHP %1$s but this server runs PHP %2$s. A large gap can cause plugin/theme errors — match the PHP version if the site misbehaves.', 'dadsfam-backups' ),
@@ -1657,10 +1658,10 @@ class DFB_Restore {
 	public function cancel() {
 		$job = $this->get_job();
 		if ( $job && isset( $job['extract'] ) ) {
-			DFB_Filesystem::instance()->rrmdir( $job['extract'] );
+			DadsFam_Backups_Filesystem::instance()->rrmdir( $job['extract'] );
 		}
 		delete_option( self::OPTION );
-		DFB_Logger::log( __( 'Restore cancelled.', 'dadsfam-backups' ), 'warning' );
+		DadsFam_Backups_Logger::log( __( 'Restore cancelled.', 'dadsfam-backups' ), 'warning' );
 	}
 
 	/**

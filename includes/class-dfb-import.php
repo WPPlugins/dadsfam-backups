@@ -13,19 +13,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Direct file I/O is required to stream backup archives that can be multiple GB (WP_Filesystem loads whole files into memory); the @ silences best-effort temp cleanup where a missing file is not an error.
 
-class DFB_Import {
+class DadsFam_Backups_Import {
 
 	/**
 	 * Singleton.
 	 *
-	 * @var DFB_Import
+	 * @var DadsFam_Backups_Import
 	 */
 	private static $instance = null;
 
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_Import
+	 * @return DadsFam_Backups_Import
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -51,7 +51,7 @@ class DFB_Import {
 	 * @return string
 	 */
 	private function part_path( $uid ) {
-		$fs = DFB_Filesystem::instance();
+		$fs = DadsFam_Backups_Filesystem::instance();
 		$fs->ensure_backup_dir();
 		return $fs->tmp_dir() . '/import_' . $uid . '.part';
 	}
@@ -130,7 +130,7 @@ class DFB_Import {
 		 *
 		 * @param int $size Size in bytes.
 		 */
-		return (int) apply_filters( 'dfb_import_chunk_bytes', $size );
+		return (int) apply_filters( 'dadsfam_backups_import_chunk_bytes', $size );
 	}
 
 	/**
@@ -144,7 +144,7 @@ class DFB_Import {
 	public function append_chunk( $upload_id, $index, $bytes, $offset = null ) {
 		$uid = $this->sanitize_uid( $upload_id );
 		if ( '' === $uid ) {
-			return new WP_Error( 'dfb_import', __( 'Invalid upload reference.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'Invalid upload reference.', 'dadsfam-backups' ) );
 		}
 		$path = $this->part_path( $uid );
 
@@ -169,7 +169,7 @@ class DFB_Import {
 			// the browser can resume from exactly the right place.
 			if ( $offset > $have ) {
 				return new WP_Error(
-					'dfb_import_offset',
+					'dadsfam_backups_import_offset',
 					sprintf(
 						/* translators: %d: number of bytes already stored */
 						__( 'That piece does not follow on from what is already uploaded (%d bytes stored). Resuming from the right place.', 'dadsfam-backups' ),
@@ -187,7 +187,7 @@ class DFB_Import {
 
 		$written = @file_put_contents( $path, $bytes, $flags );
 		if ( false === $written ) {
-			return new WP_Error( 'dfb_import', __( 'Could not save the uploaded piece. Check that the backups folder is writable.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'Could not save the uploaded piece. Check that the backups folder is writable.', 'dadsfam-backups' ) );
 		}
 		clearstatcache( true, $path );
 		return (int) @filesize( $path );
@@ -207,7 +207,7 @@ class DFB_Import {
 	public function append_chunk_file( $upload_id, $offset, $tmp_path ) {
 		$uid = $this->sanitize_uid( $upload_id );
 		if ( '' === $uid ) {
-			return new WP_Error( 'dfb_import', __( 'Invalid upload reference.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'Invalid upload reference.', 'dadsfam-backups' ) );
 		}
 
 		$path = $this->part_path( $uid );
@@ -226,7 +226,7 @@ class DFB_Import {
 		// A gap would corrupt the file - report the true size instead.
 		if ( $offset > $have ) {
 			return new WP_Error(
-				'dfb_import_offset',
+				'dadsfam_backups_import_offset',
 				sprintf(
 					/* translators: %d: number of bytes already stored */
 					__( 'That piece does not follow on from what is already uploaded (%d bytes stored). Resuming from the right place.', 'dadsfam-backups' ),
@@ -238,12 +238,12 @@ class DFB_Import {
 
 		$in = @fopen( $tmp_path, 'rb' );
 		if ( ! $in ) {
-			return new WP_Error( 'dfb_import', __( 'Could not read the uploaded piece.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'Could not read the uploaded piece.', 'dadsfam-backups' ) );
 		}
 		$out = @fopen( $path, 0 === $offset ? 'wb' : 'ab' );
 		if ( ! $out ) {
 			fclose( $in );
-			return new WP_Error( 'dfb_import', __( 'Could not save the uploaded piece. Check that the backups folder is writable.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'Could not save the uploaded piece. Check that the backups folder is writable.', 'dadsfam-backups' ) );
 		}
 
 		while ( ! feof( $in ) ) {
@@ -254,7 +254,7 @@ class DFB_Import {
 			if ( '' !== $buf && false === fwrite( $out, $buf ) ) {
 				fclose( $in );
 				fclose( $out );
-				return new WP_Error( 'dfb_import', __( 'Could not save the uploaded piece. The disk may be full.', 'dadsfam-backups' ) );
+				return new WP_Error( 'dadsfam_backups_import', __( 'Could not save the uploaded piece. The disk may be full.', 'dadsfam-backups' ) );
 			}
 		}
 		fclose( $in );
@@ -292,7 +292,7 @@ class DFB_Import {
 	 * @return int Number of files removed.
 	 */
 	public function purge_stale_parts( $max_age_days = 3 ) {
-		$fs = DFB_Filesystem::instance();
+		$fs = DadsFam_Backups_Filesystem::instance();
 		$fs->ensure_backup_dir();
 		$cutoff  = time() - ( (int) $max_age_days * DAY_IN_SECONDS );
 		$removed = 0;
@@ -317,34 +317,34 @@ class DFB_Import {
 		$part = $this->part_path( $uid );
 
 		if ( '' === $uid || ! file_exists( $part ) ) {
-			return new WP_Error( 'dfb_import', __( 'The upload was not found or has expired. Please try again.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'The upload was not found or has expired. Please try again.', 'dadsfam-backups' ) );
 		}
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			@unlink( $part );
-			return new WP_Error( 'dfb_import', __( 'ZipArchive is not available on this server, so backups cannot be imported here.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'ZipArchive is not available on this server, so backups cannot be imported here.', 'dadsfam-backups' ) );
 		}
 
 		// Must be a readable zip that carries the DadsFam identity file.
-		$archiver = new DFB_Archiver();
+		$archiver = new DadsFam_Backups_Archiver();
 		$meta_raw = $archiver->read_entry( $part, 'dadsfam-backup.json' );
 		if ( false === $meta_raw ) {
 			@unlink( $part );
-			return new WP_Error( 'dfb_import', __( 'This file is not a DadsFam backup (its identity file is missing). Please upload a .zip created by DadsFam Backups.', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'This file is not a DadsFam backup (its identity file is missing). Please upload a .zip created by DadsFam Backups.', 'dadsfam-backups' ) );
 		}
 		$meta = json_decode( $meta_raw, true );
 		if ( ! is_array( $meta ) || empty( $meta['components'] ) ) {
 			@unlink( $part );
-			return new WP_Error( 'dfb_import', __( 'This backup looks corrupted or incomplete (its identity file could not be read).', 'dadsfam-backups' ) );
+			return new WP_Error( 'dadsfam_backups_import', __( 'This backup looks corrupted or incomplete (its identity file could not be read).', 'dadsfam-backups' ) );
 		}
 
-		$fs    = DFB_Filesystem::instance();
+		$fs    = DadsFam_Backups_Filesystem::instance();
 		$newid = $fs->new_backup_id( 'imported' );
 		$dest  = $fs->archive_path( $newid );
 
 		if ( ! @rename( $part, $dest ) ) {
 			if ( ! @copy( $part, $dest ) ) {
 				@unlink( $part );
-				return new WP_Error( 'dfb_import', __( 'Could not move the imported backup into place. Check folder permissions.', 'dadsfam-backups' ) );
+				return new WP_Error( 'dadsfam_backups_import', __( 'Could not move the imported backup into place. Check folder permissions.', 'dadsfam-backups' ) );
 			}
 			@unlink( $part );
 		}
@@ -366,13 +366,13 @@ class DFB_Import {
 		}
 		$fs->save_meta( $meta );
 
-		if ( class_exists( 'DFB_Logger' ) ) {
-			DFB_Logger::log(
+		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+			DadsFam_Backups_Logger::log(
 				sprintf(
 					/* translators: 1: backup id, 2: size */
 					__( 'Imported backup %1$s (%2$s).', 'dadsfam-backups' ),
 					$newid,
-					DFB_Filesystem::human_size( $meta['size'] )
+					DadsFam_Backups_Filesystem::human_size( $meta['size'] )
 				),
 				'info'
 			);
@@ -380,7 +380,7 @@ class DFB_Import {
 
 		return array(
 			'id'      => $newid,
-			'size'    => DFB_Filesystem::human_size( $meta['size'] ),
+			'size'    => DadsFam_Backups_Filesystem::human_size( $meta['size'] ),
 			'foreign' => $foreign,
 			'origin'  => $origin_site,
 			'has_db'  => ! empty( $meta['components']['database'] ),
@@ -413,22 +413,15 @@ class DFB_Import {
 	 * @return array { found:int, names:array }
 	 */
 	public function scan_server() {
-		$fs = DFB_Filesystem::instance();
+		$fs = DadsFam_Backups_Filesystem::instance();
 		$fs->ensure_backup_dir();
 		$backup_dir = untrailingslashit( $fs->dir() );
 
 		// Folders people commonly drop files into.
-		$dirs = array( $backup_dir );
-		if ( defined( 'ABSPATH' ) ) {
-			$dirs[] = untrailingslashit( ABSPATH );
-		}
-		if ( defined( 'WP_CONTENT_DIR' ) ) {
-			$dirs[] = untrailingslashit( WP_CONTENT_DIR );
-		}
-		$uploads = wp_get_upload_dir();
-		if ( ! empty( $uploads['basedir'] ) ) {
-			$dirs[] = untrailingslashit( $uploads['basedir'] );
-		}
+		$dirs   = array( $backup_dir );
+		$dirs[] = untrailingslashit( DadsFam_Backups_Paths::site_root() );
+		$dirs[] = untrailingslashit( DadsFam_Backups_Paths::content_dir() );
+		$dirs[] = untrailingslashit( DadsFam_Backups_Paths::uploads_dir() );
 		$dirs = array_values( array_unique( array_filter( $dirs ) ) );
 
 		// Archives we already track — skip these.
@@ -443,7 +436,7 @@ class DFB_Import {
 			}
 		}
 
-		$archiver = new DFB_Archiver();
+		$archiver = new DadsFam_Backups_Archiver();
 		$found    = array();
 
 		foreach ( $dirs as $dir ) {
@@ -492,8 +485,8 @@ class DFB_Import {
 				}
 				$found[] = basename( $zip );
 
-				if ( class_exists( 'DFB_Logger' ) ) {
-					DFB_Logger::log(
+				if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+					DadsFam_Backups_Logger::log(
 						sprintf(
 							/* translators: 1: filename, 2: new backup id */
 							__( 'Adopted a backup found on the server: %1$s → %2$s.', 'dadsfam-backups' ),

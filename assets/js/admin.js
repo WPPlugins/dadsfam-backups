@@ -5,8 +5,8 @@
 (function ($) {
 	'use strict';
 
-	var DFB_CFG = window.DFB || {};
-	var i18n = DFB_CFG.i18n || {};
+	var CFG = window.DadsFamBackups || {};
+	var i18n = CFG.i18n || {};
 	var POLL_MS = 1200;
 	var backupTimer = null;
 	var restoreTimer = null;
@@ -20,8 +20,8 @@
 	function post(action, data) {
 		data = data || {};
 		data.action = action;
-		data.nonce = DFB_CFG.nonce;
-		return $.post(DFB_CFG.ajaxurl, data);
+		data.nonce = CFG.nonce;
+		return $.post(CFG.ajaxurl, data);
 	}
 
 	function verifyBackup($btn) {
@@ -29,7 +29,7 @@
 		if (!id) { return; }
 		var old = $btn.html();
 		$btn.prop('disabled', true).text(i18n.verifying || 'Verifying…');
-		post('dfb_verify', { id: id })
+		post('dadsfam_backups_verify', { id: id })
 			.done(function (res) {
 				if (res && res.success && res.data && res.data.checks) {
 					var lines = res.data.checks.map(function (c) {
@@ -47,7 +47,7 @@
 	function testEmail($btn) {
 		var old = $btn.html();
 		$btn.prop('disabled', true).text(i18n.sending || 'Sending…');
-		post('dfb_test_email', {})
+		post('dadsfam_backups_test_email', {})
 			.done(function (res) {
 				window.alert(res && res.data && res.data.message ? res.data.message : i18n.genericError);
 			})
@@ -103,7 +103,7 @@
 		setBar($('#dfb-bar'), 2);
 		$('#dfb-status').text(i18n.starting);
 
-		post('dfb_start_backup', { components: comps })
+		post('dadsfam_backups_start_backup', { components: comps })
 			.done(function (res) {
 				if (res && res.success) {
 					pollBackup();
@@ -117,7 +117,7 @@
 	}
 
 	function pollBackup() {
-		post('dfb_tick')
+		post('dadsfam_backups_tick')
 			.done(function (res) {
 				backupFailStreak = 0;
 				if (!res || !res.success) {
@@ -167,7 +167,7 @@
 			return;
 		}
 		clearTimeout(backupTimer);
-		post('dfb_cancel_backup').always(function () {
+		post('dadsfam_backups_cancel_backup').always(function () {
 			reloadSoon(400);
 		});
 	}
@@ -197,7 +197,7 @@
 		if (foreign && origin) {
 			var msg = (i18n.cloneBanner || '')
 				.replace('{from}', origin)
-				.replace('{to}', DFB_CFG.thisSite || window.location.origin);
+				.replace('{to}', CFG.thisSite || window.location.origin);
 			$banner.empty()
 				.append($('<span class="dashicons dashicons-migrate"></span>'))
 				.append(document.createTextNode(' ' + msg))
@@ -245,7 +245,7 @@
 		$('#dfb-restore-status').text(i18n.starting);
 		$('html, body').animate({ scrollTop: 0 }, 200);
 
-		post('dfb_start_restore', $.extend({
+		post('dadsfam_backups_start_restore', $.extend({
 			id: id,
 			overwrite_config: cfg ? 1 : 0
 		}, parts))
@@ -262,7 +262,7 @@
 	}
 
 	function pollRestore() {
-		post('dfb_restore_tick')
+		post('dadsfam_backups_restore_tick')
 			.done(function (res) {
 				restoreFailStreak = 0;
 				if (!res || !res.success) {
@@ -308,7 +308,7 @@
 			return;
 		}
 		clearTimeout(restoreTimer);
-		post('dfb_cancel_restore').always(function () {
+		post('dadsfam_backups_cancel_restore').always(function () {
 			reloadSoon(400);
 		});
 	}
@@ -323,7 +323,7 @@
 		}
 		var id = $btn.data('id');
 		$btn.prop('disabled', true);
-		post('dfb_delete_backup', { id: id })
+		post('dadsfam_backups_delete_backup', { id: id })
 			.done(function (res) {
 				if (res && res.success) {
 					$btn.closest('tr').fadeOut(250, function () {
@@ -419,7 +419,7 @@
 		$btn.prop('disabled', true);
 		$status.removeClass('is-ok is-bad').text(i18n.working);
 
-		post('dfb_save_settings', { settings: gatherSettings() })
+		post('dadsfam_backups_save_settings', { settings: gatherSettings() })
 			.done(function (res) {
 				$btn.prop('disabled', false);
 				if (res && res.success) {
@@ -449,7 +449,7 @@
 		if (!window.confirm(i18n.confirmClear)) {
 			return;
 		}
-		post('dfb_clear_log').always(function () {
+		post('dadsfam_backups_clear_log').always(function () {
 			reloadSoon(300);
 		});
 	}
@@ -489,11 +489,11 @@
 
 		importing = true;
 		// Piece size is measured from the server's own limits (see
-		// DFB_Import::max_chunk_bytes). Each request has to load the whole of
+		// DadsFam_Backups_Import::max_chunk_bytes). Each request has to load the whole of
 		// WordPress before it writes a byte, so fewer, larger pieces is what
 		// makes a big upload quick - it is that overhead, not your connection,
 		// that dominates. Hosts with tight limits quietly get smaller pieces.
-		var CHUNK = parseInt(DFB_CFG.chunkBytes, 10) || (2 * 1024 * 1024);
+		var CHUNK = parseInt(CFG.chunkBytes, 10) || (2 * 1024 * 1024);
 		var MIN_CHUNK = 1024 * 1024;
 		var MAX_TRIES = 6;                // Per piece, before giving up.
 		var uploadId = importIdFor(file);
@@ -528,12 +528,12 @@
 			importing = false;
 			$('#dfb-import-start').prop('disabled', false);
 			setImportStatus(msg || 'Upload failed.', 'is-bad');
-			$.post(DFB_CFG.ajaxurl, { action: 'dfb_import_abort', nonce: DFB_CFG.nonce, upload_id: uploadId });
+			$.post(CFG.ajaxurl, { action: 'dadsfam_backups_import_abort', nonce: CFG.nonce, upload_id: uploadId });
 		}
 
 		function finalize() {
 			setImportStatus('Checking and importing…');
-			post('dfb_import_finalize', { upload_id: uploadId })
+			post('dadsfam_backups_import_finalize', { upload_id: uploadId })
 				.done(function (res) {
 					importing = false;
 					$('#dfb-import-start').prop('disabled', false);
@@ -569,15 +569,15 @@
 
 			var blob = file.slice(offset, Math.min(offset + CHUNK, file.size));
 			var fd = new FormData();
-			fd.append('action', 'dfb_import_chunk');
-			fd.append('nonce', DFB_CFG.nonce);
+			fd.append('action', 'dadsfam_backups_import_chunk');
+			fd.append('nonce', CFG.nonce);
 			fd.append('upload_id', uploadId);
 			fd.append('index', Math.floor(offset / CHUNK));
 			fd.append('offset', offset);
 			fd.append('total', Math.max(1, Math.ceil(file.size / CHUNK)));
 			fd.append('chunk', blob);
 
-			$.ajax({ url: DFB_CFG.ajaxurl, method: 'POST', data: fd, processData: false, contentType: false, timeout: 180000 })
+			$.ajax({ url: CFG.ajaxurl, method: 'POST', data: fd, processData: false, contentType: false, timeout: 180000 })
 				.done(function (res) {
 					if (res && res.success && res.data && typeof res.data.received !== 'undefined') {
 						sent = parseInt(res.data.received, 10) || (offset + blob.size);
@@ -619,7 +619,7 @@
 					);
 					setTimeout(function () {
 						if (cancelled) { return; }
-						post('dfb_import_status', { upload_id: uploadId })
+						post('dadsfam_backups_import_status', { upload_id: uploadId })
 							.done(function (r) {
 								var have = (r && r.success && r.data) ? (parseInt(r.data.received, 10) || 0) : sent;
 								sent = have;
@@ -631,7 +631,7 @@
 		}
 
 		// Ask first: is part of this file already here from a previous attempt?
-		post('dfb_import_status', { upload_id: uploadId })
+		post('dadsfam_backups_import_status', { upload_id: uploadId })
 			.done(function (r) {
 				var have = (r && r.success && r.data) ? (parseInt(r.data.received, 10) || 0) : 0;
 				if (have > file.size) { have = 0; }
@@ -694,7 +694,7 @@
 			var $btn = $(this);
 			$btn.prop('disabled', true);
 			$('#dfb-scan-status').removeClass('is-bad is-ok').text(i18n.scanning || 'Scanning the server…');
-			post('dfb_scan_server')
+			post('dadsfam_backups_scan_server')
 				.done(function (res) {
 					$btn.prop('disabled', false);
 					if (res && res.success) {
@@ -712,22 +712,22 @@
 		});
 
 		// Resume a backup that is already running (e.g. a scheduled one, or after navigating away).
-		if (DFB_CFG.backupRunning && $('#dfb-bar').length) {
-			if (DFB_CFG.backupStatus) {
-				setBar($('#dfb-bar'), DFB_CFG.backupStatus.progress);
-				if (DFB_CFG.backupStatus.message) {
-					$('#dfb-status').text(DFB_CFG.backupStatus.message);
+		if (CFG.backupRunning && $('#dfb-bar').length) {
+			if (CFG.backupStatus) {
+				setBar($('#dfb-bar'), CFG.backupStatus.progress);
+				if (CFG.backupStatus.message) {
+					$('#dfb-status').text(CFG.backupStatus.message);
 				}
 			}
 			pollBackup();
 		}
 
 		// Resume an in-progress restore.
-		if (DFB_CFG.restoreRunning && $('#dfb-restore-bar').length) {
-			if (DFB_CFG.restoreStatus) {
-				setBar($('#dfb-restore-bar'), DFB_CFG.restoreStatus.progress);
-				if (DFB_CFG.restoreStatus.message) {
-					$('#dfb-restore-status').text(DFB_CFG.restoreStatus.message);
+		if (CFG.restoreRunning && $('#dfb-restore-bar').length) {
+			if (CFG.restoreStatus) {
+				setBar($('#dfb-restore-bar'), CFG.restoreStatus.progress);
+				if (CFG.restoreStatus.message) {
+					$('#dfb-restore-status').text(CFG.restoreStatus.message);
 				}
 			}
 			pollRestore();

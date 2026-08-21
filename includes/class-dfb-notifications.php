@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class DFB_Notifications {
+class DadsFam_Backups_Notifications {
 
 	/**
 	 * Plain-text alternative held for the current wp_mail() call.
@@ -32,13 +32,13 @@ class DFB_Notifications {
 	 * @param array $meta Backup metadata.
 	 */
 	public static function backup_complete( $meta ) {
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		if ( empty( $settings['email_enabled'] ) || 'all' !== $settings['email_on'] ) {
 			return;
 		}
 
 		$site     = self::site_name();
-		$size_txt = DFB_Filesystem::human_size( isset( $meta['size'] ) ? $meta['size'] : 0 );
+		$size_txt = DadsFam_Backups_Filesystem::human_size( isset( $meta['size'] ) ? $meta['size'] : 0 );
 		$subject  = sprintf( /* translators: site name */ __( '[%s] Backup completed successfully', 'dadsfam-backups' ), $site );
 
 		$rows = array(
@@ -53,8 +53,8 @@ class DFB_Notifications {
 		// Optional secure download button.
 		$cta      = null;
 		$file_ok  = false;
-		if ( ! empty( $meta['id'] ) && class_exists( 'DFB_Download' ) ) {
-			$path    = DFB_Filesystem::instance()->archive_path( $meta['id'] );
+		if ( ! empty( $meta['id'] ) && class_exists( 'DadsFam_Backups_Download' ) ) {
+			$path    = DadsFam_Backups_Filesystem::instance()->archive_path( $meta['id'] );
 			$file_ok = is_file( $path );
 		}
 
@@ -70,13 +70,13 @@ class DFB_Notifications {
 		 * @param array      $meta     Backup meta.
 		 * @param bool       $file_ok  Whether the local file currently exists.
 		 */
-		$link_override = apply_filters( 'dfb_email_download_override', null, $meta, $file_ok );
+		$link_override = apply_filters( 'dadsfam_backups_email_download_override', null, $meta, $file_ok );
 
 		if ( is_array( $link_override ) && ! empty( $link_override['note'] ) ) {
 			// An add-on asked us to show an informational note instead of a link.
 			$rows[] = array( __( 'Stored', 'dadsfam-backups' ), $link_override['note'], false );
 		} elseif ( $file_ok && ! empty( $settings['email_download_link'] ) ) {
-			$url = DFB_Download::create_link( $meta['id'] );
+			$url = DadsFam_Backups_Download::create_link( $meta['id'] );
 			if ( '' !== $url ) {
 				$cta = array(
 					'url'   => $url,
@@ -84,7 +84,7 @@ class DFB_Notifications {
 					'note'  => sprintf(
 						/* translators: link lifetime, e.g. "24 hours" */
 						__( 'This private link works for %s, then stops working automatically. Anyone with the link can download the backup, so avoid forwarding this email.', 'dadsfam-backups' ),
-						DFB_Download::lifetime_label()
+						DadsFam_Backups_Download::lifetime_label()
 					),
 				);
 			}
@@ -112,7 +112,7 @@ class DFB_Notifications {
 	 * @param string $error Error message.
 	 */
 	public static function backup_failed( $error ) {
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		if ( empty( $settings['email_enabled'] ) ) {
 			return;
 		}
@@ -139,7 +139,7 @@ class DFB_Notifications {
 				),
 				'rows'      => $rows,
 				'cta'       => array(
-					'url'   => admin_url( 'admin.php?page=' . DFB_SLUG ),
+					'url'   => admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG ),
 					'label' => __( 'Open DadsFam Backups', 'dadsfam-backups' ),
 					'note'  => __( 'Review the log and run the backup again from your dashboard.', 'dadsfam-backups' ),
 				),
@@ -155,7 +155,7 @@ class DFB_Notifications {
 	 * @return bool Whether wp_mail reported success.
 	 */
 	public static function send_test() {
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		$site     = self::site_name();
 		$to       = self::recipients( $settings );
 
@@ -340,7 +340,7 @@ class DFB_Notifications {
 	private static function plain_success( $meta, $site, $cta ) {
 		$out  = sprintf( __( 'A backup of %s completed successfully.', 'dadsfam-backups' ), home_url() ) . "\n\n";
 		$out .= __( 'Backup ID:', 'dadsfam-backups' ) . ' ' . ( isset( $meta['id'] ) ? $meta['id'] : '—' ) . "\n";
-		$out .= __( 'Size:', 'dadsfam-backups' ) . ' ' . DFB_Filesystem::human_size( isset( $meta['size'] ) ? $meta['size'] : 0 ) . "\n";
+		$out .= __( 'Size:', 'dadsfam-backups' ) . ' ' . DadsFam_Backups_Filesystem::human_size( isset( $meta['size'] ) ? $meta['size'] : 0 ) . "\n";
 		$out .= __( 'Files:', 'dadsfam-backups' ) . ' ' . number_format_i18n( isset( $meta['file_count'] ) ? $meta['file_count'] : 0 ) . "\n";
 		$out .= __( 'Database rows:', 'dadsfam-backups' ) . ' ' . number_format_i18n( isset( $meta['db_rows'] ) ? $meta['db_rows'] : 0 ) . "\n";
 		$out .= __( 'Type:', 'dadsfam-backups' ) . ' ' . ucfirst( isset( $meta['type'] ) ? $meta['type'] : 'manual' ) . "\n";
@@ -362,7 +362,7 @@ class DFB_Notifications {
 	private static function plain_failure( $error, $site ) {
 		$out  = sprintf( __( 'A backup of %s failed.', 'dadsfam-backups' ), home_url() ) . "\n\n";
 		$out .= __( 'Reason:', 'dadsfam-backups' ) . ' ' . $error . "\n\n";
-		$out .= __( 'Open your dashboard:', 'dadsfam-backups' ) . ' ' . admin_url( 'admin.php?page=' . DFB_SLUG ) . "\n\n";
+		$out .= __( 'Open your dashboard:', 'dadsfam-backups' ) . ' ' . admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG ) . "\n\n";
 		$out .= self::plain_footer();
 		return $out;
 	}

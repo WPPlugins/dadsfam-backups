@@ -15,7 +15,7 @@
  *
  * Security model: the ability layer gates every call behind a permission
  * callback using the plugin's own capability filters, so only administrators
- * (or whatever `dfb_capability` is filtered to) reach this class. Read methods
+ * (or whatever `dadsfam_backups_capability` is filtered to) reach this class. Read methods
  * never return stored credentials.
  *
  * @package DadsFam_Backups
@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Stateless operations façade. All methods are static.
  */
-class DFB_Operations {
+class DadsFam_Backups_Operations {
 
 	/**
 	 * Unwrap whatever a REST route handler returned into a plain array.
@@ -54,7 +54,7 @@ class DFB_Operations {
 	 * @return WP_REST_Request
 	 */
 	private static function request( array $params = array() ) {
-		$req = new WP_REST_Request( 'GET', '/' . DFB_REST::NS );
+		$req = new WP_REST_Request( 'GET', '/' . DadsFam_Backups_REST::NS );
 		foreach ( $params as $k => $v ) {
 			$req->set_param( $k, $v );
 		}
@@ -67,7 +67,7 @@ class DFB_Operations {
 	 * @return array|WP_Error
 	 */
 	public static function get_status() {
-		return self::unwrap( DFB_REST::instance()->route_status() );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_status() );
 	}
 
 	/**
@@ -77,7 +77,7 @@ class DFB_Operations {
 	 * @return array|WP_Error
 	 */
 	public static function get_health() {
-		return self::unwrap( DFB_REST::instance()->route_health() );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_health() );
 	}
 
 	/**
@@ -94,7 +94,7 @@ class DFB_Operations {
 		if ( isset( $input['page'] ) ) {
 			$params['page'] = max( 1, absint( $input['page'] ) );
 		}
-		return self::unwrap( DFB_REST::instance()->route_backups( self::request( $params ) ) );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_backups( self::request( $params ) ) );
 	}
 
 	/**
@@ -106,9 +106,9 @@ class DFB_Operations {
 	public static function get_backup( array $input ) {
 		$id = isset( $input['id'] ) ? sanitize_text_field( (string) $input['id'] ) : '';
 		if ( '' === $id ) {
-			return new WP_Error( 'dfb_bad_id', 'A backup id is required.', array( 'status' => 400 ) );
+			return new WP_Error( 'dadsfam_backups_bad_id', 'A backup id is required.', array( 'status' => 400 ) );
 		}
-		return self::unwrap( DFB_REST::instance()->route_backup_get( self::request( array( 'id' => $id ) ) ) );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_backup_get( self::request( array( 'id' => $id ) ) ) );
 	}
 
 	/**
@@ -132,7 +132,7 @@ class DFB_Operations {
 				$params['components'] = $comp;
 			}
 		}
-		return self::unwrap( DFB_REST::instance()->route_backup_start( self::request( $params ) ) );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_backup_start( self::request( $params ) ) );
 	}
 
 	/**
@@ -141,7 +141,7 @@ class DFB_Operations {
 	 * @return array|WP_Error
 	 */
 	public static function cancel_backup() {
-		return self::unwrap( DFB_REST::instance()->route_backup_cancel( self::request() ) );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_backup_cancel( self::request() ) );
 	}
 
 	/**
@@ -153,9 +153,9 @@ class DFB_Operations {
 	public static function verify_backup( array $input ) {
 		$id = isset( $input['id'] ) ? sanitize_text_field( (string) $input['id'] ) : '';
 		if ( '' === $id ) {
-			return new WP_Error( 'dfb_bad_id', 'A backup id is required.', array( 'status' => 400 ) );
+			return new WP_Error( 'dadsfam_backups_bad_id', 'A backup id is required.', array( 'status' => 400 ) );
 		}
-		return self::unwrap( DFB_REST::instance()->route_verify( self::request( array( 'id' => $id ) ) ) );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_verify( self::request( array( 'id' => $id ) ) ) );
 	}
 
 	/**
@@ -172,7 +172,7 @@ class DFB_Operations {
 		if ( isset( $input['page'] ) ) {
 			$params['page'] = max( 1, absint( $input['page'] ) );
 		}
-		return self::unwrap( DFB_REST::instance()->route_history( self::request( $params ) ) );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_history( self::request( $params ) ) );
 	}
 
 	/**
@@ -186,7 +186,7 @@ class DFB_Operations {
 		if ( isset( $input['lines'] ) ) {
 			$params['lines'] = min( 500, max( 1, absint( $input['lines'] ) ) );
 		}
-		return self::unwrap( DFB_REST::instance()->route_log( self::request( $params ) ) );
+		return self::unwrap( DadsFam_Backups_REST::instance()->route_log( self::request( $params ) ) );
 	}
 
 	/**
@@ -232,12 +232,12 @@ class DFB_Operations {
 	 * @return array
 	 */
 	public static function get_settings(): array {
-		$s = get_option( DFB_OPT_SETTINGS, array() );
-		$s = is_array( $s ) ? wp_parse_args( $s, dfb_default_settings() ) : dfb_default_settings();
+		$s = get_option( DADSFAM_BACKUPS_OPT_SETTINGS, array() );
+		$s = is_array( $s ) ? wp_parse_args( $s, dadsfam_backups_default_settings() ) : dadsfam_backups_default_settings();
 
 		return array(
 			'settings'   => $s,
-			'next_run'   => DFB_Scheduler::instance()->next_run_human(),
+			'next_run'   => DadsFam_Backups_Scheduler::instance()->next_run_human(),
 			'components' => isset( $s['components'] ) ? array_map( 'intval', (array) $s['components'] ) : array(),
 		);
 	}
@@ -252,11 +252,11 @@ class DFB_Operations {
 	 */
 	public static function update_settings( array $input ) {
 		if ( ! current_user_can( self::capability() ) ) {
-			return new WP_Error( 'dfb_forbidden', 'You do not have permission to change backup settings.', array( 'status' => 403 ) );
+			return new WP_Error( 'dadsfam_backups_forbidden', 'You do not have permission to change backup settings.', array( 'status' => 403 ) );
 		}
 
-		$existing = get_option( DFB_OPT_SETTINGS, array() );
-		$existing = is_array( $existing ) ? wp_parse_args( $existing, dfb_default_settings() ) : dfb_default_settings();
+		$existing = get_option( DADSFAM_BACKUPS_OPT_SETTINGS, array() );
+		$existing = is_array( $existing ) ? wp_parse_args( $existing, dadsfam_backups_default_settings() ) : dadsfam_backups_default_settings();
 		$merged   = $existing;
 		$changed  = array();
 
@@ -269,7 +269,7 @@ class DFB_Operations {
 
 		// Components are a nested map of on/off switches.
 		if ( isset( $input['components'] ) && is_array( $input['components'] ) ) {
-			$allowed = array_keys( dfb_default_settings()['components'] );
+			$allowed = array_keys( dadsfam_backups_default_settings()['components'] );
 			foreach ( $input['components'] as $k => $v ) {
 				$k = sanitize_key( (string) $k );
 				if ( in_array( $k, $allowed, true ) ) {
@@ -280,17 +280,17 @@ class DFB_Operations {
 		}
 
 		if ( empty( $changed ) ) {
-			return new WP_Error( 'dfb_no_changes', 'No recognised settings were supplied to update.', array( 'status' => 400 ) );
+			return new WP_Error( 'dadsfam_backups_no_changes', 'No recognised settings were supplied to update.', array( 'status' => 400 ) );
 		}
 
-		update_option( DFB_OPT_SETTINGS, $merged, false );
+		update_option( DADSFAM_BACKUPS_OPT_SETTINGS, $merged, false );
 
 		// Rebuild the cron event if anything about the schedule moved.
 		if ( array_intersect( $changed, array( 'schedule_enabled', 'schedule_freq', 'schedule_time' ) ) ) {
-			DFB_Scheduler::instance()->reschedule();
+			DadsFam_Backups_Scheduler::instance()->reschedule();
 		}
 
-		DFB_Logger::log(
+		DadsFam_Backups_Logger::log(
 			sprintf(
 				/* translators: %s: comma-separated list of setting names */
 				__( 'Backup settings updated via the AI interface (%s).', 'dadsfam-backups' ),
@@ -302,7 +302,7 @@ class DFB_Operations {
 		return array(
 			'updated'  => $changed,
 			'settings' => $merged,
-			'next_run' => DFB_Scheduler::instance()->next_run_human(),
+			'next_run' => DadsFam_Backups_Scheduler::instance()->next_run_human(),
 		);
 	}
 
@@ -313,6 +313,6 @@ class DFB_Operations {
 	 * @return string
 	 */
 	public static function capability(): string {
-		return (string) apply_filters( 'dfb_capability', 'manage_options' );
+		return (string) apply_filters( 'dadsfam_backups_capability', 'manage_options' );
 	}
 }

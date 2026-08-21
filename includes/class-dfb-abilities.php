@@ -11,7 +11,7 @@
  * Registration is fully gated behind function_exists( 'wp_register_ability' ), so
  * on WordPress versions without the Abilities API nothing is registered and the
  * plugin behaves exactly as before. Every ability requires the plugin's own
- * capability (`manage_options` by default, filterable via `dfb_capability`).
+ * capability (`manage_options` by default, filterable via `dadsfam_backups_capability`).
  *
  * Restoring a backup is deliberately NOT exposed here. A restore overwrites the
  * live site and is not something an assistant should be able to trigger; it
@@ -27,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Registers DadsFam Backups abilities and their category.
  */
-class DFB_Abilities {
+class DadsFam_Backups_Abilities {
 
 	const CATEGORY = 'dadsfam-backups';
 
@@ -65,7 +65,7 @@ class DFB_Abilities {
 	 * @return bool
 	 */
 	public static function can_manage(): bool {
-		return current_user_can( DFB_Operations::capability() );
+		return current_user_can( DadsFam_Backups_Operations::capability() );
 	}
 
 	/**
@@ -113,7 +113,7 @@ class DFB_Abilities {
 			array(
 				'label'            => __( 'Get backup status', 'dadsfam-backups' ),
 				'description'      => __( 'Report whether a backup is running right now, how far along it is, and details of the most recent backup.', 'dadsfam-backups' ),
-				'execute_callback' => static fn() => DFB_Operations::get_status(),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_status(),
 				'_readonly'        => true,
 				'_idempotent'      => true,
 			)
@@ -124,7 +124,7 @@ class DFB_Abilities {
 			array(
 				'label'            => __( 'Check backup health', 'dadsfam-backups' ),
 				'description'      => __( 'Run the environment checks: is the backup folder writable, is archive support present, is there enough disk space, is cron working. Use this first when backups are failing.', 'dadsfam-backups' ),
-				'execute_callback' => static fn() => DFB_Operations::get_health(),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_health(),
 				'_readonly'        => true,
 				'_idempotent'      => true,
 			)
@@ -142,7 +142,7 @@ class DFB_Abilities {
 						'page'     => array( 'type' => 'integer' ),
 					),
 				),
-				'execute_callback' => static fn( $input ) => DFB_Operations::list_backups( is_array( $input ) ? $input : array() ),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::list_backups( is_array( $input ) ? $input : array() ),
 				'_readonly'        => true,
 				'_idempotent'      => true,
 			)
@@ -160,7 +160,7 @@ class DFB_Abilities {
 					),
 					'required'   => array( 'id' ),
 				),
-				'execute_callback' => static fn( $input ) => DFB_Operations::get_backup( is_array( $input ) ? $input : array() ),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::get_backup( is_array( $input ) ? $input : array() ),
 				'_readonly'        => true,
 				'_idempotent'      => true,
 			)
@@ -188,7 +188,7 @@ class DFB_Abilities {
 						),
 					),
 				),
-				'execute_callback' => static fn( $input ) => DFB_Operations::start_backup( is_array( $input ) ? $input : array() ),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::start_backup( is_array( $input ) ? $input : array() ),
 				'_instructions'    => 'This starts real work on the server and can take a while on a large site. Confirm with the user first, then follow progress with get-status rather than starting again.',
 			)
 		);
@@ -198,7 +198,7 @@ class DFB_Abilities {
 			array(
 				'label'            => __( 'Cancel the running backup', 'dadsfam-backups' ),
 				'description'      => __( 'Stop the backup that is currently running. Any partial archive is cleaned up. Backups already completed are not affected.', 'dadsfam-backups' ),
-				'execute_callback' => static fn() => DFB_Operations::cancel_backup(),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::cancel_backup(),
 				'_destructive'     => true,
 				'_instructions'    => 'This abandons the backup in progress. Confirm with the user before running.',
 			)
@@ -216,7 +216,7 @@ class DFB_Abilities {
 					),
 					'required'   => array( 'id' ),
 				),
-				'execute_callback' => static fn( $input ) => DFB_Operations::verify_backup( is_array( $input ) ? $input : array() ),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::verify_backup( is_array( $input ) ? $input : array() ),
 				'_idempotent'      => true,
 			)
 		);
@@ -233,7 +233,7 @@ class DFB_Abilities {
 						'page'     => array( 'type' => 'integer' ),
 					),
 				),
-				'execute_callback' => static fn( $input ) => DFB_Operations::get_history( is_array( $input ) ? $input : array() ),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::get_history( is_array( $input ) ? $input : array() ),
 				'_readonly'        => true,
 				'_idempotent'      => true,
 			)
@@ -250,7 +250,7 @@ class DFB_Abilities {
 						'lines' => array( 'type' => 'integer' ),
 					),
 				),
-				'execute_callback' => static fn( $input ) => DFB_Operations::get_log( is_array( $input ) ? $input : array() ),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::get_log( is_array( $input ) ? $input : array() ),
 				'_readonly'        => true,
 				'_idempotent'      => true,
 			)
@@ -261,7 +261,7 @@ class DFB_Abilities {
 			array(
 				'label'            => __( 'Get backup settings', 'dadsfam-backups' ),
 				'description'      => __( 'Return the backup settings: which components are included, the schedule and next run, retention, exclusions, email notifications and download-link options.', 'dadsfam-backups' ),
-				'execute_callback' => static fn() => DFB_Operations::get_settings(),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_settings(),
 				'_readonly'        => true,
 				'_idempotent'      => true,
 			)
@@ -302,7 +302,7 @@ class DFB_Abilities {
 						'components'          => array( 'type' => 'object' ),
 					),
 				),
-				'execute_callback' => static fn( $input ) => DFB_Operations::update_settings( is_array( $input ) ? $input : array() ),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::update_settings( is_array( $input ) ? $input : array() ),
 				'_idempotent'      => true,
 				'_instructions'    => 'Confirm the values with the user before writing, especially the schedule and retention.',
 			)
@@ -312,6 +312,6 @@ class DFB_Abilities {
 		 * Fires after the free backup abilities are registered, so the PRO
 		 * add-on can register its own abilities in the same category.
 		 */
-		do_action( 'dfb_register_abilities', self::CATEGORY );
+		do_action( 'dadsfam_backups_register_abilities', self::CATEGORY );
 	}
 }

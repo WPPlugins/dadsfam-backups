@@ -11,22 +11,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class DFB_Scheduler {
+class DadsFam_Backups_Scheduler {
 
-	const HOOK_RUN      = 'dfb_scheduled_backup';
-	const HOOK_CONTINUE = 'dfb_continue_backup';
+	const HOOK_RUN      = 'dadsfam_backups_scheduled_backup';
+	const HOOK_CONTINUE = 'dadsfam_backups_continue_backup';
 
 	/**
 	 * Singleton.
 	 *
-	 * @var DFB_Scheduler
+	 * @var DadsFam_Backups_Scheduler
 	 */
 	private static $instance = null;
 
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_Scheduler
+	 * @return DadsFam_Backups_Scheduler
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -50,14 +50,14 @@ class DFB_Scheduler {
 	 * @return array
 	 */
 	public function add_intervals( $schedules ) {
-		if ( ! isset( $schedules['dfb_weekly'] ) ) {
-			$schedules['dfb_weekly'] = array(
+		if ( ! isset( $schedules['dadsfam_backups_weekly'] ) ) {
+			$schedules['dadsfam_backups_weekly'] = array(
 				'interval' => 7 * DAY_IN_SECONDS,
 				'display'  => __( 'Once Weekly (DadsFam Backups)', 'dadsfam-backups' ),
 			);
 		}
-		if ( ! isset( $schedules['dfb_monthly'] ) ) {
-			$schedules['dfb_monthly'] = array(
+		if ( ! isset( $schedules['dadsfam_backups_monthly'] ) ) {
+			$schedules['dadsfam_backups_monthly'] = array(
 				'interval' => 30 * DAY_IN_SECONDS,
 				'display'  => __( 'Once Monthly (DadsFam Backups)', 'dadsfam-backups' ),
 			);
@@ -76,10 +76,10 @@ class DFB_Scheduler {
 			case 'daily':
 				return 'daily';
 			case 'monthly':
-				return 'dfb_monthly';
+				return 'dadsfam_backups_monthly';
 			case 'weekly':
 			default:
-				return 'dfb_weekly';
+				return 'dadsfam_backups_weekly';
 		}
 	}
 
@@ -89,7 +89,7 @@ class DFB_Scheduler {
 	 * @return int Unix timestamp.
 	 */
 	private function next_timestamp() {
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		$time     = isset( $settings['schedule_time'] ) ? $settings['schedule_time'] : '03:00';
 		$parts    = explode( ':', $time );
 		$hour     = isset( $parts[0] ) ? max( 0, min( 23, (int) $parts[0] ) ) : 3;
@@ -123,13 +123,13 @@ class DFB_Scheduler {
 	 */
 	public function reschedule() {
 		$this->clear_schedule();
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		if ( empty( $settings['schedule_enabled'] ) ) {
 			return;
 		}
 		$key = $this->interval_key( $settings['schedule_freq'] );
 		wp_schedule_event( $this->next_timestamp(), $key, self::HOOK_RUN );
-		DFB_Logger::log(
+		DadsFam_Backups_Logger::log(
 			sprintf(
 				/* translators: 1: frequency, 2: time */
 				__( 'Scheduled backups enabled (%1$s at %2$s).', 'dadsfam-backups' ),
@@ -144,7 +144,7 @@ class DFB_Scheduler {
 	 * Re-create the schedule if it has gone missing (self-healing).
 	 */
 	public function maybe_heal() {
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		if ( empty( $settings['schedule_enabled'] ) ) {
 			return;
 		}
@@ -153,7 +153,7 @@ class DFB_Scheduler {
 			wp_schedule_event( $this->next_timestamp(), $key, self::HOOK_RUN );
 		}
 		// If a job is mid-flight but no continuation is queued, queue one.
-		if ( DFB_Engine::instance()->is_running() && ! wp_next_scheduled( self::HOOK_CONTINUE ) ) {
+		if ( DadsFam_Backups_Engine::instance()->is_running() && ! wp_next_scheduled( self::HOOK_CONTINUE ) ) {
 			wp_schedule_single_event( time() + 30, self::HOOK_CONTINUE );
 		}
 	}
@@ -175,10 +175,10 @@ class DFB_Scheduler {
 	 * Cron entry point for a scheduled backup.
 	 */
 	public function run_scheduled() {
-		if ( ! DFB_Engine::instance()->is_running() ) {
-			$result = DFB_Engine::instance()->start( 'scheduled' );
+		if ( ! DadsFam_Backups_Engine::instance()->is_running() ) {
+			$result = DadsFam_Backups_Engine::instance()->start( 'scheduled' );
 			if ( is_wp_error( $result ) ) {
-				DFB_Logger::log( __( 'Scheduled backup could not start: ', 'dadsfam-backups' ) . $result->get_error_message(), 'error' );
+				DadsFam_Backups_Logger::log( __( 'Scheduled backup could not start: ', 'dadsfam-backups' ) . $result->get_error_message(), 'error' );
 				return;
 			}
 		}
@@ -190,8 +190,8 @@ class DFB_Scheduler {
 	 * continuation if the backup is not yet finished.
 	 */
 	public function drive() {
-		$engine   = DFB_Engine::instance();
-		$settings = dfb_get_settings();
+		$engine   = DadsFam_Backups_Engine::instance();
+		$settings = dadsfam_backups_get_settings();
 		$budget   = max( 10, (int) $settings['tick_seconds'] ) + 10;
 		$deadline = microtime( true ) + $budget;
 

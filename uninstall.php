@@ -18,36 +18,51 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Best-effort removal of the plugin's own temp directory on uninstall; a missing file is not an error and WP_Filesystem is not loaded during uninstall.
 
 // 1. Remove plugin options.
-$dfb_options = array(
+$dadsfam_backups_options = array(
+	'dadsfam_backups_settings',
+	'dadsfam_backups_active_job',
+	'dadsfam_backups_index',
+	'dadsfam_backups_history',
+	'dadsfam_backups_restore_job',
+	'dadsfam_backups_log',
+	'dadsfam_backups_last_result',
+	'dadsfam_backups_dl_tokens',
+	'dadsfam_backups_tick_lock',
+	'dadsfam_backups_hb_lock',
+	'dadsfam_backups_data_version',
+	// Keys used before 1.8.0, cleared too in case an upgrade never ran.
 	'dfb_settings',
 	'dfb_active_job',
 	'dfb_backups_index',
+	'dfb_backup_history',
 	'dfb_restore_job',
 	'dfb_log',
 	'dfb_last_result',
 	'dfb_dl_tokens',
+	'dfb_tick_lock',
+	'dfb_hb_lock',
 );
-foreach ( $dfb_options as $dfb_opt ) {
-	delete_option( $dfb_opt );
+foreach ( $dadsfam_backups_options as $dadsfam_backups_opt ) {
+	delete_option( $dadsfam_backups_opt );
 }
 
 // 2. Clear any scheduled events.
-foreach ( array( 'dfb_scheduled_backup', 'dfb_continue_backup' ) as $dfb_hook ) {
-	$dfb_ts = wp_next_scheduled( $dfb_hook );
-	while ( $dfb_ts ) {
-		wp_unschedule_event( $dfb_ts, $dfb_hook );
-		$dfb_ts = wp_next_scheduled( $dfb_hook );
+foreach ( array( 'dadsfam_backups_scheduled_backup', 'dadsfam_backups_continue_backup', 'dfb_scheduled_backup', 'dfb_continue_backup' ) as $dadsfam_backups_hook ) {
+	$dadsfam_backups_ts = wp_next_scheduled( $dadsfam_backups_hook );
+	while ( $dadsfam_backups_ts ) {
+		wp_unschedule_event( $dadsfam_backups_ts, $dadsfam_backups_hook );
+		$dadsfam_backups_ts = wp_next_scheduled( $dadsfam_backups_hook );
 	}
-	wp_clear_scheduled_hook( $dfb_hook );
+	wp_clear_scheduled_hook( $dadsfam_backups_hook );
 }
 
 // 3. Remove only the temporary working directory (keep real backups).
-$dfb_uploads = wp_get_upload_dir();
-$dfb_base    = isset( $dfb_uploads['basedir'] ) ? $dfb_uploads['basedir'] : '';
-if ( $dfb_base ) {
-	$dfb_tmp = trailingslashit( $dfb_base ) . 'dadsfam-backups/_tmp';
-	if ( is_dir( $dfb_tmp ) ) {
-		$dfb_rrmdir = static function ( $path ) use ( &$dfb_rrmdir ) {
+$dadsfam_backups_uploads = wp_get_upload_dir();
+$dadsfam_backups_base    = isset( $dadsfam_backups_uploads['basedir'] ) ? $dadsfam_backups_uploads['basedir'] : '';
+if ( $dadsfam_backups_base ) {
+	$dadsfam_backups_tmp = trailingslashit( $dadsfam_backups_base ) . 'dadsfam-backups/_tmp';
+	if ( is_dir( $dadsfam_backups_tmp ) ) {
+		$dadsfam_backups_rrmdir = static function ( $path ) use ( &$dadsfam_backups_rrmdir ) {
 			if ( ! is_dir( $path ) ) {
 				if ( file_exists( $path ) ) {
 					@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
@@ -62,7 +77,7 @@ if ( $dfb_base ) {
 					}
 					$full = $path . '/' . $item;
 					if ( is_dir( $full ) ) {
-						$dfb_rrmdir( $full );
+						$dadsfam_backups_rrmdir( $full );
 					} else {
 						@unlink( $full ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 					}
@@ -70,6 +85,6 @@ if ( $dfb_base ) {
 			}
 			@rmdir( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		};
-		$dfb_rrmdir( $dfb_tmp );
+		$dadsfam_backups_rrmdir( $dadsfam_backups_tmp );
 	}
 }

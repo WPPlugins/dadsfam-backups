@@ -20,12 +20,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Direct file I/O is required to stream backup archives that can be multiple GB (WP_Filesystem loads whole files into memory); the @ silences best-effort temp cleanup where a missing file is not an error.
 
-class DFB_Download {
+class DadsFam_Backups_Download {
 
 	/**
 	 * Singleton.
 	 *
-	 * @var DFB_Download
+	 * @var DadsFam_Backups_Download
 	 */
 	private static $instance = null;
 
@@ -46,7 +46,7 @@ class DFB_Download {
 	/**
 	 * Boot.
 	 *
-	 * @return DFB_Download
+	 * @return DadsFam_Backups_Download
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -56,12 +56,12 @@ class DFB_Download {
 	}
 
 	private function __construct() {
-		// Primary: a clean single-parameter front-end link (?dfb_download=TOKEN)
+		// Primary: a clean single-parameter front-end link (?dadsfam_backups_download=TOKEN)
 		// so there is no "&" for email apps or scanners to entity-encode and break.
 		add_action( 'init', array( $this, 'maybe_handle' ) );
 		// Legacy / belt-and-braces path via admin-post.php (older emails).
-		add_action( 'admin_post_dfb_dl', array( $this, 'handle' ) );
-		add_action( 'admin_post_nopriv_dfb_dl', array( $this, 'handle' ) );
+		add_action( 'admin_post_dadsfam_backups_dl', array( $this, 'handle' ) );
+		add_action( 'admin_post_nopriv_dadsfam_backups_dl', array( $this, 'handle' ) );
 	}
 
 	/**
@@ -69,7 +69,7 @@ class DFB_Download {
 	 * download parameter is present.
 	 */
 	public function maybe_handle() {
-		if ( isset( $_GET['dfb_download'] ) && '' !== (string) $_GET['dfb_download'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- presence check only; token is unslashed and hex-filtered in handle()
+		if ( isset( $_GET['dadsfam_backups_download'] ) && '' !== (string) $_GET['dadsfam_backups_download'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- presence check only; token is unslashed and hex-filtered in handle()
 			$this->handle();
 		}
 	}
@@ -86,13 +86,13 @@ class DFB_Download {
 	 * @return string Full URL, or '' if the backup ID is invalid.
 	 */
 	public static function create_link( $backup_id, $ttl = null ) {
-		$fs = DFB_Filesystem::instance();
+		$fs = DadsFam_Backups_Filesystem::instance();
 		$id = $fs->sanitize_id( $backup_id );
 		if ( '' === $id ) {
 			return '';
 		}
 
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		if ( null === $ttl ) {
 			$hours = isset( $settings['dl_link_hours'] ) ? (int) $settings['dl_link_hours'] : 24;
 			$ttl   = max( 1, $hours ) * HOUR_IN_SECONDS;
@@ -109,7 +109,7 @@ class DFB_Download {
 			'expires' => time() + $ttl,
 			'single'  => ! empty( $settings['dl_link_single_use'] ) ? 1 : 0,
 		);
-		update_option( DFB_OPT_DLTOKENS, $store, false );
+		update_option( DADSFAM_BACKUPS_OPT_DLTOKENS, $store, false );
 
 		self::slog(
 			sprintf(
@@ -124,7 +124,7 @@ class DFB_Download {
 
 		// Single-parameter, front-end URL: no "&" for email clients to
 		// entity-encode and break, so the token always arrives intact.
-		return add_query_arg( 'dfb_download', $token, home_url( '/' ) );
+		return add_query_arg( 'dadsfam_backups_download', $token, home_url( '/' ) );
 	}
 
 	/**
@@ -135,7 +135,7 @@ class DFB_Download {
 	 */
 	public static function lifetime_label( $ttl = null ) {
 		if ( null === $ttl ) {
-			$settings = dfb_get_settings();
+			$settings = dadsfam_backups_get_settings();
 			$hours    = isset( $settings['dl_link_hours'] ) ? (int) $settings['dl_link_hours'] : 24;
 		} else {
 			$hours = (int) round( $ttl / HOUR_IN_SECONDS );
@@ -158,11 +158,11 @@ class DFB_Download {
 	 * Handle a download request from an email link.
 	 */
 	public function handle() {
-		// The token arrives as ?dfb_download=TOKEN (email links) or the legacy
+		// The token arrives as ?dadsfam_backups_download=TOKEN (email links) or the legacy
 		// k= parameter. Both are accepted.
 		$raw = '';
-		if ( isset( $_GET['dfb_download'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$raw = (string) wp_unslash( $_GET['dfb_download'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- token is hex-filtered (preg_replace) on the next line
+		if ( isset( $_GET['dadsfam_backups_download'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$raw = (string) wp_unslash( $_GET['dadsfam_backups_download'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- token is hex-filtered (preg_replace) on the next line
 		} elseif ( isset( $_GET['k'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$raw = (string) wp_unslash( $_GET['k'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- token is hex-filtered (preg_replace) on the next line
 		}
@@ -194,7 +194,7 @@ class DFB_Download {
 			$this->deny( __( 'This download link has expired or is no longer valid.', 'dadsfam-backups' ), 410 );
 		}
 
-		$fs   = DFB_Filesystem::instance();
+		$fs   = DadsFam_Backups_Filesystem::instance();
 		$path = $fs->archive_path( $rec['backup'] );
 		$real = realpath( $path );
 		$dir  = realpath( $fs->dir() );
@@ -247,7 +247,7 @@ class DFB_Download {
 		$store   = self::all();
 		$changed = self::prune( $store );
 		if ( $changed ) {
-			update_option( DFB_OPT_DLTOKENS, $store, false );
+			update_option( DADSFAM_BACKUPS_OPT_DLTOKENS, $store, false );
 		}
 		if ( empty( $store[ $hash ] ) || ! is_array( $store[ $hash ] ) ) {
 			return false;
@@ -421,7 +421,7 @@ class DFB_Download {
 	 * @return array
 	 */
 	private static function all() {
-		$store = get_option( DFB_OPT_DLTOKENS, array() );
+		$store = get_option( DADSFAM_BACKUPS_OPT_DLTOKENS, array() );
 		return is_array( $store ) ? $store : array();
 	}
 
@@ -452,7 +452,7 @@ class DFB_Download {
 		$store = self::all();
 		if ( isset( $store[ $hash ] ) ) {
 			unset( $store[ $hash ] );
-			update_option( DFB_OPT_DLTOKENS, $store, false );
+			update_option( DADSFAM_BACKUPS_OPT_DLTOKENS, $store, false );
 		}
 	}
 
@@ -463,8 +463,8 @@ class DFB_Download {
 	 * @param string $level   info|success|warning|error.
 	 */
 	private static function slog( $message, $level = 'info' ) {
-		if ( class_exists( 'DFB_Logger' ) ) {
-			DFB_Logger::log( $message, $level );
+		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+			DadsFam_Backups_Logger::log( $message, $level );
 		}
 	}
 

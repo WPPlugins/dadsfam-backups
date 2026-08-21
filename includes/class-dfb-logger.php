@@ -9,9 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class DFB_Logger {
+class DadsFam_Backups_Logger {
 
-	const OPTION = 'dfb_log';
+	const OPTION = 'dadsfam_backups_log';
 	const MAX    = 300; // Keep the most recent N entries.
 
 	/**

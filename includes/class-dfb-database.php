@@ -17,13 +17,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- This class reads the site's own tables to build a backup. Table/column names cannot be bound parameters, the direct queries are intentional and results must not be cached.
 
-class DFB_Database {
+class DadsFam_Backups_Database {
 
 	/**
 	 * Build the ordered list of tables to export.
 	 *
 	 * By default this exports every table sharing the current site's DB prefix.
-	 * Filter `dfb_db_tables` to customise.
+	 * Filter `dadsfam_backups_db_tables` to customise.
 	 *
 	 * @return array
 	 */
@@ -39,7 +39,7 @@ class DFB_Database {
 		 *
 		 * @param array $tables Table names.
 		 */
-		return apply_filters( 'dfb_db_tables', (array) $tables );
+		return apply_filters( 'dadsfam_backups_db_tables', (array) $tables );
 	}
 
 	/**
@@ -110,8 +110,8 @@ class DFB_Database {
 		$rows       = $wpdb->get_results( "SELECT * FROM `{$safe_table}` LIMIT {$offset}, {$limit}", ARRAY_A );
 
 		if ( $wpdb->last_error ) {
-			if ( class_exists( 'DFB_Logger' ) ) {
-				DFB_Logger::log(
+			if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+				DadsFam_Backups_Logger::log(
 					sprintf(
 						/* translators: 1: table name, 2: db error */
 						__( 'Skipped table %1$s (database error): %2$s', 'dadsfam-backups' ),

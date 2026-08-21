@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 5.6
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -66,6 +66,17 @@ Yes — that's the point of a restore. Always take a fresh backup first, and ide
 No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
+
+= 1.8.0 =
+* Housekeeping release, prompted by the WordPress.org plugin review. Everything the plugin registers inside WordPress — its settings, its scheduled events, its hooks and its classes — now carries a full-length `dadsfam_backups` name instead of the old short `dfb` one, so it cannot collide with another plugin or theme on your site.
+* Your settings, backup index, history, log and schedule are moved across to the new names automatically the first time the updated plugin loads. Nothing is lost, and your actual backup archives are never touched. A backup that happens to be running mid-update carries on.
+* Two things change if you drive the plugin from outside the dashboard. The REST routes move from `/dfb/v1/...` to `/dadsfam-backups/v1/...`, and the WP-CLI command changes from `wp dfb ...` to `wp dadsfam-backups ...`. Update any scripts or monitoring you have pointed at the old ones.
+* Add-on hooks were renamed to match (for example `dfb_capability` is now `dadsfam_backups_capability`), so DadsFam Backups Pro must be updated to 1.5.0 at the same time. If one is updated without the other, Pro simply stops loading and tells you — nothing breaks.
+* Every folder the plugin reads or writes is now resolved in one place through the WordPress functions for the job, which makes the plugin behave correctly on installs with a moved wp-content folder, a custom uploads path, or Windows-style paths.
+* Fixed: the Plugin URI in the plugin header pointed at a page that no longer existed.
+
+= 1.7.1 =
+* New: the dashboard headline stats (Backups stored / Last backup / Last size) can now be enriched by add-ons via a new `dadsfam_backups_dashboard_stats` filter, so DadsFam Backups Pro can show what is stored off-site alongside what is on this server. On its own the free plugin looks and behaves exactly as before.
 
 = 1.7.0 =
 * Added: AI assistant support. If you connect an AI assistant to your site through an MCP plugin such as WPVibe, it can now check whether a backup is running, run the health checks, list and verify your backups, read the history and log, start or cancel a backup, and read or change your schedule and settings — all through the WordPress Abilities API (WordPress 6.9 and newer).
@@ -132,12 +143,12 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 = 1.4.0 =
 * NEW: **Backup history** — a permanent record of every backup this site has ever completed: when, how big, what was in it, its fingerprint, and (with Pro 1.4.0+) exactly which off-site destinations it was uploaded to. Until now, sites that upload off-site and then delete the local copy lost all memory of their own backups — the list emptied as fast as it filled, and "what backups do I have?" could only be answered by logging into your storage bucket. The archive may live in the bucket; the receipt now lives here. Kept for the last 50 backups, written by hooks only (the backup engine itself is untouched).
-* NEW: `GET /dfb/v1/history` — the history over the REST API, including a `still_local` flag per entry so you can tell at a glance which backups are on this server and which live off-site only.
-* IMPROVED: `GET /dfb/v1/health` now also answers the two questions that actually catch dying backup schedules: **how old is my newest backup** (`last_backup_age_hours`) and **when is the next one due** (`next_scheduled_date`, checked across both the free and Pro schedulers). A schedule that silently stopped shows up as a large age and no next run — visible in one call instead of discovered during a disaster.
+* NEW: `GET /dadsfam-backups/v1/history` — the history over the REST API, including a `still_local` flag per entry so you can tell at a glance which backups are on this server and which live off-site only.
+* IMPROVED: `GET /dadsfam-backups/v1/health` now also answers the two questions that actually catch dying backup schedules: **how old is my newest backup** (`last_backup_age_hours`) and **when is the next one due** (`next_scheduled_date`, checked across both the free and Pro schedulers). A schedule that silently stopped shows up as a large age and no next run — visible in one call instead of discovered during a disaster.
 * IMPROVED: backup listings over the API now include `verified_at_creation` — since 1.2.10 the engine opens and structurally checks every archive as it is finished and destroys any that fail, so a completed backup has, as a matter of fact, passed verification; the API now states it.
 
 = 1.3.0 =
-* NEW: a REST API, so backups can be driven and — more importantly — **checked** by something other than a human staring at the dashboard. Routes: `GET /dfb/v1/health` (can this site even take a backup right now: zip extension, directory writable and protected, free space against the size of your last one), `GET /dfb/v1/status` (what the engine is doing, read-only — it never advances the job), `GET /dfb/v1/backups` and `/backups/{id}` (what actually exists on disk), `POST /dfb/v1/backup` (start one), `POST /dfb/v1/backup/cancel`, `POST /dfb/v1/verify/{id}` (open the archive, check its structure, match its SHA-256 — the difference between "the plugin said it worked" and "the file has been opened and it is intact"), and `GET /dfb/v1/log`. Every route requires a real capability; the default is the same `manage_options` the dashboard uses, and two new filters (`dfb_rest_capability_read`, `dfb_rest_capability_write`) let you split read-only monitoring from control.
+* NEW: a REST API, so backups can be driven and — more importantly — **checked** by something other than a human staring at the dashboard. Routes: `GET /dadsfam-backups/v1/health` (can this site even take a backup right now: zip extension, directory writable and protected, free space against the size of your last one), `GET /dadsfam-backups/v1/status` (what the engine is doing, read-only — it never advances the job), `GET /dadsfam-backups/v1/backups` and `/backups/{id}` (what actually exists on disk), `POST /dadsfam-backups/v1/backup` (start one), `POST /dadsfam-backups/v1/backup/cancel`, `POST /dadsfam-backups/v1/verify/{id}` (open the archive, check its structure, match its SHA-256 — the difference between "the plugin said it worked" and "the file has been opened and it is intact"), and `GET /dadsfam-backups/v1/log`. Every route requires a real capability; the default is the same `manage_options` the dashboard uses, and two new filters (`dadsfam_backups_rest_capability_read`, `dadsfam_backups_rest_capability_write`) let you split read-only monitoring from control.
 * SECURITY: the API deliberately cannot restore, download, delete, or write settings. Those are the four routes an attacker would actually want — restore flattens the site, download IS the site plus the database, delete destroys your safety net before destroying you, and settings hold your off-site credentials (point them at someone else's bucket and the site exfiltrates itself, nightly). They stay in wp-admin behind a human who had to log in. API responses are built from a field whitelist, so server paths and credentials cannot leak, and a future field cannot leak by accident either.
 * The API does not tick the engine. The engine has been single-writer since 1.2.10 and drives itself from the page-view heartbeat and cron; adding an API driver would buy no speed and re-open exactly the concurrency class of bug 1.2.6–1.2.10 closed. Start a backup, then poll status.
 * Starts and verifies are rate-limited (30s and 20s), and every API-initiated start, cancel and verify is written to the log with the account that did it — so on a client site you can tell an automated backup from a human one.

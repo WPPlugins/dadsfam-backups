@@ -10,12 +10,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class DFB_Admin {
+class DadsFam_Backups_Admin {
 
 	/**
 	 * Singleton.
 	 *
-	 * @var DFB_Admin
+	 * @var DadsFam_Backups_Admin
 	 */
 	private static $instance = null;
 
@@ -29,7 +29,7 @@ class DFB_Admin {
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_Admin
+	 * @return DadsFam_Backups_Admin
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -41,7 +41,7 @@ class DFB_Admin {
 	private function __construct() {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
-		add_filter( 'plugin_action_links_' . DFB_BASENAME, array( $this, 'action_links' ) );
+		add_filter( 'plugin_action_links_' . DADSFAM_BACKUPS_BASENAME, array( $this, 'action_links' ) );
 		add_action( 'wp_dashboard_setup', array( $this, 'dashboard_widget' ) );
 	}
 
@@ -52,14 +52,14 @@ class DFB_Admin {
 		if ( ! current_user_can( $this->cap() ) ) {
 			return;
 		}
-		wp_add_dashboard_widget( 'dfb_status', __( 'DadsFam Backups', 'dadsfam-backups' ), array( $this, 'render_dashboard_widget' ) );
+		wp_add_dashboard_widget( 'dadsfam_backups_status', __( 'DadsFam Backups', 'dadsfam-backups' ), array( $this, 'render_dashboard_widget' ) );
 	}
 
 	/**
 	 * Render the dashboard widget: last backup, health, next scheduled run.
 	 */
 	public function render_dashboard_widget() {
-		$list = DFB_Filesystem::instance()->list_backups();
+		$list = DadsFam_Backups_Filesystem::instance()->list_backups();
 		$last = null;
 		foreach ( $list as $m ) {
 			$last = $m;
@@ -80,13 +80,13 @@ class DFB_Admin {
 			$sub = sprintf(
 				/* translators: 1: size, 2: files, 3: type */
 				__( '%1$s · %2$s files · %3$s', 'dadsfam-backups' ),
-				DFB_Filesystem::human_size( isset( $last['size'] ) ? $last['size'] : 0 ),
+				DadsFam_Backups_Filesystem::human_size( isset( $last['size'] ) ? $last['size'] : 0 ),
 				number_format_i18n( isset( $last['file_count'] ) ? $last['file_count'] : 0 ),
 				ucfirst( isset( $last['type'] ) ? $last['type'] : 'manual' )
 			);
 		}
 
-		$next = wp_next_scheduled( DFB_Scheduler::HOOK_RUN );
+		$next = wp_next_scheduled( DadsFam_Backups_Scheduler::HOOK_RUN );
 
 		/**
 		 * Filter the next scheduled run shown in the widget, so add-ons
@@ -94,7 +94,7 @@ class DFB_Admin {
 		 *
 		 * @param int $next Unix timestamp (0 = none).
 		 */
-		$next   = (int) apply_filters( 'dfb_widget_next_scheduled', (int) $next );
+		$next   = (int) apply_filters( 'dadsfam_backups_widget_next_scheduled', (int) $next );
 		$stored = count( $list );
 
 		echo '<div style="display:flex;align-items:flex-start;gap:10px;">';
@@ -123,14 +123,14 @@ class DFB_Admin {
 		 *
 		 * @param array $extra Array of plain-text lines.
 		 */
-		$extra = apply_filters( 'dfb_widget_extra_lines', array() );
+		$extra = apply_filters( 'dadsfam_backups_widget_extra_lines', array() );
 		foreach ( (array) $extra as $xline ) {
 			if ( '' !== (string) $xline ) {
 				echo '<br>' . esc_html( (string) $xline );
 			}
 		}
 		echo '</div>';
-		echo '<p style="margin:12px 0 0;"><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=' . DFB_SLUG ) ) . '">' . esc_html__( 'Open DadsFam Backups', 'dadsfam-backups' ) . '</a></p>';
+		echo '<p style="margin:12px 0 0;"><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG ) ) . '">' . esc_html__( 'Open DadsFam Backups', 'dadsfam-backups' ) . '</a></p>';
 		echo '</div></div>';
 	}
 
@@ -140,7 +140,7 @@ class DFB_Admin {
 	 * @return string
 	 */
 	private function cap() {
-		return apply_filters( 'dfb_capability', 'manage_options' );
+		return apply_filters( 'dadsfam_backups_capability', 'manage_options' );
 	}
 
 	/**
@@ -151,7 +151,7 @@ class DFB_Admin {
 			__( 'DadsFam Backups', 'dadsfam-backups' ),
 			__( 'DadsFam Backups', 'dadsfam-backups' ),
 			$this->cap(),
-			DFB_SLUG,
+			DADSFAM_BACKUPS_SLUG,
 			array( $this, 'render' ),
 			'dashicons-backup',
 			81
@@ -165,7 +165,7 @@ class DFB_Admin {
 	 * @return array
 	 */
 	public function action_links( $links ) {
-		$url = admin_url( 'admin.php?page=' . DFB_SLUG );
+		$url = admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG );
 		array_unshift( $links, '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Backups', 'dadsfam-backups' ) . '</a>' );
 		return $links;
 	}
@@ -180,8 +180,8 @@ class DFB_Admin {
 			return;
 		}
 
-		wp_enqueue_style( 'dfb-admin', DFB_URL . 'assets/css/admin.css', array(), DFB_VERSION );
-		wp_enqueue_script( 'dfb-admin', DFB_URL . 'assets/js/admin.js', array( 'jquery' ), DFB_VERSION, true );
+		wp_enqueue_style( 'dadsfam-backups-admin', DADSFAM_BACKUPS_URL . 'assets/css/admin.css', array(), DADSFAM_BACKUPS_VERSION );
+		wp_enqueue_script( 'dadsfam-backups-admin', DADSFAM_BACKUPS_URL . 'assets/js/admin.js', array( 'jquery' ), DADSFAM_BACKUPS_VERSION, true );
 
 		/**
 		 * Fires on the DadsFam Backups admin page so add-ons (e.g. Pro) can
@@ -189,21 +189,21 @@ class DFB_Admin {
 		 *
 		 * @param string $hook Current admin page hook suffix.
 		 */
-		do_action( 'dfb_admin_assets', $hook );
+		do_action( 'dadsfam_backups_admin_assets', $hook );
 
-		$engine        = DFB_Engine::instance();
-		$restore       = DFB_Restore::instance();
+		$engine        = DadsFam_Backups_Engine::instance();
+		$restore       = DadsFam_Backups_Restore::instance();
 		$backup_job    = $engine->get_job();
 		$restore_job   = $restore->get_job();
 
 		wp_localize_script(
-			'dfb-admin',
-			'DFB',
+			'dadsfam-backups-admin',
+			'DadsFamBackups',
 			array(
 				'ajaxurl'        => admin_url( 'admin-ajax.php' ),
-				'nonce'          => wp_create_nonce( 'dfb_admin' ),
+				'nonce'          => wp_create_nonce( 'dadsfam_backups_admin' ),
 				'thisSite'       => site_url(),
-				'chunkBytes'     => DFB_Import::max_chunk_bytes(),
+				'chunkBytes'     => DadsFam_Backups_Import::max_chunk_bytes(),
 				'backupRunning'  => $engine->is_running(),
 				'restoreRunning' => $restore->is_running(),
 				'backupStatus'   => $backup_job ? array(
@@ -273,7 +273,7 @@ class DFB_Admin {
 		 *
 		 * @param array $tabs slug => label.
 		 */
-		return apply_filters( 'dfb_admin_tabs', $tabs );
+		return apply_filters( 'dadsfam_backups_admin_tabs', $tabs );
 	}
 
 	/**
@@ -283,7 +283,7 @@ class DFB_Admin {
 	 * @return string
 	 */
 	private function tab_url( $tab ) {
-		return admin_url( 'admin.php?page=' . DFB_SLUG . '&tab=' . $tab );
+		return admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG . '&tab=' . $tab );
 	}
 
 	/**
@@ -308,7 +308,7 @@ class DFB_Admin {
 						<p class="dfb-subtitle"><?php esc_html_e( 'Reliable, resumable backups for your WordPress site.', 'dadsfam-backups' ); ?></p>
 					</div>
 				</div>
-				<span class="dfb-version">v<?php echo esc_html( DFB_VERSION ); ?></span>
+				<span class="dfb-version">v<?php echo esc_html( DADSFAM_BACKUPS_VERSION ); ?></span>
 			</div>
 
 			<nav class="dfb-tabs">
@@ -345,7 +345,7 @@ class DFB_Admin {
 						 *
 						 * @param string $tab Active tab slug.
 						 */
-						do_action( 'dfb_render_admin_tab', $tab );
+						do_action( 'dadsfam_backups_render_admin_tab', $tab );
 				}
 				?>
 			</div>
@@ -399,7 +399,7 @@ class DFB_Admin {
 	 */
 	private function upsell_banner( $context = 'general' ) {
 		// If the Pro add-on is active it can hide this banner.
-		if ( apply_filters( 'dfb_hide_upsell', false ) ) {
+		if ( apply_filters( 'dadsfam_backups_hide_upsell', false ) ) {
 			return;
 		}
 
@@ -438,14 +438,14 @@ class DFB_Admin {
 	 * Dashboard: run a backup + quick stats.
 	 */
 	private function tab_dashboard() {
-		$settings  = dfb_get_settings();
-		$fs        = DFB_Filesystem::instance();
+		$settings  = dadsfam_backups_get_settings();
+		$fs        = DadsFam_Backups_Filesystem::instance();
 		$backups   = $fs->list_backups();
 		$count     = count( $backups );
 		$last      = $count ? reset( $backups ) : null;
-		$zip_ok    = DFB_Archiver::available();
-		$scheduler = DFB_Scheduler::instance();
-		$running   = DFB_Engine::instance()->is_running();
+		$zip_ok    = DadsFam_Backups_Archiver::available();
+		$scheduler = DadsFam_Backups_Scheduler::instance();
+		$running   = DadsFam_Backups_Engine::instance()->is_running();
 
 		/**
 		 * Filter the "Next scheduled" quick stat so add-ons (Pro advanced
@@ -454,11 +454,58 @@ class DFB_Admin {
 		 * @param array $sched_stat array( 'value' => string, 'label' => string, 'note' => string ).
 		 */
 		$sched_stat = apply_filters(
-			'dfb_dashboard_schedule_stat',
+			'dadsfam_backups_dashboard_schedule_stat',
 			array(
 				'value' => ! empty( $settings['schedule_enabled'] ) ? $scheduler->next_run_human() : __( 'Off', 'dadsfam-backups' ),
 				'label' => __( 'Next scheduled', 'dadsfam-backups' ),
 				'note'  => '',
+			)
+		);
+
+		// Local defaults for the three headline stats. Add-ons (Pro off-site
+		// backups) enrich these through the dadsfam_backups_dashboard_stats filter so the
+		// figures reflect copies stored off-site as well, not only what is
+		// currently sitting on this server.
+		$last_when = ( $last && isset( $last['created'] ) )
+			? human_time_diff( (int) $last['created'], time() ) . ' ' . __( 'ago', 'dadsfam-backups' )
+			: '—';
+		$last_size = ( $last && isset( $last['size'] ) )
+			? DadsFam_Backups_Filesystem::human_size( (int) $last['size'] )
+			: '—';
+
+		/**
+		 * Filter the three headline dashboard stats: stored, last, size.
+		 *
+		 * Each entry is array( 'value' => string, 'label' => string, 'sub' => string ),
+		 * where 'sub' is an optional small line shown under the number (empty by
+		 * default). This lets the Pro add-on fold in what is stored off-site.
+		 *
+		 * @param array $stats Local-only defaults.
+		 * @param array $ctx   array( 'count' => int, 'last' => array|null, 'backups' => array ).
+		 */
+		$data_stats = apply_filters(
+			'dadsfam_backups_dashboard_stats',
+			array(
+				'stored' => array(
+					'value' => number_format_i18n( $count ),
+					'label' => __( 'Backups stored', 'dadsfam-backups' ),
+					'sub'   => '',
+				),
+				'last'   => array(
+					'value' => $last_when,
+					'label' => __( 'Last backup', 'dadsfam-backups' ),
+					'sub'   => '',
+				),
+				'size'   => array(
+					'value' => $last_size,
+					'label' => __( 'Last size', 'dadsfam-backups' ),
+					'sub'   => '',
+				),
+			),
+			array(
+				'count'   => $count,
+				'last'    => $last,
+				'backups' => $backups,
 			)
 		);
 		?>
@@ -470,27 +517,23 @@ class DFB_Admin {
 		<?php endif; ?>
 
 		<div class="dfb-grid dfb-grid-stats">
-			<div class="dfb-stat">
-				<span class="dfb-stat-value"><?php echo esc_html( number_format_i18n( $count ) ); ?></span>
-				<span class="dfb-stat-label"><?php esc_html_e( 'Backups stored', 'dadsfam-backups' ); ?></span>
-			</div>
-			<div class="dfb-stat">
-				<span class="dfb-stat-value">
-					<?php
-					echo $last && isset( $last['created'] )
-						? esc_html( human_time_diff( (int) $last['created'], time() ) . ' ' . __( 'ago', 'dadsfam-backups' ) )
-						: '—';
-					?>
-				</span>
-				<span class="dfb-stat-label"><?php esc_html_e( 'Last backup', 'dadsfam-backups' ); ?></span>
-			</div>
-			<div class="dfb-stat">
-				<span class="dfb-stat-value"><?php echo esc_html( $last && isset( $last['size'] ) ? DFB_Filesystem::human_size( $last['size'] ) : '—' ); ?></span>
-				<span class="dfb-stat-label"><?php esc_html_e( 'Last size', 'dadsfam-backups' ); ?></span>
-			</div>
-			<div class="dfb-stat">
+			<?php
+			foreach ( array( 'stored', 'last', 'size' ) as $stat_key ) :
+				$stat_row = isset( $data_stats[ $stat_key ] ) ? $data_stats[ $stat_key ] : array();
+				$stat_val = isset( $stat_row['value'] ) ? $stat_row['value'] : '—';
+				$stat_lbl = isset( $stat_row['label'] ) ? $stat_row['label'] : '';
+				$stat_sub = isset( $stat_row['sub'] ) ? $stat_row['sub'] : '';
+				?>
+				<div class="dfb-stat" data-dfb-stat="<?php echo esc_attr( $stat_key ); ?>">
+					<span class="dfb-stat-value"><?php echo esc_html( $stat_val ); ?></span>
+					<span class="dfb-stat-label"><?php echo esc_html( $stat_lbl ); ?></span>
+					<span class="dfb-stat-sub"><?php echo esc_html( $stat_sub ); ?></span>
+				</div>
+			<?php endforeach; ?>
+			<div class="dfb-stat" data-dfb-stat="sched">
 				<span class="dfb-stat-value"><?php echo esc_html( $sched_stat['value'] ); ?></span>
 				<span class="dfb-stat-label"><?php echo esc_html( $sched_stat['label'] ); ?></span>
+				<span class="dfb-stat-sub"></span>
 			</div>
 		</div>
 
@@ -503,7 +546,7 @@ class DFB_Admin {
 		 * Fires on the dashboard tab straight after the quick stats.
 		 * The Pro add-on renders its "Off-site backups" panel here.
 		 */
-		do_action( 'dfb_dashboard_after_stats' );
+		do_action( 'dadsfam_backups_dashboard_after_stats' );
 		?>
 
 		<div class="dfb-card">
@@ -539,7 +582,7 @@ class DFB_Admin {
 		 * add-on renders its off-site upload panel + progress bar here, so the
 		 * upload status sits directly beneath the backup you just made.
 		 */
-		do_action( 'dfb_dashboard_after_backup_card' );
+		do_action( 'dadsfam_backups_dashboard_after_backup_card' );
 		?>
 
 		<?php $this->upsell_banner( 'dashboard' ); ?>
@@ -550,9 +593,9 @@ class DFB_Admin {
 	 * Backups list + restore.
 	 */
 	private function tab_backups() {
-		$fs      = DFB_Filesystem::instance();
+		$fs      = DadsFam_Backups_Filesystem::instance();
 		$backups = $fs->list_backups();
-		$restore_running = DFB_Restore::instance()->is_running();
+		$restore_running = DadsFam_Backups_Restore::instance()->is_running();
 		?>
 		<div id="dfb-restore-progress" class="dfb-card dfb-restore-card <?php echo $restore_running ? '' : 'dfb-hidden'; ?>">
 			<h2><?php esc_html_e( 'Restore in progress', 'dadsfam-backups' ); ?></h2>
@@ -589,7 +632,7 @@ class DFB_Admin {
 			<div id="dfb-import-status" class="dfb-status dfb-import-status"></div>
 			<div class="dfb-scan-row">
 				<p class="dfb-muted dfb-scan-help"><?php esc_html_e( 'Already put a backup on the server (via cPanel File Manager, FTP, or copied from off-site)? Drop the .zip into this folder, then click Scan — no need to fiddle with the database:', 'dadsfam-backups' ); ?></p>
-				<code class="dfb-drop-path"><?php echo esc_html( DFB_Filesystem::instance()->dir() ); ?></code>
+				<code class="dfb-drop-path"><?php echo esc_html( DadsFam_Backups_Filesystem::instance()->dir() ); ?></code>
 				<div class="dfb-scan-btn-row">
 					<button type="button" id="dfb-scan-server" class="dfb-btn dfb-btn-secondary"><span class="dashicons dashicons-search"></span> <?php esc_html_e( 'Scan for backups on the server', 'dadsfam-backups' ); ?></button>
 				</div>
@@ -629,8 +672,8 @@ class DFB_Admin {
 							$type         = isset( $meta['type'] ) ? $meta['type'] : 'manual';
 							$components   = isset( $meta['components'] ) ? array_keys( array_filter( $meta['components'] ) ) : array();
 							$download_url = wp_nonce_url(
-								admin_url( 'admin-ajax.php?action=dfb_download&id=' . rawurlencode( $id ) ),
-								'dfb_download'
+								admin_url( 'admin-ajax.php?action=dadsfam_backups_download&id=' . rawurlencode( $id ) ),
+								'dadsfam_backups_download'
 							);
 							?>
 							<tr data-id="<?php echo esc_attr( $id ); ?>">
@@ -667,7 +710,7 @@ class DFB_Admin {
 									}
 									?>
 								</td>
-								<td><?php echo esc_html( isset( $meta['size'] ) ? DFB_Filesystem::human_size( $meta['size'] ) : '—' ); ?></td>
+								<td><?php echo esc_html( isset( $meta['size'] ) ? DadsFam_Backups_Filesystem::human_size( $meta['size'] ) : '—' ); ?></td>
 								<td class="dfb-col-actions">
 									<a class="dfb-btn dfb-btn-secondary dfb-btn-small" href="<?php echo esc_url( $download_url ); ?>">
 										<span class="dashicons dashicons-download"></span><?php esc_html_e( 'Download', 'dadsfam-backups' ); ?>
@@ -677,8 +720,8 @@ class DFB_Admin {
 									</button>
 									<button type="button" class="dfb-btn dfb-btn-secondary dfb-btn-small dfb-restore-open"
 										data-id="<?php echo esc_attr( $id ); ?>"
-										data-has-db="<?php echo ! empty( $meta['components']['database'] ) ? '1' : '0'; ?>" data-foreign="<?php $dfb_origin = ! empty( $meta['origin_site'] ) ? $meta['origin_site'] : ( ! empty( $meta['site_url'] ) ? $meta['site_url'] : '' ); echo ( '' !== $dfb_origin && untrailingslashit( $dfb_origin ) !== untrailingslashit( site_url() ) ) ? '1' : '0'; ?>" data-origin="<?php echo esc_attr( $dfb_origin ); ?>" data-components="<?php $dfb_present = array(); foreach ( array( 'database', 'plugins', 'themes', 'uploads', 'content', 'core' ) as $dfb_c ) { if ( ! empty( $meta['components'][ $dfb_c ] ) ) { $dfb_present[] = $dfb_c; } } echo esc_attr( implode( ',', $dfb_present ) ); ?>">
-										<span class="dashicons <?php echo ( ! empty( $dfb_origin ) && untrailingslashit( $dfb_origin ) !== untrailingslashit( site_url() ) ) ? 'dashicons-migrate' : 'dashicons-update'; ?>"></span><?php echo ( ! empty( $dfb_origin ) && untrailingslashit( $dfb_origin ) !== untrailingslashit( site_url() ) ) ? esc_html__( 'Clone here', 'dadsfam-backups' ) : esc_html__( 'Restore', 'dadsfam-backups' ); ?>
+										data-has-db="<?php echo ! empty( $meta['components']['database'] ) ? '1' : '0'; ?>" data-foreign="<?php $dadsfam_backups_origin = ! empty( $meta['origin_site'] ) ? $meta['origin_site'] : ( ! empty( $meta['site_url'] ) ? $meta['site_url'] : '' ); echo ( '' !== $dadsfam_backups_origin && untrailingslashit( $dadsfam_backups_origin ) !== untrailingslashit( site_url() ) ) ? '1' : '0'; ?>" data-origin="<?php echo esc_attr( $dadsfam_backups_origin ); ?>" data-components="<?php $dadsfam_backups_present = array(); foreach ( array( 'database', 'plugins', 'themes', 'uploads', 'content', 'core' ) as $dadsfam_backups_c ) { if ( ! empty( $meta['components'][ $dadsfam_backups_c ] ) ) { $dadsfam_backups_present[] = $dadsfam_backups_c; } } echo esc_attr( implode( ',', $dadsfam_backups_present ) ); ?>">
+										<span class="dashicons <?php echo ( ! empty( $dadsfam_backups_origin ) && untrailingslashit( $dadsfam_backups_origin ) !== untrailingslashit( site_url() ) ) ? 'dashicons-migrate' : 'dashicons-update'; ?>"></span><?php echo ( ! empty( $dadsfam_backups_origin ) && untrailingslashit( $dadsfam_backups_origin ) !== untrailingslashit( site_url() ) ) ? esc_html__( 'Clone here', 'dadsfam-backups' ) : esc_html__( 'Restore', 'dadsfam-backups' ); ?>
 									</button>
 									<button type="button" class="dfb-btn dfb-btn-danger dfb-btn-small dfb-delete" data-id="<?php echo esc_attr( $id ); ?>">
 										<span class="dashicons dashicons-trash"></span>
@@ -727,8 +770,8 @@ class DFB_Admin {
 	 * Schedule tab.
 	 */
 	private function tab_schedule() {
-		$settings  = dfb_get_settings();
-		$scheduler = DFB_Scheduler::instance();
+		$settings  = dadsfam_backups_get_settings();
+		$scheduler = DadsFam_Backups_Scheduler::instance();
 		?>
 		<div class="dfb-card">
 			<h2><?php esc_html_e( 'Automatic backups', 'dadsfam-backups' ); ?></h2>
@@ -797,7 +840,7 @@ class DFB_Admin {
 	 * Settings tab.
 	 */
 	private function tab_settings() {
-		$settings = dfb_get_settings();
+		$settings = dadsfam_backups_get_settings();
 		?>
 		<div class="dfb-card">
 			<h2><?php esc_html_e( 'What to back up by default', 'dadsfam-backups' ); ?></h2>
@@ -899,7 +942,7 @@ class DFB_Admin {
 	 * Logs tab.
 	 */
 	private function tab_logs() {
-		$log = DFB_Logger::get();
+		$log = DadsFam_Backups_Logger::get();
 		?>
 		<div class="dfb-card">
 			<div class="dfb-card-head">

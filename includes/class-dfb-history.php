@@ -26,12 +26,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class DFB_History {
+class DadsFam_Backups_History {
 
 	/**
 	 * Option name.
 	 */
-	const OPT = 'dfb_backup_history';
+	const OPT = 'dadsfam_backups_history';
 
 	/**
 	 * Maximum entries kept (newest first).
@@ -41,14 +41,14 @@ class DFB_History {
 	/**
 	 * Singleton instance.
 	 *
-	 * @var DFB_History
+	 * @var DadsFam_Backups_History
 	 */
 	private static $instance = null;
 
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_History
+	 * @return DadsFam_Backups_History
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -61,10 +61,10 @@ class DFB_History {
 	 * Constructor.
 	 */
 	private function __construct() {
-		add_action( 'dfb_backup_complete', array( $this, 'record' ), 10, 1 );
+		add_action( 'dadsfam_backups_backup_complete', array( $this, 'record' ), 10, 1 );
 		// Fired by Pro (1.4.0+) when a backup lands on a destination. Free
 		// simply never hears it when Pro is absent — no coupling either way.
-		add_action( 'dfbp_dest_uploaded', array( $this, 'record_upload' ), 10, 2 );
+		add_action( 'dadsfam_backups_offsite_uploaded', array( $this, 'record_upload' ), 10, 2 );
 	}
 
 	/**

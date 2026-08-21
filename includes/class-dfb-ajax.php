@@ -11,21 +11,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Direct file I/O is required to stream backup archives that can be multiple GB (WP_Filesystem loads whole files into memory); the @ silences best-effort temp cleanup where a missing file is not an error.
 
-// phpcs:disable WordPress.Security.NonceVerification.Missing -- Every AJAX handler calls guard() first, which runs check_ajax_referer( 'dfb_admin' ) before any request data is read.
+// phpcs:disable WordPress.Security.NonceVerification.Missing -- Every AJAX handler calls guard() first, which runs check_ajax_referer( 'dadsfam_backups_admin' ) before any request data is read.
 
-class DFB_Ajax {
+class DadsFam_Backups_Ajax {
 
 	/**
 	 * Singleton.
 	 *
-	 * @var DFB_Ajax
+	 * @var DadsFam_Backups_Ajax
 	 */
 	private static $instance = null;
 
 	/**
 	 * Get singleton.
 	 *
-	 * @return DFB_Ajax
+	 * @return DadsFam_Backups_Ajax
 	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -36,23 +36,23 @@ class DFB_Ajax {
 
 	private function __construct() {
 		$map = array(
-			'dfb_start_backup'   => 'start_backup',
-			'dfb_tick'           => 'tick',
-			'dfb_cancel_backup'  => 'cancel_backup',
-			'dfb_delete_backup'  => 'delete_backup',
-			'dfb_download'       => 'download',
-			'dfb_start_restore'  => 'start_restore',
-			'dfb_restore_tick'   => 'restore_tick',
-			'dfb_cancel_restore' => 'cancel_restore',
-			'dfb_clear_log'      => 'clear_log',
-			'dfb_save_settings'  => 'save_settings',
-			'dfb_verify'         => 'verify_backup',
-			'dfb_test_email'     => 'test_email',
-			'dfb_import_chunk'   => 'import_chunk',
-			'dfb_import_status'  => 'import_status',
-			'dfb_import_finalize' => 'import_finalize',
-			'dfb_import_abort'   => 'import_abort',
-			'dfb_scan_server'    => 'scan_server',
+			'dadsfam_backups_start_backup'   => 'start_backup',
+			'dadsfam_backups_tick'           => 'tick',
+			'dadsfam_backups_cancel_backup'  => 'cancel_backup',
+			'dadsfam_backups_delete_backup'  => 'delete_backup',
+			'dadsfam_backups_download'       => 'download',
+			'dadsfam_backups_start_restore'  => 'start_restore',
+			'dadsfam_backups_restore_tick'   => 'restore_tick',
+			'dadsfam_backups_cancel_restore' => 'cancel_restore',
+			'dadsfam_backups_clear_log'      => 'clear_log',
+			'dadsfam_backups_save_settings'  => 'save_settings',
+			'dadsfam_backups_verify'         => 'verify_backup',
+			'dadsfam_backups_test_email'     => 'test_email',
+			'dadsfam_backups_import_chunk'   => 'import_chunk',
+			'dadsfam_backups_import_status'  => 'import_status',
+			'dadsfam_backups_import_finalize' => 'import_finalize',
+			'dadsfam_backups_import_abort'   => 'import_abort',
+			'dadsfam_backups_scan_server'    => 'scan_server',
 		);
 		foreach ( $map as $action => $method ) {
 			add_action( 'wp_ajax_' . $action, array( $this, $method ) );
@@ -65,7 +65,7 @@ class DFB_Ajax {
 	 * @return string
 	 */
 	private function cap() {
-		return apply_filters( 'dfb_capability', 'manage_options' );
+		return apply_filters( 'dadsfam_backups_capability', 'manage_options' );
 	}
 
 	/**
@@ -75,7 +75,7 @@ class DFB_Ajax {
 		if ( ! current_user_can( $this->cap() ) ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'dadsfam-backups' ) ), 403 );
 		}
-		if ( ! check_ajax_referer( 'dfb_admin', 'nonce', false ) ) {
+		if ( ! check_ajax_referer( 'dadsfam_backups_admin', 'nonce', false ) ) {
 			wp_send_json_error( array( 'message' => __( 'Security check failed. Please reload the page.', 'dadsfam-backups' ) ), 400 );
 		}
 	}
@@ -102,7 +102,7 @@ class DFB_Ajax {
 			);
 		}
 
-		$result = DFB_Engine::instance()->start( 'manual', $components );
+		$result = DadsFam_Backups_Engine::instance()->start( 'manual', $components );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
@@ -119,7 +119,7 @@ class DFB_Ajax {
 	 */
 	public function tick() {
 		$this->guard();
-		$status = DFB_Engine::instance()->tick();
+		$status = DadsFam_Backups_Engine::instance()->tick();
 		wp_send_json_success( $status );
 	}
 
@@ -128,7 +128,7 @@ class DFB_Ajax {
 	 */
 	public function cancel_backup() {
 		$this->guard();
-		DFB_Engine::instance()->cancel();
+		DadsFam_Backups_Engine::instance()->cancel();
 		wp_send_json_success( array( 'message' => __( 'Backup cancelled.', 'dadsfam-backups' ) ) );
 	}
 
@@ -141,8 +141,8 @@ class DFB_Ajax {
 		if ( '' === $id ) {
 			wp_send_json_error( array( 'message' => __( 'Missing backup ID.', 'dadsfam-backups' ) ) );
 		}
-		DFB_Filesystem::instance()->delete_backup( $id );
-		DFB_Logger::log( sprintf( /* translators: backup id */ __( 'Backup deleted (%s).', 'dadsfam-backups' ), $id ), 'info' );
+		DadsFam_Backups_Filesystem::instance()->delete_backup( $id );
+		DadsFam_Backups_Logger::log( sprintf( /* translators: backup id */ __( 'Backup deleted (%s).', 'dadsfam-backups' ), $id ), 'info' );
 		wp_send_json_success( array( 'message' => __( 'Backup deleted.', 'dadsfam-backups' ) ) );
 	}
 
@@ -153,10 +153,10 @@ class DFB_Ajax {
 		if ( ! current_user_can( $this->cap() ) ) {
 			wp_die( esc_html__( 'You do not have permission to download backups.', 'dadsfam-backups' ), 403 );
 		}
-		check_admin_referer( 'dfb_download' );
+		check_admin_referer( 'dadsfam_backups_download' );
 
-		$fs  = DFB_Filesystem::instance();
-		$id  = isset( $_GET['id'] ) ? $fs->sanitize_id( wp_unslash( $_GET['id'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by DFB_Filesystem::sanitize_id()
+		$fs  = DadsFam_Backups_Filesystem::instance();
+		$id  = isset( $_GET['id'] ) ? $fs->sanitize_id( wp_unslash( $_GET['id'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by DadsFam_Backups_Filesystem::sanitize_id()
 		$path = $fs->archive_path( $id );
 
 		// Path containment check.
@@ -166,15 +166,15 @@ class DFB_Ajax {
 			wp_die( esc_html__( 'Backup not found.', 'dadsfam-backups' ), 404 );
 		}
 
-		if ( class_exists( 'DFB_Logger' ) ) {
-			$dfb_user = wp_get_current_user();
-			$dfb_who  = ( $dfb_user && $dfb_user->user_login ) ? $dfb_user->user_login : ( 'user #' . get_current_user_id() );
-			DFB_Logger::log(
+		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+			$dadsfam_backups_user = wp_get_current_user();
+			$dadsfam_backups_who  = ( $dadsfam_backups_user && $dadsfam_backups_user->user_login ) ? $dadsfam_backups_user->user_login : ( 'user #' . get_current_user_id() );
+			DadsFam_Backups_Logger::log(
 				sprintf(
 					/* translators: 1: backup id, 2: username */
 					__( 'Backup %1$s downloaded by %2$s (dashboard).', 'dadsfam-backups' ),
 					$id,
-					$dfb_who
+					$dadsfam_backups_who
 				),
 				'success'
 			);
@@ -215,7 +215,7 @@ class DFB_Ajax {
 			'core'             => ! empty( $_POST['core'] ),
 			'overwrite_config' => ! empty( $_POST['overwrite_config'] ),
 		);
-		$result = DFB_Restore::instance()->start( $id, $opts );
+		$result = DadsFam_Backups_Restore::instance()->start( $id, $opts );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
@@ -227,7 +227,7 @@ class DFB_Ajax {
 	 */
 	public function restore_tick() {
 		$this->guard();
-		$status = DFB_Restore::instance()->tick();
+		$status = DadsFam_Backups_Restore::instance()->tick();
 		wp_send_json_success( $status );
 	}
 
@@ -236,7 +236,7 @@ class DFB_Ajax {
 	 */
 	public function cancel_restore() {
 		$this->guard();
-		DFB_Restore::instance()->cancel();
+		DadsFam_Backups_Restore::instance()->cancel();
 		wp_send_json_success( array( 'message' => __( 'Restore cancelled.', 'dadsfam-backups' ) ) );
 	}
 
@@ -245,7 +245,7 @@ class DFB_Ajax {
 	 */
 	public function clear_log() {
 		$this->guard();
-		DFB_Logger::clear();
+		DadsFam_Backups_Logger::clear();
 		wp_send_json_success( array( 'message' => __( 'Log cleared.', 'dadsfam-backups' ) ) );
 	}
 
@@ -261,9 +261,9 @@ class DFB_Ajax {
 		if ( '' === $id ) {
 			wp_send_json_error( array( 'message' => __( 'No backup selected.', 'dadsfam-backups' ) ) );
 		}
-		$result = DFB_Filesystem::instance()->verify_backup( $id );
+		$result = DadsFam_Backups_Filesystem::instance()->verify_backup( $id );
 		if ( $result['ok'] ) {
-			DFB_Logger::log(
+			DadsFam_Backups_Logger::log(
 				sprintf( /* translators: %s: backup id */ __( 'Backup %s passed verification (archive intact).', 'dadsfam-backups' ), $id ),
 				'success'
 			);
@@ -275,7 +275,7 @@ class DFB_Ajax {
 					break;
 				}
 			}
-			DFB_Logger::log(
+			DadsFam_Backups_Logger::log(
 				sprintf( /* translators: 1: backup id, 2: reason */ __( 'Backup %1$s FAILED verification: %2$s', 'dadsfam-backups' ), $id, $why ),
 				'error'
 			);
@@ -288,10 +288,10 @@ class DFB_Ajax {
 	 */
 	public function test_email() {
 		$this->guard();
-		$to   = DFB_Notifications::recipients( dfb_get_settings() );
-		$sent = DFB_Notifications::send_test();
+		$to   = DadsFam_Backups_Notifications::recipients( dadsfam_backups_get_settings() );
+		$sent = DadsFam_Backups_Notifications::send_test();
 		if ( $sent ) {
-			DFB_Logger::log(
+			DadsFam_Backups_Logger::log(
 				sprintf( /* translators: %s: recipients */ __( 'Test email sent to %s.', 'dadsfam-backups' ), implode( ', ', $to ) ),
 				'info'
 			);
@@ -302,7 +302,7 @@ class DFB_Ajax {
 				)
 			);
 		}
-		DFB_Logger::log( __( 'Test email could not be sent — WordPress wp_mail() reported a failure.', 'dadsfam-backups' ), 'error' );
+		DadsFam_Backups_Logger::log( __( 'Test email could not be sent — WordPress wp_mail() reported a failure.', 'dadsfam-backups' ), 'error' );
 		wp_send_json_error( array( 'message' => __( 'WordPress could not send the email. If you use an SMTP plugin, check its settings; otherwise ask your host about outgoing mail.', 'dadsfam-backups' ) ) );
 	}
 
@@ -314,14 +314,14 @@ class DFB_Ajax {
 		}
 		// Overlay the submitted fields on top of the current settings so a
 		// partial save (e.g. just the Schedule tab) never wipes other fields.
-		$merged   = array_merge( dfb_get_settings(), $raw );
+		$merged   = array_merge( dadsfam_backups_get_settings(), $raw );
 		$settings = $this->sanitize_settings( $merged );
-		update_option( DFB_OPT_SETTINGS, $settings, false );
-		DFB_Scheduler::instance()->reschedule();
+		update_option( DADSFAM_BACKUPS_OPT_SETTINGS, $settings, false );
+		DadsFam_Backups_Scheduler::instance()->reschedule();
 		wp_send_json_success(
 			array(
 				'message'  => __( 'Settings saved.', 'dadsfam-backups' ),
-				'next_run' => DFB_Scheduler::instance()->next_run_human(),
+				'next_run' => DadsFam_Backups_Scheduler::instance()->next_run_human(),
 			)
 		);
 	}
@@ -349,13 +349,13 @@ class DFB_Ajax {
 		if ( null !== $offset ) {
 			// Stream straight from the uploaded temp file so a large piece never
 			// has to sit in memory in one go.
-			$res = DFB_Import::instance()->append_chunk_file( $uid, $offset, $tmp );
+			$res = DadsFam_Backups_Import::instance()->append_chunk_file( $uid, $offset, $tmp );
 		} else {
 			$bytes = @file_get_contents( $tmp );
 			if ( false === $bytes ) {
 				wp_send_json_error( array( 'message' => __( 'Could not read the uploaded piece.', 'dadsfam-backups' ) ) );
 			}
-			$res = DFB_Import::instance()->append_chunk( $uid, $index, $bytes, null );
+			$res = DadsFam_Backups_Import::instance()->append_chunk( $uid, $index, $bytes, null );
 		}
 		if ( is_wp_error( $res ) ) {
 			// If the pieces got out of step, hand back how many bytes are really
@@ -380,9 +380,9 @@ class DFB_Ajax {
 		$uid = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
 
 		// Good moment to sweep away part files nobody came back for.
-		DFB_Import::instance()->purge_stale_parts();
+		DadsFam_Backups_Import::instance()->purge_stale_parts();
 
-		wp_send_json_success( array( 'received' => DFB_Import::instance()->bytes_received( $uid ) ) );
+		wp_send_json_success( array( 'received' => DadsFam_Backups_Import::instance()->bytes_received( $uid ) ) );
 	}
 
 	/**
@@ -391,7 +391,7 @@ class DFB_Ajax {
 	public function import_finalize() {
 		$this->guard();
 		$uid = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
-		$res = DFB_Import::instance()->finalize( $uid );
+		$res = DadsFam_Backups_Import::instance()->finalize( $uid );
 		if ( is_wp_error( $res ) ) {
 			wp_send_json_error( array( 'message' => $res->get_error_message() ) );
 		}
@@ -407,7 +407,7 @@ class DFB_Ajax {
 	 */
 	public function scan_server() {
 		$this->guard();
-		$res = DFB_Import::instance()->scan_server();
+		$res = DadsFam_Backups_Import::instance()->scan_server();
 		$n   = isset( $res['found'] ) ? (int) $res['found'] : 0;
 		if ( $n > 0 ) {
 			$msg = sprintf(
@@ -427,7 +427,7 @@ class DFB_Ajax {
 	public function import_abort() {
 		$this->guard();
 		$uid = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
-		DFB_Import::instance()->abort( $uid );
+		DadsFam_Backups_Import::instance()->abort( $uid );
 		wp_send_json_success();
 	}
 
@@ -438,7 +438,7 @@ class DFB_Ajax {
 	 * @return array
 	 */
 	private function sanitize_settings( $raw ) {
-		$defaults = dfb_default_settings();
+		$defaults = dadsfam_backups_default_settings();
 		$comp_in  = isset( $raw['components'] ) && is_array( $raw['components'] ) ? $raw['components'] : array();
 		$out      = array(
 			'components'       => array(
