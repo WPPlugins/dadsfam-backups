@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore. The honest freemium backup plugin.
- * Version:           1.8.2
+ * Version:           1.8.3
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '1.8.2' );
+define( 'DADSFAM_BACKUPS_VERSION', '1.8.3' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );

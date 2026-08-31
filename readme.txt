@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.8.2
+Stable tag: 1.8.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -89,6 +89,10 @@ Yes — that's the point of a restore. Always take a fresh backup first, and ide
 No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
+
+= 1.8.3 =
+* Housekeeping release. An older build (1.7.0) was published to WordPress.org by mistake, which would have rolled sites back to code from several releases earlier. This release republishes the current, correct code so everyone lands back on the right version. If you updated and noticed missing features, updating to 1.8.3 restores them.
+* No functional changes from 1.8.2 — the code is identical.
 
 = 1.8.2 =
 * Added: a plain-English "A word about PRO" note in the readme — what stays free, why the optional add-on exists, and what it does. No features were moved behind a paywall.
@@ -276,6 +280,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.8.3 =
+Please update. An older build (1.7.0) was published by mistake and would roll your site back several releases. 1.8.3 is the current, correct code — updating puts you back on the right version. Your backups and settings are unaffected.
 
 = 1.7.0 =
 Adds AI assistant support via the WordPress Abilities API (WP 6.9+): connect Claude or ChatGPT through an MCP plugin like WPVibe to check status and health, list and verify backups, start one, and manage the schedule. Admin-only, and restore is not exposed to assistants. Backups themselves are unchanged.
