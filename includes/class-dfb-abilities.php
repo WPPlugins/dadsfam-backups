@@ -408,6 +408,187 @@ class DadsFam_Backups_Abilities {
 			)
 		);
 
+		self::add(
+			'delete-backup',
+			array(
+				'label'            => __( 'Delete a backup', 'dadsfam-backups' ),
+				'description'      => __( 'Permanently delete one backup from this server. There is no undo. Ask which backup is meant, confirm it with list-backups, and only then call this with confirm set to true. If the backup is also held off-site, that copy is not touched.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'      => array(
+							'type'        => 'string',
+							'description' => 'The backup ID, exactly as list-backups reports it.',
+						),
+						'confirm' => array(
+							'type'        => 'boolean',
+							'description' => 'Must be true. Set it only after the person has said which backup to delete.',
+						),
+					),
+					'required'   => array( 'id', 'confirm' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::delete_backup( is_array( $input ) ? $input : array() ),
+				'_destructive'     => true,
+				'_instructions'    => 'Never guess the ID and never delete more than the person asked for. Deleting the only copy of a backup leaves the site less protected — say so if that is what is about to happen.',
+			)
+		);
+
+		self::add(
+			'get-download-link',
+			array(
+				'label'            => __( 'Get a download link for a backup', 'dadsfam-backups' ),
+				'description'      => __( 'Create a private, time-limited link for downloading a backup to a computer. The link works without logging in, so it is only for the person who asked.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'    => array(
+							'type'        => 'string',
+							'description' => 'The backup ID, exactly as list-backups reports it.',
+						),
+						'hours' => array(
+							'type'        => 'integer',
+							'description' => 'How long the link should work for. Leave it out to use the site setting.',
+						),
+					),
+					'required'   => array( 'id' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::get_download_link( is_array( $input ) ? $input : array() ),
+				'_instructions'    => 'Anyone holding this link can download a full copy of the site. Give it only to the person who asked for it, and do not put it anywhere public.',
+			)
+		);
+
+		self::add(
+			'scan-for-backups',
+			array(
+				'label'            => __( 'Scan the server for backups', 'dadsfam-backups' ),
+				'description'      => __( 'Look in the backups folder for DadsFam backup files that are not in the list — for example ones copied over from another site or left behind by a migration — and add them.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::scan_for_backups(),
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'get-storage-usage',
+			array(
+				'label'            => __( 'Check backup storage use', 'dadsfam-backups' ),
+				'description'      => __( 'How many backups are stored, how much room they take, how much disk space is left, and how many copies are off-site. Use this when someone asks whether backups are filling up their hosting.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_storage_usage(),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'get-schedule',
+			array(
+				'label'            => __( 'Get the backup schedule', 'dadsfam-backups' ),
+				'description'      => __( 'Whether automatic backups are on, how often they run, what time, when the next one is due, and whether its cron event actually exists.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_schedule(),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'fix-schedule',
+			array(
+				'label'            => __( 'Rebuild the backup schedule', 'dadsfam-backups' ),
+				'description'      => __( 'Book the next automatic backup again when its cron event has gone missing — which is what has usually happened when scheduled backups quietly stop. Settings are not changed.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::fix_schedule(),
+				'_idempotent'      => true,
+				'_instructions'    => 'Check get-schedule first: if cron_ok is already true there is nothing to fix.',
+			)
+		);
+
+		self::add(
+			'clear-log',
+			array(
+				'label'            => __( 'Clear the activity log', 'dadsfam-backups' ),
+				'description'      => __( 'Empty the plugin activity log. The backups themselves are not affected, but the record of what happened is gone.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::clear_log(),
+				'_destructive'     => true,
+				'_instructions'    => 'If someone is diagnosing a failure, read the log with get-log before clearing it.',
+			)
+		);
+
+		self::add(
+			'send-test-email',
+			array(
+				'label'            => __( 'Send a test notification email', 'dadsfam-backups' ),
+				'description'      => __( 'Send the backup notification email to whoever is set to receive it, to prove the site can send mail at all. Useful when someone says they never get backup emails.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::send_test_email(),
+			)
+		);
+
+		self::add(
+			'test-destination',
+			array(
+				'label'            => __( 'Test an off-site destination', 'dadsfam-backups' ),
+				'description'      => __( 'Check that an off-site destination is still reachable and writable with its saved settings. Run this when uploads start failing, before changing anything.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'destination' => array(
+							'type'        => 'string',
+							'description' => 'Destination key, e.g. gdrive or onedrive. list-destinations gives the ones set up here.',
+						),
+					),
+					'required'   => array( 'destination' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::test_destination( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'list-remote-backups',
+			array(
+				'label'            => __( 'List what is stored off-site', 'dadsfam-backups' ),
+				'description'      => __( 'What is actually sitting at each off-site destination right now, with sizes and dates. Set refresh to true only when a fresh check is wanted; it contacts every destination and is slower.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'refresh' => array(
+							'type'        => 'boolean',
+							'description' => 'Contact each destination instead of using the last check.',
+						),
+					),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::list_remote_backups( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'get-upload-queue',
+			array(
+				'label'            => __( 'Get the off-site upload queue', 'dadsfam-backups' ),
+				'description'      => __( 'Which backups are still waiting to go off-site, how many attempts each has had, and how the current upload is progressing.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_upload_queue(),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'cancel-offsite-upload',
+			array(
+				'label'            => __( 'Stop off-site uploading', 'dadsfam-backups' ),
+				'description'      => __( 'Stop the upload that is running and clear anything still queued. The backups on this server are untouched, and nothing already uploaded is removed.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::cancel_offsite_upload(),
+				'_instructions'    => 'A slow upload is not a stuck one — large backups take a long time on shared hosting. Check get-upload-queue before stopping anything.',
+			)
+		);
+
+		self::add(
+			'cancel-cloud-pull',
+			array(
+				'label'            => __( 'Stop a cloud download', 'dadsfam-backups' ),
+				'description'      => __( 'Stop a backup that is being downloaded from off-site storage. What has already been fetched is discarded; the copy in the cloud is untouched.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::cancel_cloud_pull(),
+			)
+		);
+
 		/**
 		 * Fires after the free backup abilities are registered, so the PRO
 		 * add-on can register its own abilities in the same category.

@@ -238,6 +238,70 @@ class DadsFam_Backups_Offsite {
 	/* ----------------------------------------------------------------- */
 
 	/**
+	 * A cheap picture of off-site state, for the dashboard widget.
+	 *
+	 * Reads only what is already stored — the cached inventory and the record
+	 * of the last upload — so a dashboard load never waits on the network.
+	 *
+	 * @return array {
+	 *     @type bool $configured  A destination is switched on and usable.
+	 *     @type int  $newest      Unix time of the newest backup known off-site (0 if none).
+	 *     @type int  $last_upload Unix time of the last upload attempt (0 if never).
+	 *     @type int  $uploaded    Destinations the last upload reached.
+	 *     @type int  $failed      Destinations the last upload could not reach.
+	 *     @type int  $pending     Backups still queued to go off-site.
+	 *     @type int  $copies      Distinct backups currently held off-site.
+	 * }
+	 */
+	public function summary() {
+		$out = array(
+			'configured'  => $this->has_enabled_destinations(),
+			'newest'      => 0,
+			'last_upload' => 0,
+			'uploaded'    => 0,
+			'failed'      => 0,
+			'pending'     => $this->pending_count(),
+			'copies'      => 0,
+		);
+
+		$last = get_option( 'dadsfam_backups_offsite_last_upload', array() );
+		if ( is_array( $last ) && ! empty( $last['time'] ) ) {
+			$out['last_upload'] = (int) $last['time'];
+			$out['uploaded']    = isset( $last['uploaded'] ) ? (int) $last['uploaded'] : 0;
+			$out['failed']      = isset( $last['failed'] ) ? (int) $last['failed'] : 0;
+		}
+
+		// The cached inventory tells us what is actually sitting off-site,
+		// which is the honest answer to "is this site protected".
+		$inventory = $this->remote_inventory_cached();
+		if ( is_array( $inventory ) ) {
+			$seen = array();
+			foreach ( $inventory as $info ) {
+				foreach ( (array) ( $info['files'] ?? array() ) as $file ) {
+					$name = isset( $file['name'] ) ? (string) $file['name'] : '';
+					if ( '' === $name ) {
+						continue;
+					}
+					$seen[ preg_replace( '/\.zip(\.enc)?$/', '', $name ) ] = true;
+					$mtime                                                   = isset( $file['mtime'] ) ? (int) $file['mtime'] : 0;
+					if ( $mtime > $out['newest'] ) {
+						$out['newest'] = $mtime;
+					}
+				}
+			}
+			$out['copies'] = count( $seen );
+		}
+
+		// No inventory cached yet? A successful upload still proves a copy
+		// exists, so fall back to when that happened.
+		if ( 0 === $out['newest'] && $out['uploaded'] > 0 ) {
+			$out['newest'] = $out['last_upload'];
+		}
+
+		return $out;
+	}
+
+	/**
 	 * The pending-upload queue.
 	 *
 	 * @return array id => array( 'queued' => ts, 'attempts' => int, 'next_try' => ts ).

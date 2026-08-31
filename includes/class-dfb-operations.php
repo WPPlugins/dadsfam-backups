@@ -466,4 +466,376 @@ class DadsFam_Backups_Operations {
 		}
 		return array( 'state' => $engine->get_state() );
 	}
+
+	/* --------------------------------------------------------------------- */
+	/* Managing what is stored                                               */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * Delete one backup from this server.
+	 *
+	 * @param array $input id, confirm.
+	 * @return array|WP_Error
+	 */
+	public static function delete_backup( array $input ) {
+		$id = isset( $input['id'] ) ? (string) $input['id'] : '';
+		if ( '' === $id ) {
+			return new WP_Error( 'dadsfam_backups_no_id', __( 'Which backup should be deleted?', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		// Deleting a backup cannot be undone, so it takes a deliberate yes.
+		if ( empty( $input['confirm'] ) ) {
+			return new WP_Error(
+				'dadsfam_backups_confirm',
+				__( 'Deleting a backup cannot be undone. Check with the person which backup they mean, then call this again with confirm set to true.', 'dadsfam-backups' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$fs   = DadsFam_Backups_Filesystem::instance();
+		$meta = $fs->get_meta( $id );
+		if ( ! $meta ) {
+			return new WP_Error( 'dadsfam_backups_not_found', __( 'No backup with that ID is stored on this site.', 'dadsfam-backups' ), array( 'status' => 404 ) );
+		}
+
+		$offsite = self::offsite();
+		$copies  = 0;
+		if ( $offsite ) {
+			$summary = $offsite->summary();
+			$copies  = (int) $summary['copies'];
+		}
+
+		$fs->delete_backup( $id );
+		DadsFam_Backups_Logger::log(
+			sprintf( /* translators: %s: backup id */ __( 'Backup %s deleted.', 'dadsfam-backups' ), $id ),
+			'info'
+		);
+
+		return array(
+			'deleted'        => true,
+			'id'             => $id,
+			'remaining'      => count( $fs->list_backups() ),
+			'offsite_copies' => $copies,
+		);
+	}
+
+	/**
+	 * A private, time-limited link for downloading a backup.
+	 *
+	 * @param array $input id, hours.
+	 * @return array|WP_Error
+	 */
+	public static function get_download_link( array $input ) {
+		$id = isset( $input['id'] ) ? (string) $input['id'] : '';
+		if ( '' === $id ) {
+			return new WP_Error( 'dadsfam_backups_no_id', __( 'Which backup should the link be for?', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		if ( ! DadsFam_Backups_Filesystem::instance()->get_meta( $id ) ) {
+			return new WP_Error( 'dadsfam_backups_not_found', __( 'No backup with that ID is stored on this site.', 'dadsfam-backups' ), array( 'status' => 404 ) );
+		}
+
+		$hours = isset( $input['hours'] ) ? max( 1, (int) $input['hours'] ) : null;
+		$url   = DadsFam_Backups_Download::create_link( $id, null === $hours ? null : $hours * HOUR_IN_SECONDS );
+		if ( '' === $url ) {
+			return new WP_Error( 'dadsfam_backups_no_link', __( 'A download link could not be created for that backup.', 'dadsfam-backups' ), array( 'status' => 500 ) );
+		}
+
+		return array(
+			'url'           => $url,
+			'id'            => $id,
+			'expires_hours' => null === $hours ? (int) dadsfam_backups_get_settings()['dl_link_hours'] : $hours,
+			'note'          => __( 'Anyone with this link can download the backup until it expires. Share it the way you would share the backup itself.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * Look on the server for backup files that are not in the list yet.
+	 *
+	 * @return array
+	 */
+	public static function scan_for_backups() {
+		$res = DadsFam_Backups_Import::instance()->scan_server();
+		$n   = isset( $res['found'] ) ? (int) $res['found'] : 0;
+		return array(
+			'found'   => $n,
+			'total'   => count( DadsFam_Backups_Filesystem::instance()->list_backups() ),
+			'message' => $n > 0
+				? sprintf(
+					/* translators: %s: number of backups */
+					_n( 'Found %s backup on the server and added it to the list.', 'Found %s backups on the server and added them to the list.', $n, 'dadsfam-backups' ),
+					number_format_i18n( $n )
+				)
+				: __( 'Nothing new. Any DadsFam backup .zip sitting in the backups folder is already listed.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * How much room the backups are taking up.
+	 *
+	 * @return array
+	 */
+	public static function get_storage_usage(): array {
+		$fs      = DadsFam_Backups_Filesystem::instance();
+		$backups = $fs->list_backups();
+		$bytes   = 0;
+		foreach ( $backups as $meta ) {
+			$bytes += isset( $meta['size'] ) ? (int) $meta['size'] : 0;
+		}
+
+		$free = @disk_free_space( $fs->dir() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- unavailable on some hosts; false is handled.
+		$out  = array(
+			'count'      => count( $backups ),
+			'bytes'      => $bytes,
+			'human'      => DadsFam_Backups_Filesystem::human_size( $bytes ),
+			'folder'     => $fs->dir(),
+			'retention'  => (int) dadsfam_backups_get_settings()['retention'],
+			'free_bytes' => false === $free ? null : (int) $free,
+			'free_human' => false === $free ? null : DadsFam_Backups_Filesystem::human_size( (int) $free ),
+		);
+
+		$offsite = self::offsite();
+		if ( $offsite ) {
+			$summary                = $offsite->summary();
+			$out['offsite_copies']  = (int) $summary['copies'];
+			$out['offsite_pending'] = (int) $summary['pending'];
+		}
+		return $out;
+	}
+
+	/* --------------------------------------------------------------------- */
+	/* Schedule                                                              */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * When the next automatic backup is due.
+	 *
+	 * @return array
+	 */
+	public static function get_schedule(): array {
+		$settings = dadsfam_backups_get_settings();
+		$next     = wp_next_scheduled( DadsFam_Backups_Scheduler::HOOK_RUN );
+
+		return array(
+			'enabled'    => ! empty( $settings['schedule_enabled'] ),
+			'frequency'  => (string) $settings['schedule_freq'],
+			'time'       => (string) $settings['schedule_time'],
+			'next_run'   => $next ? (int) $next : null,
+			'next_run_h' => DadsFam_Backups_Scheduler::instance()->next_run_human(),
+			'retention'  => (int) $settings['retention'],
+			'cron_ok'    => (bool) $next || empty( $settings['schedule_enabled'] ),
+		);
+	}
+
+	/**
+	 * Rebuild the schedule when its cron event has gone missing.
+	 *
+	 * @return array
+	 */
+	public static function fix_schedule(): array {
+		DadsFam_Backups_Scheduler::instance()->reschedule();
+		$next = wp_next_scheduled( DadsFam_Backups_Scheduler::HOOK_RUN );
+		return array(
+			'rescheduled' => true,
+			'next_run'    => $next ? (int) $next : null,
+			'next_run_h'  => DadsFam_Backups_Scheduler::instance()->next_run_human(),
+			'message'     => $next
+				? __( 'The schedule was rebuilt and the next run is booked.', 'dadsfam-backups' )
+				: __( 'The schedule is switched off, so nothing was booked. Turn scheduled backups on first.', 'dadsfam-backups' ),
+		);
+	}
+
+	/* --------------------------------------------------------------------- */
+	/* Housekeeping                                                          */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * Empty the activity log.
+	 *
+	 * @return array
+	 */
+	public static function clear_log(): array {
+		DadsFam_Backups_Logger::clear();
+		DadsFam_Backups_Logger::log( __( 'Activity log cleared.', 'dadsfam-backups' ), 'info' );
+		return array( 'cleared' => true );
+	}
+
+	/**
+	 * Send the notification test email.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function send_test_email() {
+		$to   = DadsFam_Backups_Notifications::recipients( dadsfam_backups_get_settings() );
+		$sent = DadsFam_Backups_Notifications::send_test();
+		if ( ! $sent ) {
+			return new WP_Error(
+				'dadsfam_backups_mail_failed',
+				__( 'WordPress could not send the email. If an SMTP plugin is installed, check its settings; otherwise the host is blocking outgoing mail.', 'dadsfam-backups' ),
+				array( 'status' => 500 )
+			);
+		}
+		return array(
+			'sent'       => true,
+			'recipients' => $to,
+		);
+	}
+
+	/* --------------------------------------------------------------------- */
+	/* Off-site                                                              */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * The off-site engine, when it is this plugin running it.
+	 *
+	 * @return DadsFam_Backups_Offsite|null
+	 */
+	private static function offsite() {
+		if ( ! class_exists( 'DadsFam_Backups_Offsite' ) || ! dadsfam_backups_offsite_active() ) {
+			return null;
+		}
+		return DadsFam_Backups_Offsite::instance();
+	}
+
+	/**
+	 * Check that a destination is reachable with its saved settings.
+	 *
+	 * @param array $input destination.
+	 * @return array|WP_Error
+	 */
+	public static function test_destination( array $input ) {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		$key = isset( $input['destination'] ) ? sanitize_key( (string) $input['destination'] ) : '';
+		if ( ! isset( $offsite->drivers()[ $key ] ) ) {
+			return new WP_Error(
+				'dadsfam_backups_dest_unknown',
+				__( 'That is not a destination this site knows about. Use list-destinations to see the options.', 'dadsfam-backups' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$settings = dadsfam_backups_offsite_settings();
+		$dest     = $offsite->make( $key, isset( $settings['destinations'][ $key ] ) ? (array) $settings['destinations'][ $key ] : array() );
+		if ( ! $dest ) {
+			return new WP_Error( 'dadsfam_backups_dest_build', __( 'That destination could not be built.', 'dadsfam-backups' ), array( 'status' => 500 ) );
+		}
+
+		$res = $dest->test();
+		if ( is_wp_error( $res ) ) {
+			return array(
+				'destination' => $key,
+				'ok'          => false,
+				'message'     => $res->get_error_message(),
+			);
+		}
+		return array(
+			'destination' => $key,
+			'ok'          => true,
+			'message'     => __( 'Connected and working.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * What is actually sitting at each off-site destination.
+	 *
+	 * @param array $input refresh.
+	 * @return array|WP_Error
+	 */
+	public static function list_remote_backups( array $input = array() ) {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		$refresh   = ! empty( $input['refresh'] );
+		$inventory = $refresh ? $offsite->remote_inventory( true ) : $offsite->remote_inventory_cached();
+
+		if ( null === $inventory ) {
+			return array(
+				'checked'      => 0,
+				'destinations' => array(),
+				'message'      => __( 'Nothing has been checked yet. Call this again with refresh set to true to contact each destination.', 'dadsfam-backups' ),
+			);
+		}
+
+		$out = array();
+		foreach ( (array) $inventory as $key => $info ) {
+			$out[] = array(
+				'destination' => $key,
+				'label'       => isset( $info['label'] ) ? $info['label'] : $key,
+				'error'       => isset( $info['error'] ) ? $info['error'] : '',
+				'files'       => array_map(
+					static function ( $file ) {
+						return array(
+							'name'  => isset( $file['name'] ) ? $file['name'] : '',
+							'size'  => isset( $file['size'] ) ? (int) $file['size'] : 0,
+							'mtime' => isset( $file['mtime'] ) ? (int) $file['mtime'] : 0,
+						);
+					},
+					(array) ( $info['files'] ?? array() )
+				),
+			);
+		}
+		return array(
+			'checked'      => $offsite->inventory_time(),
+			'destinations' => $out,
+		);
+	}
+
+	/**
+	 * The queue of backups still waiting to go off-site.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function get_upload_queue() {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		$queue = $offsite->queue();
+		$items = array();
+		foreach ( $queue as $id => $item ) {
+			$items[] = array(
+				'id'       => (string) $id,
+				'queued'   => isset( $item['queued'] ) ? (int) $item['queued'] : 0,
+				'attempts' => isset( $item['attempts'] ) ? (int) $item['attempts'] : 0,
+				'next_try' => isset( $item['next_try'] ) ? (int) $item['next_try'] : 0,
+			);
+		}
+		return array(
+			'pending'  => $offsite->pending_count(),
+			'items'    => $items,
+			'progress' => $offsite->progress(),
+		);
+	}
+
+	/**
+	 * Stop the off-site upload and clear anything queued.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function cancel_offsite_upload() {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		$cleared = $offsite->cancel_uploads();
+		return array(
+			'cancelled' => true,
+			'cleared'   => (int) $cleared,
+			'message'   => __( 'Off-site uploading stopped and the queue cleared. The backups themselves are untouched.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * Stop a running cloud download.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function cancel_cloud_pull() {
+		if ( ! class_exists( 'DadsFam_Backups_Cloud_Restore' ) || ! dadsfam_backups_offsite_active() ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		return array( 'state' => DadsFam_Backups_Cloud_Restore::instance()->cancel() );
+	}
 }

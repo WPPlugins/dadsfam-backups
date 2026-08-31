@@ -66,24 +66,53 @@ class DadsFam_Backups_Admin {
 			break;
 		}
 
-		$dot   = '#dc2626';
-		$line  = __( 'No backups yet — your site is not protected.', 'dadsfam-backups' );
-		$sub   = '';
-		if ( $last ) {
-			$age  = time() - ( isset( $last['created'] ) ? (int) $last['created'] : 0 );
+		// Off-site copies count as protection. Without this the widget calls a
+		// site "not protected" the moment the local copy is deleted after a
+		// successful upload — which is exactly what deleting it is for.
+		$offsite = ( class_exists( 'DadsFam_Backups_Offsite' ) && dadsfam_backups_offsite_active() )
+			? DadsFam_Backups_Offsite::instance()->summary()
+			: array(
+				'configured'  => false,
+				'newest'      => 0,
+				'last_upload' => 0,
+				'uploaded'    => 0,
+				'failed'      => 0,
+				'pending'     => 0,
+				'copies'      => 0,
+			);
+
+		$local_time = ( $last && isset( $last['created'] ) ) ? (int) $last['created'] : 0;
+		$newest     = max( $local_time, (int) $offsite['newest'] );
+
+		$dot  = '#dc2626';
+		$sub  = '';
+		$line = __( 'No backups yet — your site is not protected.', 'dadsfam-backups' );
+
+		if ( $newest > 0 ) {
+			$age  = time() - $newest;
 			$dot  = ( $age <= 7 * DAY_IN_SECONDS ) ? '#16a34a' : '#d97706';
 			$line = sprintf(
 				/* translators: %s: human time diff */
 				__( 'Last backup %s ago', 'dadsfam-backups' ),
-				human_time_diff( (int) $last['created'], time() )
+				human_time_diff( $newest, time() )
 			);
-			$sub = sprintf(
-				/* translators: 1: size, 2: files, 3: type */
-				__( '%1$s · %2$s files · %3$s', 'dadsfam-backups' ),
-				DadsFam_Backups_Filesystem::human_size( isset( $last['size'] ) ? $last['size'] : 0 ),
-				number_format_i18n( isset( $last['file_count'] ) ? $last['file_count'] : 0 ),
-				ucfirst( isset( $last['type'] ) ? $last['type'] : 'manual' )
-			);
+
+			if ( $local_time > 0 && $local_time >= (int) $offsite['newest'] ) {
+				$sub = sprintf(
+					/* translators: 1: size, 2: number of files, 3: backup type */
+					__( '%1$s · %2$s files · %3$s', 'dadsfam-backups' ),
+					DadsFam_Backups_Filesystem::human_size( isset( $last['size'] ) ? $last['size'] : 0 ),
+					number_format_i18n( isset( $last['file_count'] ) ? $last['file_count'] : 0 ),
+					ucfirst( isset( $last['type'] ) ? $last['type'] : 'manual' )
+				);
+			} else {
+				// Nothing on this server, but a copy is safely elsewhere.
+				$sub = __( 'Held off-site, not on this server.', 'dadsfam-backups' );
+			}
+		} elseif ( $offsite['configured'] ) {
+			// Configured but nothing has landed yet — worth a nudge, not an alarm.
+			$dot  = '#d97706';
+			$line = __( 'No backups yet — off-site storage is ready and waiting for the first one.', 'dadsfam-backups' );
 		}
 
 		$next = wp_next_scheduled( DadsFam_Backups_Scheduler::HOOK_RUN );
@@ -107,6 +136,17 @@ class DadsFam_Backups_Admin {
 		echo '<div style="color:#64748b;font-size:12px;margin-top:8px;">';
 		/* translators: %s: number of backups */
 		echo esc_html( sprintf( _n( '%s backup stored on this server.', '%s backups stored on this server.', $stored, 'dadsfam-backups' ), number_format_i18n( $stored ) ) );
+
+		if ( $offsite['copies'] > 0 ) {
+			echo '<br>' . esc_html(
+				sprintf(
+					/* translators: %s: number of backups */
+					_n( '%s backup stored off-site.', '%s backups stored off-site.', $offsite['copies'], 'dadsfam-backups' ),
+					number_format_i18n( $offsite['copies'] )
+				)
+			);
+		}
+
 		if ( $next ) {
 			echo '<br>' . esc_html(
 				sprintf(
@@ -117,9 +157,12 @@ class DadsFam_Backups_Admin {
 			);
 		}
 
+		foreach ( $this->offsite_lines( $offsite ) as $oline ) {
+			echo '<br>' . esc_html( $oline );
+		}
+
 		/**
-		 * Extra status lines for the widget (the Pro add-on reports off-site
-		 * upload status here).
+		 * Extra status lines for the widget, for add-ons.
 		 *
 		 * @param array $extra Array of plain-text lines.
 		 */
@@ -133,6 +176,52 @@ class DadsFam_Backups_Admin {
 		echo '<p style="margin:12px 0 0;"><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG ) ) . '">' . esc_html__( 'Open DadsFam Backups', 'dadsfam-backups' ) . '</a></p>';
 		echo '</div></div>';
 	}
+
+	/**
+	 * The off-site status lines for the dashboard widget.
+	 *
+	 * @param array $offsite Output of the off-site summary.
+	 * @return array Plain-text lines.
+	 */
+	private function offsite_lines( array $offsite ) {
+		$lines = array();
+		if ( empty( $offsite['configured'] ) ) {
+			return $lines;
+		}
+
+		if ( ! empty( $offsite['last_upload'] ) ) {
+			if ( ! empty( $offsite['failed'] ) && empty( $offsite['uploaded'] ) ) {
+				$lines[] = sprintf(
+					/* translators: %s: human time diff */
+					__( 'Off-site: the last upload failed %s ago — the Logs tab says why.', 'dadsfam-backups' ),
+					human_time_diff( (int) $offsite['last_upload'], time() )
+				);
+			} else {
+				$lines[] = sprintf(
+					/* translators: 1: human time diff, 2: number of destinations */
+					_n(
+						'Off-site: last upload %1$s ago, to %2$s destination.',
+						'Off-site: last upload %1$s ago, to %2$s destinations.',
+						max( 1, (int) $offsite['uploaded'] ),
+						'dadsfam-backups'
+					),
+					human_time_diff( (int) $offsite['last_upload'], time() ),
+					number_format_i18n( (int) $offsite['uploaded'] )
+				);
+			}
+		}
+
+		if ( ! empty( $offsite['pending'] ) ) {
+			$lines[] = sprintf(
+				/* translators: %s: number of backups */
+				_n( '%s backup waiting to go off-site.', '%s backups waiting to go off-site.', (int) $offsite['pending'], 'dadsfam-backups' ),
+				number_format_i18n( (int) $offsite['pending'] )
+			);
+		}
+
+		return $lines;
+	}
+
 
 	/**
 	 * Capability gate (shared with the AJAX layer).
