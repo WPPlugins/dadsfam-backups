@@ -26,7 +26,7 @@ class DadsFam_Backups_Upgrade {
 	/**
 	 * Current data version.
 	 */
-	const VERSION = 2;
+	const VERSION = 3;
 
 	/**
 	 * Old option key => new option key.
@@ -62,6 +62,9 @@ class DadsFam_Backups_Upgrade {
 
 		if ( $done < 2 ) {
 			self::to_2();
+		}
+		if ( $done < 3 ) {
+			self::to_3();
 		}
 
 		update_option( self::OPTION, self::VERSION );
@@ -106,6 +109,82 @@ class DadsFam_Backups_Upgrade {
 		$job = get_option( 'dadsfam_backups_active_job', false );
 		if ( is_array( $job ) && ! empty( $job['id'] ) && ! wp_next_scheduled( 'dadsfam_backups_continue_backup' ) ) {
 			wp_schedule_single_event( time() + 30, 'dadsfam_backups_continue_backup' );
+		}
+	}
+
+	/**
+	 * Version 3: take over Google Drive and OneDrive from the Pro add-on.
+	 *
+	 * These two destinations used to live in Pro. Their connections are held
+	 * as refresh tokens inside Pro's settings, so those are copied across
+	 * before anything reads the new location — otherwise a site that was
+	 * happily uploading to Drive would silently look disconnected and stop.
+	 *
+	 * Pro's own copy is left exactly as it is: nothing is deleted, so an older
+	 * Pro keeps working until it is updated, and rolling back loses nothing.
+	 *
+	 * @return void
+	 */
+	private static function to_3() {
+		$pro = get_option( 'dfbp_settings', array() );
+		if ( ! is_array( $pro ) || empty( $pro['destinations'] ) ) {
+			return;
+		}
+
+		$raw  = get_option( DADSFAM_BACKUPS_OPT_OFFSITE, array() );
+		$raw  = is_array( $raw ) ? $raw : array();
+		$mine = wp_parse_args( $raw, dadsfam_backups_offsite_defaults() );
+
+		$moved = array();
+		foreach ( array( 'gdrive', 'onedrive' ) as $key ) {
+			if ( empty( $pro['destinations'][ $key ] ) || ! is_array( $pro['destinations'][ $key ] ) ) {
+				continue;
+			}
+			$from = $pro['destinations'][ $key ];
+
+			// Only take over a destination that was actually connected. An
+			// empty one would just overwrite this plugin's defaults.
+			if ( empty( $from['refresh_token'] ) ) {
+				continue;
+			}
+			// Never overwrite a connection already made here.
+			if ( ! empty( $mine['destinations'][ $key ]['refresh_token'] ) ) {
+				continue;
+			}
+
+			$mine['destinations'][ $key ] = wp_parse_args( $from, $mine['destinations'][ $key ] );
+			$moved[]                      = $key;
+		}
+
+		// "Delete the local copy after upload" applied to every destination, so
+		// it comes across with them — but only when nothing has been chosen
+		// here yet. The merged array above always carries the default, so the
+		// raw stored option is what decides.
+		if ( isset( $pro['delete_local_after_upload'] ) && ! isset( $raw['delete_local_after_upload'] ) ) {
+			$mine['delete_local_after_upload'] = (int) $pro['delete_local_after_upload'];
+		}
+
+		if ( empty( $moved ) ) {
+			return;
+		}
+
+		update_option( DADSFAM_BACKUPS_OPT_OFFSITE, $mine, false );
+
+		// Carry over anything still waiting to go off-site.
+		$queue = get_option( 'dfbp_upload_queue', array() );
+		if ( is_array( $queue ) && ! empty( $queue ) && ! get_option( DadsFam_Backups_Offsite::OPT_QUEUE, false ) ) {
+			update_option( DadsFam_Backups_Offsite::OPT_QUEUE, $queue, false );
+		}
+
+		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+			DadsFam_Backups_Logger::log(
+				sprintf(
+					/* translators: %s: comma-separated destination names */
+					__( 'Off-site storage for %s is now handled by DadsFam Backups itself. Your existing connections were carried over unchanged.', 'dadsfam-backups' ),
+					implode( ', ', $moved )
+				),
+				'info'
+			);
 		}
 	}
 }

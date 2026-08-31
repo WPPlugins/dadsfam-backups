@@ -315,4 +315,155 @@ class DadsFam_Backups_Operations {
 	public static function capability(): string {
 		return (string) apply_filters( 'dadsfam_backups_capability', 'manage_options' );
 	}
+
+	/* --------------------------------------------------------------------- */
+	/* Off-site storage                                                      */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * Which off-site destinations exist, and whether each is connected.
+	 *
+	 * Connection tokens and secrets are never returned — only whether a
+	 * destination is set up.
+	 *
+	 * @return array
+	 */
+	public static function list_destinations(): array {
+		if ( ! class_exists( 'DadsFam_Backups_Offsite' ) || ! dadsfam_backups_offsite_active() ) {
+			return array( 'destinations' => array() );
+		}
+		$offsite  = DadsFam_Backups_Offsite::instance();
+		$settings = dadsfam_backups_offsite_settings();
+		$out      = array();
+
+		foreach ( $offsite->drivers() as $key => $info ) {
+			$cfg         = isset( $settings['destinations'][ $key ] ) ? (array) $settings['destinations'][ $key ] : array();
+			$out[ $key ] = array(
+				'key'       => $key,
+				'label'     => isset( $info['label'] ) ? $info['label'] : $key,
+				'connected' => ! empty( $cfg['refresh_token'] ) || ! empty( $cfg['host'] ) || ! empty( $cfg['bucket'] ),
+				'enabled'   => ! empty( $cfg['enabled'] ),
+				'folder'    => isset( $cfg['folder'] ) ? (string) $cfg['folder'] : '',
+				'retention' => isset( $cfg['retention'] ) ? (int) $cfg['retention'] : 0,
+			);
+		}
+		return array(
+			'destinations' => array_values( $out ),
+			'pending'      => $offsite->pending_count(),
+		);
+	}
+
+	/**
+	 * Send a backup off-site.
+	 *
+	 * Queues it and starts the background worker; the upload then continues on
+	 * its own. Use get-offsite-status to follow it.
+	 *
+	 * @param array $input id.
+	 * @return array|WP_Error
+	 */
+	public static function upload_backup( array $input ) {
+		if ( ! class_exists( 'DadsFam_Backups_Offsite' ) || ! dadsfam_backups_offsite_active() ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		$id = isset( $input['id'] ) ? sanitize_text_field( (string) $input['id'] ) : '';
+		if ( '' === $id ) {
+			return new WP_Error( 'dadsfam_backups_no_id', __( 'Which backup should be sent off-site?', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$offsite = DadsFam_Backups_Offsite::instance();
+		$offsite->clear_cancel();
+		$queued = $offsite->queue_backup( $id, true );
+		if ( is_wp_error( $queued ) ) {
+			return $queued;
+		}
+		$offsite->kick_background();
+
+		return array(
+			'queued'  => true,
+			'id'      => $id,
+			'pending' => $offsite->pending_count(),
+			'message' => __( 'Queued and uploading in the background.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * How the off-site upload is going.
+	 *
+	 * @return array
+	 */
+	public static function offsite_status(): array {
+		if ( ! class_exists( 'DadsFam_Backups_Offsite' ) || ! dadsfam_backups_offsite_active() ) {
+			return array( 'available' => false );
+		}
+		$offsite  = DadsFam_Backups_Offsite::instance();
+		$progress = $offsite->progress();
+
+		return array(
+			'available' => true,
+			'pending'   => $offsite->pending_count(),
+			'progress'  => is_array( $progress ) ? $progress : array(),
+		);
+	}
+
+	/**
+	 * Every backup that could be restored — on this site and off-site.
+	 *
+	 * @param array $input refresh.
+	 * @return array|WP_Error
+	 */
+	public static function list_restore_points( array $input = array() ) {
+		if ( ! class_exists( 'DadsFam_Backups_Cloud_Restore' ) || ! dadsfam_backups_offsite_active() ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		$refresh = ! empty( $input['refresh'] );
+		return array( 'restore_points' => DadsFam_Backups_Cloud_Restore::instance()->list_restore_points( $refresh ) );
+	}
+
+	/**
+	 * Start pulling an off-site backup back onto this site.
+	 *
+	 * This only downloads. Restoring stays a separate, deliberate step that a
+	 * person takes themselves.
+	 *
+	 * @param array $input destination, file, passphrase.
+	 * @return array|WP_Error
+	 */
+	public static function pull_from_cloud( array $input ) {
+		if ( ! class_exists( 'DadsFam_Backups_Cloud_Restore' ) || ! dadsfam_backups_offsite_active() ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		if ( ! current_user_can( self::capability() ) ) {
+			return new WP_Error( 'dadsfam_backups_forbidden', __( 'You do not have permission to download backups.', 'dadsfam-backups' ), array( 'status' => 403 ) );
+		}
+
+		$engine = DadsFam_Backups_Cloud_Restore::instance();
+		$res    = $engine->start(
+			isset( $input['destination'] ) ? (string) $input['destination'] : '',
+			isset( $input['file'] ) ? (string) $input['file'] : '',
+			isset( $input['passphrase'] ) ? (string) $input['passphrase'] : ''
+		);
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		// Move it along once so the first call shows real progress.
+		$engine->tick( 10 );
+		return array( 'state' => $engine->get_state() );
+	}
+
+	/**
+	 * Report on a cloud download, advancing it by one slice.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function cloud_pull_status() {
+		if ( ! class_exists( 'DadsFam_Backups_Cloud_Restore' ) || ! dadsfam_backups_offsite_active() ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		$engine = DadsFam_Backups_Cloud_Restore::instance();
+		if ( $engine->is_running() ) {
+			$engine->tick( 10 );
+		}
+		return array( 'state' => $engine->get_state() );
+	}
 }

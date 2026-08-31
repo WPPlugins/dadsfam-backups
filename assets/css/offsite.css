@@ -1,0 +1,272 @@
+/**
+ * DadsFam Backups — the Off-site tab.
+ *
+ * Only what the main stylesheet does not already provide; progress bars,
+ * notices and buttons all reuse the existing house styles.
+ */
+
+.dfb-offsite .dfb-card + .dfb-card {
+	margin-top: 18px;
+}
+
+/* Connection state at a glance. */
+.dfb-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: #eef1f6;
+	color: #4b5563;
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.dfb-pill .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+
+.dfb-pill-ok {
+	background: #ecfdf3;
+	color: #15803d;
+}
+
+/* The restore-from-cloud panel gets a quiet accent so it reads as the
+   "something has gone wrong" tool rather than another settings box. */
+.dfb-card-accent {
+	border-left: 4px solid #2f7de0;
+}
+
+.dfb-card-accent h2 .dashicons {
+	color: #2f7de0;
+}
+
+.dfb-field-narrow .dfb-input {
+	max-width: 160px;
+}
+
+.dfb-inline-status {
+	font-size: 13px;
+	color: #4b5563;
+}
+
+.dfb-inline-status.is-busy {
+	color: #1a4fa0;
+}
+
+.dfb-inline-status.is-ok {
+	color: #15803d;
+}
+
+.dfb-inline-status.is-bad {
+	color: #991b1b;
+}
+
+.dfb-notice-ok {
+	background: #ecfdf3;
+	border: 1px solid #a7e5bf;
+	color: #15803d;
+}
+
+/* A notice that carries its own button (e.g. "ready to restore"). */
+.dfb-notice-action {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: center;
+	justify-content: space-between;
+}
+
+/* Each connected account. */
+.dfb-provider .dfb-card-head {
+	margin-bottom: 4px;
+}
+
+.dfb-provider .dfb-check {
+	margin: 10px 0 4px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Choosing a backup to restore                                        */
+/*                                                                     */
+/* This is the screen someone reaches on their worst day, so the rows  */
+/* are meant to be read, not decoded: date first and large, everything */
+/* else as quiet labels beside it.                                     */
+/* ------------------------------------------------------------------ */
+
+.dfb-restore-picker-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 18px 0 8px;
+}
+
+.dfb-restore-picker-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--dfb-text, #1f2937);
+}
+
+.dfb-restore-list {
+	border: 1px solid var(--dfb-line, #e5e7eb);
+	border-radius: 10px;
+	overflow: hidden;
+	background: #fff;
+	max-height: 340px;
+	overflow-y: auto;
+}
+
+.dfb-restore-empty {
+	margin: 0;
+	padding: 22px 16px;
+	text-align: center;
+	color: var(--dfb-muted, #6b7280);
+	font-size: 13px;
+}
+
+.dfb-restore-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	cursor: pointer;
+	border-top: 1px solid var(--dfb-line, #e5e7eb);
+	background: #fff;
+	transition: background .15s ease;
+}
+
+.dfb-restore-row:first-child {
+	border-top: 0;
+}
+
+.dfb-restore-row:hover {
+	background: #f7f9fc;
+}
+
+.dfb-restore-row:focus {
+	outline: 2px solid var(--dfb-blue, #1a4fa0);
+	outline-offset: -2px;
+}
+
+.dfb-restore-row.is-chosen {
+	background: #eef4fd;
+}
+
+/* The radio dot. */
+.dfb-restore-mark {
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	border: 2px solid #c4ccda;
+	background: #fff;
+	position: relative;
+}
+
+.dfb-restore-row.is-chosen .dfb-restore-mark {
+	border-color: var(--dfb-blue, #1a4fa0);
+}
+
+.dfb-restore-row.is-chosen .dfb-restore-mark::after {
+	content: "";
+	position: absolute;
+	inset: 3px;
+	border-radius: 50%;
+	background: var(--dfb-blue, #1a4fa0);
+}
+
+.dfb-restore-main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.dfb-restore-when {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--dfb-ink, #0a0f1a);
+	line-height: 1.3;
+}
+
+.dfb-restore-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.dfb-restore-size {
+	flex: 0 0 auto;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	color: var(--dfb-muted, #6b7280);
+	white-space: nowrap;
+}
+
+/* Where it lives, and its state. */
+.dfb-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.6;
+	background: #eef1f6;
+	color: #4b5563;
+	white-space: nowrap;
+}
+
+.dfb-tag .dashicons {
+	font-size: 13px;
+	width: 13px;
+	height: 13px;
+}
+
+.dfb-tag-gdrive {
+	background: #e8f0fe;
+	color: #1a56c4;
+}
+
+.dfb-tag-onedrive {
+	background: #e6f2fb;
+	color: #0f5c9c;
+}
+
+.dfb-tag-s3 {
+	background: #fdf0e3;
+	color: #96541a;
+}
+
+.dfb-tag-locked {
+	background: #f3eefc;
+	color: #5b3fa8;
+}
+
+.dfb-tag-here {
+	background: #ecfdf3;
+	color: #15803d;
+}
+
+/* What you do with the one you picked. */
+.dfb-restore-chosen {
+	margin-top: 16px;
+	padding-top: 4px;
+}
+
+@media screen and (max-width: 782px) {
+	.dfb-restore-row {
+		flex-wrap: wrap;
+	}
+
+	.dfb-restore-size {
+		width: 100%;
+		padding-left: 28px;
+	}
+}

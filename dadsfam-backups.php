@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
- * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore. The honest freemium backup plugin.
- * Version:           1.8.3
+ * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore and free off-site copies to Google Drive or OneDrive.
+ * Version:           1.9.0
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '1.8.3' );
+define( 'DADSFAM_BACKUPS_VERSION', '1.9.0' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );
@@ -34,6 +34,15 @@ define( 'DADSFAM_BACKUPS_OPT_SETTINGS', 'dadsfam_backups_settings' );
 define( 'DADSFAM_BACKUPS_OPT_JOB', 'dadsfam_backups_active_job' );
 define( 'DADSFAM_BACKUPS_OPT_INDEX', 'dadsfam_backups_index' );
 define( 'DADSFAM_BACKUPS_OPT_DLTOKENS', 'dadsfam_backups_dl_tokens' );
+define( 'DADSFAM_BACKUPS_OPT_OFFSITE', 'dadsfam_backups_offsite' );
+
+// Off-site cron hooks.
+define( 'DADSFAM_BACKUPS_CRON_OFFSITE', 'dadsfam_backups_offsite_upload' );
+define( 'DADSFAM_BACKUPS_CRON_WATCHDOG', 'dadsfam_backups_offsite_watchdog' );
+
+// The Pro add-on version that hands off-site storage over to this plugin.
+// Older Pro runs its own copy, so we stand aside to avoid double uploads.
+define( 'DADSFAM_BACKUPS_PRO_HANDOVER', '1.6.0' );
 
 // ---------------------------------------------------------------------------
 // Includes.
@@ -57,6 +66,13 @@ require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-history.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-operations.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-abilities.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-admin.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-destination-cloud.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-destination-gdrive.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-destination-onedrive.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-offsite.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-cloud-restore.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-offsite-ajax.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-offsite-admin.php';
 
 /**
  * Default settings.
@@ -104,6 +120,111 @@ function dadsfam_backups_get_settings() {
 	return wp_parse_args( $saved, dadsfam_backups_default_settings() );
 }
 
+
+/**
+ * Default off-site settings.
+ *
+ * Google Drive and OneDrive ship with this plugin. An add-on may add further
+ * destinations and off-site encryption through the filters below; the keys are
+ * declared here so the code path is safe when nothing does.
+ *
+ * @return array
+ */
+function dadsfam_backups_offsite_defaults() {
+	$cloud = array(
+		'enabled'       => 0,
+		'refresh_token' => '',
+		'folder'        => 'DadsFam Backups',
+		'broker'        => '', // Empty = the DadsFam connection service.
+		'client_id'     => '', // Optional: connect with your own app instead.
+		'client_secret' => '',
+		'retention'     => 0,
+	);
+
+	return array(
+		'destinations'              => array(
+			'gdrive'   => $cloud,
+			'onedrive' => $cloud,
+		),
+		'encryption'                => array(
+			'enabled'    => 0,
+			'passphrase' => '',
+		),
+		'delete_local_after_upload' => 0,
+	);
+}
+
+/**
+ * Merged off-site settings.
+ *
+ * @return array
+ */
+function dadsfam_backups_offsite_settings() {
+	$saved = get_option( DADSFAM_BACKUPS_OPT_OFFSITE, array() );
+	if ( ! is_array( $saved ) ) {
+		$saved = array();
+	}
+	$defaults = dadsfam_backups_offsite_defaults();
+	$out      = wp_parse_args( $saved, $defaults );
+
+	// Deep-merge each destination so newly added keys always exist.
+	foreach ( $defaults['destinations'] as $k => $def ) {
+		$saved_dest                = isset( $saved['destinations'][ $k ] ) && is_array( $saved['destinations'][ $k ] ) ? $saved['destinations'][ $k ] : array();
+		$out['destinations'][ $k ] = wp_parse_args( $saved_dest, $def );
+	}
+	$out['encryption'] = wp_parse_args( isset( $saved['encryption'] ) && is_array( $saved['encryption'] ) ? $saved['encryption'] : array(), $defaults['encryption'] );
+
+	/**
+	 * The full off-site configuration.
+	 *
+	 * An add-on that supplies extra destinations adds them under
+	 * ['destinations'] here, keeping its own settings wherever it likes.
+	 *
+	 * @param array $out Settings.
+	 */
+	return (array) apply_filters( 'dadsfam_backups_offsite_settings', $out );
+}
+
+/**
+ * Save the off-site settings this plugin owns.
+ *
+ * @param array $settings Full settings array.
+ * @return void
+ */
+function dadsfam_backups_offsite_save( array $settings ) {
+	update_option( DADSFAM_BACKUPS_OPT_OFFSITE, $settings, false );
+}
+
+/**
+ * Whether this plugin should run off-site storage itself.
+ *
+ * An older Pro add-on carries its own copy of the off-site engine. Running
+ * both would upload everything twice, so this plugin stands aside until Pro
+ * is updated.
+ *
+ * @return bool
+ */
+function dadsfam_backups_offsite_active() {
+	if ( defined( 'DFBP_VERSION' ) && version_compare( DFBP_VERSION, DADSFAM_BACKUPS_PRO_HANDOVER, '<' ) ) {
+		return false;
+	}
+	return true;
+}
+
+/**
+ * Tell the owner why the off-site screens are quiet.
+ */
+function dadsfam_backups_notice_old_pro() {
+	if ( ! current_user_can( 'activate_plugins' ) || dadsfam_backups_offsite_active() ) {
+		return;
+	}
+	echo '<div class="notice notice-warning"><p>' . esc_html__(
+		'DadsFam Backups now handles off-site storage itself, including Google Drive and OneDrive. Your installed DadsFam Backups Pro is an older version that still does this too, so off-site storage is being left to Pro for now. Update Pro to switch over — nothing is lost in the meantime and your connections stay exactly as they are.',
+		'dadsfam-backups'
+	) . '</p></div>';
+}
+add_action( 'admin_notices', 'dadsfam_backups_notice_old_pro' );
+
 /**
  * Boot the plugin.
  */
@@ -123,8 +244,20 @@ function dadsfam_backups_boot() {
 	DadsFam_Backups_Abilities::init();
 	DadsFam_Backups_History::instance();
 	DadsFam_Backups_Download::instance();
+
+	// Off-site storage: Google Drive and OneDrive, plus anything an add-on
+	// registers. Left alone while an older Pro is running its own copy.
+	if ( dadsfam_backups_offsite_active() ) {
+		DadsFam_Backups_Offsite::instance();
+		DadsFam_Backups_Cloud_Restore::instance()->hooks();
+		if ( ! wp_next_scheduled( DADSFAM_BACKUPS_CRON_WATCHDOG ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', DADSFAM_BACKUPS_CRON_WATCHDOG );
+		}
+	}
+
 	if ( is_admin() ) {
 		DadsFam_Backups_Admin::instance();
+		DadsFam_Backups_Offsite_Admin::instance();
 	}
 
 	/**
@@ -172,6 +305,13 @@ function dadsfam_backups_activate() {
 	}
 	DadsFam_Backups_Filesystem::instance()->ensure_backup_dir();
 	DadsFam_Backups_Scheduler::instance()->reschedule();
+
+	if ( false === get_option( DADSFAM_BACKUPS_OPT_OFFSITE ) ) {
+		add_option( DADSFAM_BACKUPS_OPT_OFFSITE, dadsfam_backups_offsite_defaults(), '', false );
+	}
+	if ( ! wp_next_scheduled( DADSFAM_BACKUPS_CRON_WATCHDOG ) ) {
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', DADSFAM_BACKUPS_CRON_WATCHDOG );
+	}
 }
 
 /**
@@ -179,4 +319,7 @@ function dadsfam_backups_activate() {
  */
 function dadsfam_backups_deactivate() {
 	DadsFam_Backups_Scheduler::instance()->clear_schedule();
+	wp_clear_scheduled_hook( DADSFAM_BACKUPS_CRON_WATCHDOG );
+	wp_clear_scheduled_hook( DADSFAM_BACKUPS_CRON_OFFSITE );
+	wp_clear_scheduled_hook( 'dadsfam_backups_cloud_pull_tick' );
 }

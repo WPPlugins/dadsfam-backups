@@ -308,6 +308,106 @@ class DadsFam_Backups_Abilities {
 			)
 		);
 
+		self::add(
+			'list-destinations',
+			array(
+				'label'            => __( 'List off-site destinations', 'dadsfam-backups' ),
+				'description'      => __( 'List the off-site destinations this site can send backups to, and whether each one is connected and switched on. No credentials or tokens are ever returned.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::list_destinations(),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'upload-backup',
+			array(
+				'label'            => __( 'Send a backup off-site', 'dadsfam-backups' ),
+				'description'      => __( 'Send an existing backup to the connected off-site destinations. It is queued and uploaded in the background; follow it with get-offsite-status rather than starting it again.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id' => array(
+							'type'        => 'string',
+							'description' => 'The backup ID to send off-site.',
+						),
+					),
+					'required'   => array( 'id' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::upload_backup( is_array( $input ) ? $input : array() ),
+				'_instructions'    => 'Confirm which backup with the user first. Starting this twice for the same backup wastes bandwidth.',
+			)
+		);
+
+		self::add(
+			'get-offsite-status',
+			array(
+				'label'            => __( 'Get off-site upload status', 'dadsfam-backups' ),
+				'description'      => __( 'Report how many backups are waiting to go off-site and how the current upload is progressing.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::offsite_status(),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'list-restore-points',
+			array(
+				'label'            => __( 'List restore points', 'dadsfam-backups' ),
+				'description'      => __( 'List every backup that could be restored — those on this site and those held off-site — in one list, showing which destinations hold each and whether it is already here.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'refresh' => array(
+							'type'        => 'boolean',
+							'description' => 'Contact each destination again instead of using the cached list.',
+						),
+					),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::list_restore_points( is_array( $input ) ? $input : array() ),
+				'_readonly'        => true,
+				'_instructions'    => 'Set refresh to true only when a fresh check is wanted; it contacts every destination and is slower.',
+			)
+		);
+
+		self::add(
+			'pull-from-cloud',
+			array(
+				'label'            => __( 'Bring an off-site backup back', 'dadsfam-backups' ),
+				'description'      => __( 'Download a backup from an off-site destination onto this site so it can be restored, resuming by itself if the connection drops. When it finishes it appears in the normal backups list. This does not restore anything on its own.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'destination' => array(
+							'type'        => 'string',
+							'description' => 'Destination key to download from, e.g. gdrive or onedrive.',
+						),
+						'file'        => array(
+							'type'        => 'string',
+							'description' => 'The backup file name at that destination.',
+						),
+						'passphrase'  => array(
+							'type'        => 'string',
+							'description' => 'Only for an encrypted backup. It is used on the server and never stored or returned.',
+						),
+					),
+					'required'   => array( 'destination', 'file' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::pull_from_cloud( is_array( $input ) ? $input : array() ),
+				'_instructions'    => 'Confirm which backup with the user, then follow progress with cloud-pull-status rather than starting again. This never restores anything — restoring stays a separate step the user takes.',
+			)
+		);
+
+		self::add(
+			'cloud-pull-status',
+			array(
+				'label'            => __( 'Cloud download status', 'dadsfam-backups' ),
+				'description'      => __( 'Report how a cloud download is going, advancing it by one slice each time it is called. Call it repeatedly after starting a download until it reports done.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::cloud_pull_status(),
+				'_instructions'    => 'Not read-only: each call moves the download forward.',
+			)
+		);
+
 		/**
 		 * Fires after the free backup abilities are registered, so the PRO
 		 * add-on can register its own abilities in the same category.

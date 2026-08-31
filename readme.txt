@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.8.3
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,6 +27,8 @@ It's built for real-world hosting. Big sites usually choke other backup plugins 
 * **Email notifications** — get told when a backup finishes or fails.
 * **Activity log** — a clear history of every backup, restore and scheduled run.
 * **Secure storage** — backups live in a protected folder (no public web access) and downloads are nonce + capability protected.
+* **Off-site copies to Google Drive or OneDrive** — connect an account in one click and every backup gets a second home. Uploads are resumable and continue in the background, so a big archive finishes even on a slow shared host.
+* **Restore from the cloud** — lost the server, or deleted the local copy? Pick an off-site backup and it is pulled back onto your site, resuming by itself if the connection drops. Then restore it normally.
 
 = Built honestly =
 
@@ -34,7 +36,15 @@ No nag screens, no crippled free version, no surprise server configuration. The 
 
 = Going further with Pro =
 
-An optional commercial add-on, DadsFam Backups Pro, sends your backups off-site and keeps them there. It is a separate plugin and is not required — this plugin is complete on its own. It is at [plugins.dadsfam.co.za](https://plugins.dadsfam.co.za/).
+An optional commercial add-on, DadsFam Backups Pro, adds more off-site destinations (Amazon S3 and S3-compatible, FTP/FTPS, SFTP), encrypted off-site copies and advanced schedules. It is a separate plugin and is not required — Google Drive, OneDrive and cloud restore are all part of this plugin. Pro is at [plugins.dadsfam.co.za](https://plugins.dadsfam.co.za/).
+
+= External services =
+
+Connecting Google Drive or OneDrive is optional and nothing is sent anywhere until you connect an account.
+
+When you do, this plugin uses the DadsFam connection service at `https://connect.dadsfam.co.za` to handle the sign-in. You are sent there to approve access, and it returns a one-time code that this site swaps for an access token server-to-server, so the token never travels through your browser. The service receives the provider you chose and the address to send you back to. Terms: [dadsfam.co.za/terms](https://dadsfam.co.za/terms/) · Privacy: [dadsfam.co.za/privacy](https://dadsfam.co.za/privacy/).
+
+Once connected, your site talks directly to Google (`googleapis.com`) or Microsoft (`graph.microsoft.com`) to upload and download your backups. Nothing passes through DadsFam.
 
 = A word about PRO =
 
@@ -89,6 +99,15 @@ Yes — that's the point of a restore. Always take a fresh backup first, and ide
 No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
+
+= 1.9.0 =
+* **Off-site backups are now part of the free plugin.** Connect Google Drive or OneDrive on the new Off-site tab and every backup gets a second home automatically. One click to connect — no API keys, no developer setup, no license.
+* **Restore straight from the cloud, free.** Lost the server, or let the local copy go to save space? Pick one of your off-site backups and DadsFam pulls it back onto the site for you, then a Restore button appears. Nothing to download to your computer, nothing to re-upload, no filenames to type.
+* The restore screen lists your cloud backups as a proper picker rather than a dropdown: the date and time first and large, then where each one is stored, how big it is, whether it is encrypted, and whether it is already on this site. Pick a row and only the questions that actually apply to that backup appear.
+* Uploads and downloads run in slices and continue in the background, so a large backup finishes on a slow shared host instead of hitting the PHP time limit — and picks up from the exact byte if the connection drops or you close the tab.
+* Added: choose how many backups to keep at each destination, and optionally delete the local copy once a backup is safely off-site.
+* Added: six AI abilities covering the new features, so an assistant connected through an MCP plugin such as WPVibe can list your destinations, send a backup off-site, list every restore point, and pull one back down. Restoring is still never exposed to an assistant — that stays a deliberate step you take yourself.
+* **If you use DadsFam Backups Pro:** Google Drive and OneDrive have moved here from Pro, and your existing connections are carried across untouched — nothing to reconnect. Pro keeps Amazon S3, FTP, SFTP, encrypted off-site copies and advanced schedules, and needs updating to 1.6.0 to work with this release. Until you update it, this plugin leaves off-site storage to Pro so nothing is ever uploaded twice.
 
 = 1.8.3 =
 * Housekeeping release. An older build (1.7.0) was published to WordPress.org by mistake, which would have rolled sites back to code from several releases earlier. This release republishes the current, correct code so everyone lands back on the right version. If you updated and noticed missing features, updating to 1.8.3 restores them.
@@ -280,6 +299,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.9.0 =
+Off-site backups are now free: connect Google Drive or OneDrive in one click, and pull a backup back down from the cloud when you need it. Pro users — your existing Drive and OneDrive connections carry across untouched; update Pro to 1.6.0 alongside this.
 
 = 1.8.3 =
 Please update. An older build (1.7.0) was published by mistake and would roll your site back several releases. 1.8.3 is the current, correct code — updating puts you back on the right version. Your backups and settings are unaffected.
