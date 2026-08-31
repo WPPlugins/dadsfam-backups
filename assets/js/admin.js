@@ -1,0 +1,736 @@
+/**
+ * DadsFam Backups — admin behaviour.
+ * Drives the resumable backup/restore engines from the browser via AJAX ticks.
+ */
+(function ($) {
+	'use strict';
+
+	var DFB_CFG = window.DFB || {};
+	var i18n = DFB_CFG.i18n || {};
+	var POLL_MS = 1200;
+	var backupTimer = null;
+	var restoreTimer = null;
+	var restoreFailStreak = 0;
+	var backupFailStreak = 0;
+
+	/* ---------------------------------------------------------------- */
+	/* Helpers                                                          */
+	/* ---------------------------------------------------------------- */
+
+	function post(action, data) {
+		data = data || {};
+		data.action = action;
+		data.nonce = DFB_CFG.nonce;
+		return $.post(DFB_CFG.ajaxurl, data);
+	}
+
+	function verifyBackup($btn) {
+		var id = $btn.data('id');
+		if (!id) { return; }
+		var old = $btn.html();
+		$btn.prop('disabled', true).text(i18n.verifying || 'Verifying…');
+		post('dfb_verify', { id: id })
+			.done(function (res) {
+				if (res && res.success && res.data && res.data.checks) {
+					var lines = res.data.checks.map(function (c) {
+						return (c.pass ? '\u2713 ' : '\u2717 ') + c.label + (c.note ? ' — ' + c.note : '');
+					});
+					window.alert((res.data.ok ? (i18n.verifyOk || 'Backup verified — everything checks out.') : (i18n.verifyBad || 'Backup FAILED verification!')) + '\n\n' + lines.join('\n'));
+				} else {
+					window.alert(res && res.data && res.data.message ? res.data.message : i18n.genericError);
+				}
+			})
+			.fail(function () { window.alert(i18n.genericError); })
+			.always(function () { $btn.prop('disabled', false).html(old); });
+	}
+
+	function testEmail($btn) {
+		var old = $btn.html();
+		$btn.prop('disabled', true).text(i18n.sending || 'Sending…');
+		post('dfb_test_email', {})
+			.done(function (res) {
+				window.alert(res && res.data && res.data.message ? res.data.message : i18n.genericError);
+			})
+			.fail(function () { window.alert(i18n.genericError); })
+			.always(function () { $btn.prop('disabled', false).html(old); });
+	}
+
+	function setBar($bar, pct) {
+		pct = Math.max(0, Math.min(100, parseInt(pct, 10) || 0));
+		$bar.css('width', pct + '%');
+	}
+
+	function showResult($box, message, ok) {
+		$box.removeClass('dfb-hidden is-success is-error')
+			.addClass(ok ? 'is-success' : 'is-error')
+			.text(message);
+	}
+
+	function reloadSoon(delay) {
+		setTimeout(function () {
+			window.location.reload();
+		}, delay || 1400);
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Backup                                                           */
+	/* ---------------------------------------------------------------- */
+
+	function gatherComponents() {
+		var comps = {};
+		$('#dfb-backup-form input[data-comp]').each(function () {
+			comps[$(this).data('comp')] = this.checked ? 1 : 0;
+		});
+		return comps;
+	}
+
+	function anyChecked(comps) {
+		return Object.keys(comps).some(function (k) {
+			return comps[k];
+		});
+	}
+
+	function startBackup() {
+		var comps = gatherComponents();
+		if (!anyChecked(comps)) {
+			window.alert(i18n.pickOne);
+			return;
+		}
+
+		$('#dfb-backup-form').addClass('dfb-hidden');
+		$('#dfb-result').addClass('dfb-hidden');
+		$('#dfb-progress').removeClass('dfb-hidden');
+		setBar($('#dfb-bar'), 2);
+		$('#dfb-status').text(i18n.starting);
+
+		post('dfb_start_backup', { components: comps })
+			.done(function (res) {
+				if (res && res.success) {
+					pollBackup();
+				} else {
+					failBackup(res && res.data ? res.data.message : i18n.genericError);
+				}
+			})
+			.fail(function () {
+				failBackup(i18n.genericError);
+			});
+	}
+
+	function pollBackup() {
+		post('dfb_tick')
+			.done(function (res) {
+				backupFailStreak = 0;
+				if (!res || !res.success) {
+					failBackup(res && res.data ? res.data.message : i18n.genericError);
+					return;
+				}
+				var s = res.data || {};
+				setBar($('#dfb-bar'), s.progress);
+				if (s.message) {
+					$('#dfb-status').text(s.message);
+				}
+
+				if (s.done) {
+					if (s.error) {
+						failBackup(s.message || i18n.genericError);
+					} else {
+						setBar($('#dfb-bar'), 100);
+						$('#dfb-status').text(i18n.done);
+						showResult($('#dfb-result'), s.message || i18n.done, true);
+						reloadSoon();
+					}
+					return;
+				}
+				backupTimer = setTimeout(pollBackup, POLL_MS);
+			})
+			.fail(function () {
+				// Network hiccup — keep trying a moment later rather than failing hard,
+				// but don't spin forever if the server keeps dying on a limit.
+				backupFailStreak++;
+				if (backupFailStreak >= 12) {
+					failBackup('Backup stalled — the server may be hitting a memory or time limit. Open the Logs tab to see why, or lower the batch sizes in Settings, then try again.');
+					return;
+				}
+				backupTimer = setTimeout(pollBackup, POLL_MS * 2);
+			});
+	}
+
+	function failBackup(message) {
+		clearTimeout(backupTimer);
+		$('#dfb-progress').addClass('dfb-hidden');
+		$('#dfb-backup-form').removeClass('dfb-hidden');
+		showResult($('#dfb-result'), message || i18n.genericError, false);
+	}
+
+	function cancelBackup() {
+		if (!window.confirm(i18n.confirmCancel)) {
+			return;
+		}
+		clearTimeout(backupTimer);
+		post('dfb_cancel_backup').always(function () {
+			reloadSoon(400);
+		});
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Restore                                                          */
+	/* ---------------------------------------------------------------- */
+
+	function openRestoreModal(id, foreign, origin, components) {
+		$('#dfb-restore-id').val(id);
+		$('#dfb-restore-config').prop('checked', false);
+
+		// components: array or comma-string of parts in this backup. Empty = show all.
+		var present = [];
+		if (Array.isArray(components)) { present = components; }
+		else if (typeof components === 'string' && components.length) { present = components.split(','); }
+
+		$('#dfb-restore-modal .dfb-restore-parts [data-comp]').each(function () {
+			var comp = String($(this).data('comp'));
+			var show = !present.length || present.indexOf(comp) !== -1;
+			$(this).toggle(show);
+			$(this).find('.dfb-rc').prop('checked', show).prop('disabled', !show);
+		});
+
+		var $modal = $('#dfb-restore-modal');
+		var $banner = $('#dfb-clone-banner');
+		if (foreign && origin) {
+			var msg = (i18n.cloneBanner || '')
+				.replace('{from}', origin)
+				.replace('{to}', DFB_CFG.thisSite || window.location.origin);
+			$banner.empty()
+				.append($('<span class="dashicons dashicons-migrate"></span>'))
+				.append(document.createTextNode(' ' + msg))
+				.removeClass('dfb-hidden');
+			$('#dfb-restore-title').text(i18n.cloneTitle || 'Clone onto this site');
+			$('#dfb-restore-go').text(i18n.cloneGo || 'Clone onto this site');
+			$modal.addClass('dfb-is-clone');
+		} else {
+			$banner.addClass('dfb-hidden').empty();
+			$('#dfb-restore-title').text(i18n.restoreTitle || 'Restore backup');
+			$('#dfb-restore-go').text(i18n.restoreGo || 'Restore now');
+			$modal.removeClass('dfb-is-clone');
+		}
+		$modal.removeClass('dfb-hidden');
+	}
+
+	function closeRestoreModal() {
+		$('#dfb-restore-modal').addClass('dfb-hidden');
+	}
+
+	function startRestore() {
+		var id = $('#dfb-restore-id').val();
+		var parts = {};
+		var any = false;
+		$('#dfb-restore-modal .dfb-restore-parts .dfb-rc').each(function () {
+			var v = $(this).val();
+			var on = $(this).is(':checked') && !$(this).is(':disabled');
+			parts[v] = on ? 1 : 0;
+			if (on) { any = true; }
+		});
+		var cfg = $('#dfb-restore-config').is(':checked');
+
+		if (!any) {
+			window.alert(i18n.restorePickOne);
+			return;
+		}
+		var isClone = $('#dfb-restore-modal').hasClass('dfb-is-clone');
+		if (!window.confirm(isClone ? (i18n.confirmClone || i18n.confirmRestore) : i18n.confirmRestore)) {
+			return;
+		}
+
+		closeRestoreModal();
+		$('#dfb-restore-progress').removeClass('dfb-hidden');
+		setBar($('#dfb-restore-bar'), 2);
+		$('#dfb-restore-status').text(i18n.starting);
+		$('html, body').animate({ scrollTop: 0 }, 200);
+
+		post('dfb_start_restore', $.extend({
+			id: id,
+			overwrite_config: cfg ? 1 : 0
+		}, parts))
+			.done(function (res) {
+				if (res && res.success) {
+					pollRestore();
+				} else {
+					failRestore(res && res.data ? res.data.message : i18n.genericError);
+				}
+			})
+			.fail(function () {
+				failRestore(i18n.genericError);
+			});
+	}
+
+	function pollRestore() {
+		post('dfb_restore_tick')
+			.done(function (res) {
+				restoreFailStreak = 0;
+				if (!res || !res.success) {
+					failRestore(res && res.data ? res.data.message : i18n.genericError);
+					return;
+				}
+				var s = res.data || {};
+				setBar($('#dfb-restore-bar'), s.progress);
+				if (s.message) {
+					$('#dfb-restore-status').text(s.message);
+				}
+
+				if (s.done) {
+					if (s.error) {
+						failRestore(s.message || i18n.genericError);
+					} else {
+						setBar($('#dfb-restore-bar'), 100);
+						$('#dfb-restore-status').text(s.message || i18n.done);
+						reloadSoon(1800);
+					}
+					return;
+				}
+				restoreTimer = setTimeout(pollRestore, POLL_MS);
+			})
+			.fail(function () {
+				restoreFailStreak++;
+				if (restoreFailStreak >= 12) {
+					failRestore('Restore stalled — the server may be hitting a memory or time limit. Open the Logs tab to see why, or lower the per-step limits in Settings, then try again.');
+					return;
+				}
+				restoreTimer = setTimeout(pollRestore, POLL_MS * 2);
+			});
+	}
+
+	function failRestore(message) {
+		clearTimeout(restoreTimer);
+		$('#dfb-restore-status').text(message || i18n.genericError);
+		$('#dfb-restore-bar').addClass('dfb-bar-error');
+	}
+
+	function cancelRestore() {
+		if (!window.confirm(i18n.confirmCancel)) {
+			return;
+		}
+		clearTimeout(restoreTimer);
+		post('dfb_cancel_restore').always(function () {
+			reloadSoon(400);
+		});
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Delete                                                           */
+	/* ---------------------------------------------------------------- */
+
+	function deleteBackup($btn) {
+		if (!window.confirm(i18n.confirmDelete)) {
+			return;
+		}
+		var id = $btn.data('id');
+		$btn.prop('disabled', true);
+		post('dfb_delete_backup', { id: id })
+			.done(function (res) {
+				if (res && res.success) {
+					$btn.closest('tr').fadeOut(250, function () {
+						$(this).remove();
+						if (!$('.dfb-table tbody tr').length) {
+							window.location.reload();
+						}
+					});
+				} else {
+					$btn.prop('disabled', false);
+					window.alert(res && res.data ? res.data.message : i18n.genericError);
+				}
+			})
+			.fail(function () {
+				$btn.prop('disabled', false);
+				window.alert(i18n.genericError);
+			});
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Settings save                                                    */
+	/* ---------------------------------------------------------------- */
+
+	function gatherSettings() {
+		var s = {};
+
+		// Components (settings tab only).
+		var $comp = $('input[name^="settings_components"]');
+		if ($comp.length) {
+			s.components = {};
+			$comp.each(function () {
+				s.components[$(this).data('comp')] = this.checked ? 1 : 0;
+			});
+		}
+
+		// Schedule tab.
+		if ($('#dfb-schedule-enabled').length) {
+			s.schedule_enabled = $('#dfb-schedule-enabled').is(':checked') ? 1 : 0;
+		}
+		if ($('#dfb-schedule-freq').length) {
+			s.schedule_freq = $('#dfb-schedule-freq').val();
+		}
+		if ($('#dfb-schedule-time').length) {
+			s.schedule_time = $('#dfb-schedule-time').val();
+		}
+		if ($('#dfb-retention').length) {
+			s.retention = $('#dfb-retention').val();
+		}
+
+		// Settings tab.
+		if ($('#dfb-exclusions').length) {
+			s.exclusions = $('#dfb-exclusions').val();
+		}
+		if ($('#dfb-email-enabled').length) {
+			s.email_enabled = $('#dfb-email-enabled').is(':checked') ? 1 : 0;
+		}
+		if ($('#dfb-email-to').length) {
+			s.email_to = $('#dfb-email-to').val();
+		}
+		if ($('#dfb-email-on').length) {
+			s.email_on = $('#dfb-email-on').val();
+		}
+		if ($('#dfb-email-download-link').length) {
+			s.email_download_link = $('#dfb-email-download-link').is(':checked') ? 1 : 0;
+		}
+		if ($('#dfb-dl-hours').length) {
+			s.dl_link_hours = $('#dfb-dl-hours').val();
+		}
+		if ($('#dfb-dl-single').length) {
+			s.dl_link_single_use = $('#dfb-dl-single').is(':checked') ? 1 : 0;
+		}
+		if ($('#dfb-tick-seconds').length) {
+			s.tick_seconds = $('#dfb-tick-seconds').val();
+		}
+		if ($('#dfb-tick-files').length) {
+			s.tick_files = $('#dfb-tick-files').val();
+		}
+		if ($('#dfb-tick-mb').length) {
+			s.tick_bytes = (parseInt($('#dfb-tick-mb').val(), 10) || 25) * 1048576;
+		}
+		if ($('#dfb-db-batch').length) {
+			s.db_batch = $('#dfb-db-batch').val();
+		}
+
+		return s;
+	}
+
+	function saveSettings($btn) {
+		var $status = $btn.siblings('.dfb-save-status').first();
+		if (!$status.length) {
+			$status = $btn.closest('.dfb-card').find('.dfb-save-status').first();
+		}
+		$btn.prop('disabled', true);
+		$status.removeClass('is-ok is-bad').text(i18n.working);
+
+		post('dfb_save_settings', { settings: gatherSettings() })
+			.done(function (res) {
+				$btn.prop('disabled', false);
+				if (res && res.success) {
+					var msg = (res.data && res.data.message) ? res.data.message : i18n.done;
+					if (res.data && res.data.next_run) {
+						$('.dfb-next-run strong').text(res.data.next_run);
+					}
+					$status.addClass('is-ok').text(msg);
+					setTimeout(function () {
+						$status.text('');
+					}, 4000);
+				} else {
+					$status.addClass('is-bad').text(res && res.data ? res.data.message : i18n.genericError);
+				}
+			})
+			.fail(function () {
+				$btn.prop('disabled', false);
+				$status.addClass('is-bad').text(i18n.genericError);
+			});
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Log                                                              */
+	/* ---------------------------------------------------------------- */
+
+	function clearLog() {
+		if (!window.confirm(i18n.confirmClear)) {
+			return;
+		}
+		post('dfb_clear_log').always(function () {
+			reloadSoon(300);
+		});
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Wire up                                                          */
+	/* ---------------------------------------------------------------- */
+
+	/* ---------------------------------------------------------------- */
+	/* Import a backup (resumable chunked upload)                       */
+	/* ---------------------------------------------------------------- */
+
+	var importing = false;
+
+	function setImportStatus(msg, cls) {
+		var $s = $('#dfb-import-status');
+		$s.removeClass('is-ok is-bad').text(msg || '');
+		if (cls) { $s.addClass(cls); }
+	}
+
+	// A stable id for this exact file, so an interrupted upload can be picked
+	// up again instead of starting from zero. Same file = same id, every time.
+	function importIdFor(file) {
+		var raw = file.name + '|' + file.size + '|' + (file.lastModified || 0);
+		var h1 = 0x811c9dc5, h2 = 0x01000193;
+		for (var i = 0; i < raw.length; i++) {
+			h1 ^= raw.charCodeAt(i); h1 = (h1 * 0x01000193) >>> 0;
+			h2 = ((h2 << 5) - h2 + raw.charCodeAt(i)) >>> 0;
+		}
+		return 'imp_' + h1.toString(36) + h2.toString(36) + '_' + (file.size % 100000);
+	}
+
+	function importBackup(file) {
+		if (importing) { return; }
+		if (!file) { setImportStatus('Please choose a .zip backup file first.', 'is-bad'); return; }
+		if (!/\.zip$/i.test(file.name)) { setImportStatus('That is not a .zip file — please choose a DadsFam backup .zip.', 'is-bad'); return; }
+
+		importing = true;
+		// Piece size is measured from the server's own limits (see
+		// DFB_Import::max_chunk_bytes). Each request has to load the whole of
+		// WordPress before it writes a byte, so fewer, larger pieces is what
+		// makes a big upload quick - it is that overhead, not your connection,
+		// that dominates. Hosts with tight limits quietly get smaller pieces.
+		var CHUNK = parseInt(DFB_CFG.chunkBytes, 10) || (2 * 1024 * 1024);
+		var MIN_CHUNK = 1024 * 1024;
+		var MAX_TRIES = 6;                // Per piece, before giving up.
+		var uploadId = importIdFor(file);
+		var sent = 0;                     // Bytes confirmed stored on the server.
+		var cancelled = false;
+
+		$('#dfb-import-start').prop('disabled', true);
+		$('#dfb-import-progress').removeClass('dfb-hidden');
+		setBar($('#dfb-import-bar'), 0);
+		setImportStatus('Checking for an earlier upload…');
+
+		function pct() { return Math.min(100, Math.round((sent / Math.max(1, file.size)) * 100)); }
+
+		function paint(prefix) {
+			setBar($('#dfb-import-bar'), pct());
+			setImportStatus((prefix || 'Uploading…') + ' ' + pct() + '%');
+		}
+
+		// Stop, but KEEP what is already uploaded so it can carry on later.
+		function pause(msg) {
+			importing = false;
+			$('#dfb-import-start').prop('disabled', false);
+			setImportStatus(
+				(msg || 'Upload interrupted.') + ' ' + pct() + '% is safely on the server — ' +
+				'choose the same file and press Upload again to carry on from here.',
+				'is-bad'
+			);
+		}
+
+		// Give up completely and throw away the part file.
+		function fail(msg) {
+			importing = false;
+			$('#dfb-import-start').prop('disabled', false);
+			setImportStatus(msg || 'Upload failed.', 'is-bad');
+			$.post(DFB_CFG.ajaxurl, { action: 'dfb_import_abort', nonce: DFB_CFG.nonce, upload_id: uploadId });
+		}
+
+		function finalize() {
+			setImportStatus('Checking and importing…');
+			post('dfb_import_finalize', { upload_id: uploadId })
+				.done(function (res) {
+					importing = false;
+					$('#dfb-import-start').prop('disabled', false);
+					if (!res || !res.success) {
+						setImportStatus(res && res.data ? res.data.message : 'Import failed.', 'is-bad');
+						return;
+					}
+					setBar($('#dfb-import-bar'), 100);
+					if (res.data && res.data.foreign) {
+						var cloneOrigin = res.data.origin || '';
+						var ready = (i18n.cloneReady || 'Uploaded — ready to clone {from}:').replace('{from}', cloneOrigin);
+						$('#dfb-import-status').removeClass('is-bad').addClass('is-ok').empty()
+							.append(document.createTextNode(ready + ' '))
+							.append(
+								$('<button type="button" class="dfb-btn dfb-btn-primary dfb-btn-small dfb-clone-now"></button>')
+									.append($('<span class="dashicons dashicons-migrate"></span>'))
+									.append(document.createTextNode(' ' + (i18n.cloneNow || 'Clone onto this site now')))
+									.attr('data-id', res.data.id)
+									.attr('data-has-db', res.data.has_db ? '1' : '0')
+									.attr('data-origin', cloneOrigin)
+							);
+					} else {
+						setImportStatus((res.data && res.data.message) ? res.data.message : 'Imported.', 'is-ok');
+						setTimeout(function () { window.location.reload(); }, 1600);
+					}
+				})
+				.fail(function () { pause('Could not finish the import.'); });
+		}
+
+		function sendFrom(offset, tries) {
+			if (cancelled) { return; }
+			if (offset >= file.size) { finalize(); return; }
+
+			var blob = file.slice(offset, Math.min(offset + CHUNK, file.size));
+			var fd = new FormData();
+			fd.append('action', 'dfb_import_chunk');
+			fd.append('nonce', DFB_CFG.nonce);
+			fd.append('upload_id', uploadId);
+			fd.append('index', Math.floor(offset / CHUNK));
+			fd.append('offset', offset);
+			fd.append('total', Math.max(1, Math.ceil(file.size / CHUNK)));
+			fd.append('chunk', blob);
+
+			$.ajax({ url: DFB_CFG.ajaxurl, method: 'POST', data: fd, processData: false, contentType: false, timeout: 180000 })
+				.done(function (res) {
+					if (res && res.success && res.data && typeof res.data.received !== 'undefined') {
+						sent = parseInt(res.data.received, 10) || (offset + blob.size);
+						paint('Uploading…');
+						sendFrom(sent, 0);
+						return;
+					}
+					// Server knows better than we do where we are: re-sync.
+					if (res && !res.success && res.data && res.data.have !== null && typeof res.data.have !== 'undefined') {
+						sent = parseInt(res.data.have, 10) || 0;
+						paint('Re-syncing…');
+						sendFrom(sent, 0);
+						return;
+					}
+					fail(res && res.data ? res.data.message : 'Upload failed.');
+				})
+				.fail(function (xhr) {
+					// Some servers (LiteSpeed, ModSecurity and similar) refuse
+					// large requests regardless of the PHP settings. If a piece
+					// comes back refused, halve it and carry on instead of
+					// failing the whole upload.
+					if (xhr && (xhr.status === 413 || xhr.status === 400) && CHUNK > MIN_CHUNK) {
+						CHUNK = Math.max(MIN_CHUNK, Math.floor(CHUNK / 2));
+						setImportStatus('Adjusting piece size for this server — continuing from ' + pct() + '%…');
+						setTimeout(function () { if (!cancelled) { sendFrom(sent, tries || 0); } }, 500);
+						return;
+					}
+
+					// A dropped connection is not a lost upload any more. Wait,
+					// then ask the server how far it actually got and continue.
+					var attempt = (tries || 0) + 1;
+					if (attempt > MAX_TRIES) {
+						pause('Your connection dropped repeatedly.');
+						return;
+					}
+					var wait = Math.min(30, Math.pow(2, attempt)) * 1000;
+					setImportStatus(
+						'Connection hiccup at ' + pct() + '% — retrying in ' + (wait / 1000) + 's (attempt ' + attempt + ' of ' + MAX_TRIES + ')…'
+					);
+					setTimeout(function () {
+						if (cancelled) { return; }
+						post('dfb_import_status', { upload_id: uploadId })
+							.done(function (r) {
+								var have = (r && r.success && r.data) ? (parseInt(r.data.received, 10) || 0) : sent;
+								sent = have;
+								sendFrom(have, attempt);
+							})
+							.fail(function () { sendFrom(offset, attempt); });
+					}, wait);
+				});
+		}
+
+		// Ask first: is part of this file already here from a previous attempt?
+		post('dfb_import_status', { upload_id: uploadId })
+			.done(function (r) {
+				var have = (r && r.success && r.data) ? (parseInt(r.data.received, 10) || 0) : 0;
+				if (have > file.size) { have = 0; }
+				sent = have;
+				if (have > 0) {
+					paint('Carrying on from where it stopped —');
+				} else {
+					paint('Uploading…');
+				}
+				sendFrom(have, 0);
+			})
+			.fail(function () { sent = 0; paint('Uploading…'); sendFrom(0, 0); });
+	}
+
+	$(function () {
+		$(document).on('click', '#dfb-start', startBackup);
+		$(document).on('click', '#dfb-cancel', cancelBackup);
+
+		$(document).on('click', '.dfb-restore-open', function () {
+			var $b = $(this);
+			openRestoreModal(
+				$b.data('id'),
+				$b.data('foreign') === 1 || $b.data('foreign') === '1',
+				$b.data('origin') || '',
+				$b.data('components') || ''
+			);
+		});
+		$(document).on('click', '.dfb-clone-now', function () {
+			var $b = $(this);
+			openRestoreModal($b.data('id'), true, $b.data('origin') || '', $b.data('components') || '');
+		});
+		$(document).on('click', '#dfb-restore-close, .dfb-modal-backdrop', closeRestoreModal);
+		$(document).on('click', '#dfb-restore-go', startRestore);
+		$(document).on('click', '#dfb-restore-cancel', cancelRestore);
+
+		$(document).on('click', '.dfb-delete', function () {
+			deleteBackup($(this));
+		});
+
+		$(document).on('click', '.dfb-verify', function () {
+			verifyBackup($(this));
+		});
+
+		$(document).on('click', '#dfb-test-email', function () {
+			testEmail($(this));
+		});
+
+		$(document).on('click', '.dfb-save-settings', function () {
+			saveSettings($(this));
+		});
+
+		$(document).on('click', '#dfb-clear-log', clearLog);
+
+		$(document).on('click', '#dfb-import-start', function () {
+			var f = $('#dfb-import-file')[0];
+			importBackup(f && f.files ? f.files[0] : null);
+		});
+
+		$(document).on('click', '#dfb-scan-server', function () {
+			var $btn = $(this);
+			$btn.prop('disabled', true);
+			$('#dfb-scan-status').removeClass('is-bad is-ok').text(i18n.scanning || 'Scanning the server…');
+			post('dfb_scan_server')
+				.done(function (res) {
+					$btn.prop('disabled', false);
+					if (res && res.success) {
+						var found = (res.data && res.data.found) ? res.data.found : 0;
+						$('#dfb-scan-status').addClass(found ? 'is-ok' : '').text((res.data && res.data.message) ? res.data.message : '');
+						if (found) { setTimeout(function () { window.location.reload(); }, 1500); }
+					} else {
+						$('#dfb-scan-status').addClass('is-bad').text((res && res.data && res.data.message) ? res.data.message : (i18n.genericError || 'Something went wrong.'));
+					}
+				})
+				.fail(function () {
+					$btn.prop('disabled', false);
+					$('#dfb-scan-status').addClass('is-bad').text(i18n.genericError || 'Something went wrong.');
+				});
+		});
+
+		// Resume a backup that is already running (e.g. a scheduled one, or after navigating away).
+		if (DFB_CFG.backupRunning && $('#dfb-bar').length) {
+			if (DFB_CFG.backupStatus) {
+				setBar($('#dfb-bar'), DFB_CFG.backupStatus.progress);
+				if (DFB_CFG.backupStatus.message) {
+					$('#dfb-status').text(DFB_CFG.backupStatus.message);
+				}
+			}
+			pollBackup();
+		}
+
+		// Resume an in-progress restore.
+		if (DFB_CFG.restoreRunning && $('#dfb-restore-bar').length) {
+			if (DFB_CFG.restoreStatus) {
+				setBar($('#dfb-restore-bar'), DFB_CFG.restoreStatus.progress);
+				if (DFB_CFG.restoreStatus.message) {
+					$('#dfb-restore-status').text(DFB_CFG.restoreStatus.message);
+				}
+			}
+			pollRestore();
+		}
+	});
+})(jQuery);

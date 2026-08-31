@@ -1,0 +1,470 @@
+<?php
+/**
+ * AJAX endpoints (all guarded by nonce + capability checks).
+ *
+ * @package DadsFam_Backups
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Direct file I/O is required to stream backup archives that can be multiple GB (WP_Filesystem loads whole files into memory); the @ silences best-effort temp cleanup where a missing file is not an error.
+
+// phpcs:disable WordPress.Security.NonceVerification.Missing -- Every AJAX handler calls guard() first, which runs check_ajax_referer( 'dfb_admin' ) before any request data is read.
+
+class DFB_Ajax {
+
+	/**
+	 * Singleton.
+	 *
+	 * @var DFB_Ajax
+	 */
+	private static $instance = null;
+
+	/**
+	 * Get singleton.
+	 *
+	 * @return DFB_Ajax
+	 */
+	public static function instance() {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	private function __construct() {
+		$map = array(
+			'dfb_start_backup'   => 'start_backup',
+			'dfb_tick'           => 'tick',
+			'dfb_cancel_backup'  => 'cancel_backup',
+			'dfb_delete_backup'  => 'delete_backup',
+			'dfb_download'       => 'download',
+			'dfb_start_restore'  => 'start_restore',
+			'dfb_restore_tick'   => 'restore_tick',
+			'dfb_cancel_restore' => 'cancel_restore',
+			'dfb_clear_log'      => 'clear_log',
+			'dfb_save_settings'  => 'save_settings',
+			'dfb_verify'         => 'verify_backup',
+			'dfb_test_email'     => 'test_email',
+			'dfb_import_chunk'   => 'import_chunk',
+			'dfb_import_status'  => 'import_status',
+			'dfb_import_finalize' => 'import_finalize',
+			'dfb_import_abort'   => 'import_abort',
+			'dfb_scan_server'    => 'scan_server',
+		);
+		foreach ( $map as $action => $method ) {
+			add_action( 'wp_ajax_' . $action, array( $this, $method ) );
+		}
+	}
+
+	/**
+	 * Capability required to manage backups.
+	 *
+	 * @return string
+	 */
+	private function cap() {
+		return apply_filters( 'dfb_capability', 'manage_options' );
+	}
+
+	/**
+	 * Shared guard: verify nonce + capability or die with JSON error.
+	 */
+	private function guard() {
+		if ( ! current_user_can( $this->cap() ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'dadsfam-backups' ) ), 403 );
+		}
+		if ( ! check_ajax_referer( 'dfb_admin', 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'Security check failed. Please reload the page.', 'dadsfam-backups' ) ), 400 );
+		}
+	}
+
+	/* ---------------------------------------------------------------- */
+
+	/**
+	 * Start a manual backup.
+	 */
+	public function start_backup() {
+		$this->guard();
+
+		// Optional per-run component selection from the dashboard.
+		$components = null;
+		if ( isset( $_POST['components'] ) && is_array( $_POST['components'] ) ) {
+			$c          = wp_unslash( $_POST['components'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- array is read only as booleans below
+			$components = array(
+				'database' => ! empty( $c['database'] ),
+				'plugins'  => ! empty( $c['plugins'] ),
+				'themes'   => ! empty( $c['themes'] ),
+				'uploads'  => ! empty( $c['uploads'] ),
+				'content'  => ! empty( $c['content'] ),
+				'core'     => ! empty( $c['core'] ),
+			);
+		}
+
+		$result = DFB_Engine::instance()->start( 'manual', $components );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+		wp_send_json_success(
+			array(
+				'message'  => __( 'Backup started.', 'dadsfam-backups' ),
+				'progress' => 0,
+			)
+		);
+	}
+
+	/**
+	 * Tick the backup engine.
+	 */
+	public function tick() {
+		$this->guard();
+		$status = DFB_Engine::instance()->tick();
+		wp_send_json_success( $status );
+	}
+
+	/**
+	 * Cancel the running backup.
+	 */
+	public function cancel_backup() {
+		$this->guard();
+		DFB_Engine::instance()->cancel();
+		wp_send_json_success( array( 'message' => __( 'Backup cancelled.', 'dadsfam-backups' ) ) );
+	}
+
+	/**
+	 * Delete a backup.
+	 */
+	public function delete_backup() {
+		$this->guard();
+		$id = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
+		if ( '' === $id ) {
+			wp_send_json_error( array( 'message' => __( 'Missing backup ID.', 'dadsfam-backups' ) ) );
+		}
+		DFB_Filesystem::instance()->delete_backup( $id );
+		DFB_Logger::log( sprintf( /* translators: backup id */ __( 'Backup deleted (%s).', 'dadsfam-backups' ), $id ), 'info' );
+		wp_send_json_success( array( 'message' => __( 'Backup deleted.', 'dadsfam-backups' ) ) );
+	}
+
+	/**
+	 * Stream a backup archive to the browser.
+	 */
+	public function download() {
+		if ( ! current_user_can( $this->cap() ) ) {
+			wp_die( esc_html__( 'You do not have permission to download backups.', 'dadsfam-backups' ), 403 );
+		}
+		check_admin_referer( 'dfb_download' );
+
+		$fs  = DFB_Filesystem::instance();
+		$id  = isset( $_GET['id'] ) ? $fs->sanitize_id( wp_unslash( $_GET['id'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by DFB_Filesystem::sanitize_id()
+		$path = $fs->archive_path( $id );
+
+		// Path containment check.
+		$real_path = realpath( $path );
+		$real_dir  = realpath( $fs->dir() );
+		if ( ! $real_path || ! $real_dir || 0 !== strpos( $real_path, $real_dir ) || ! is_file( $real_path ) ) {
+			wp_die( esc_html__( 'Backup not found.', 'dadsfam-backups' ), 404 );
+		}
+
+		if ( class_exists( 'DFB_Logger' ) ) {
+			$dfb_user = wp_get_current_user();
+			$dfb_who  = ( $dfb_user && $dfb_user->user_login ) ? $dfb_user->user_login : ( 'user #' . get_current_user_id() );
+			DFB_Logger::log(
+				sprintf(
+					/* translators: 1: backup id, 2: username */
+					__( 'Backup %1$s downloaded by %2$s (dashboard).', 'dadsfam-backups' ),
+					$id,
+					$dfb_who
+				),
+				'success'
+			);
+		}
+
+		nocache_headers();
+		header( 'Content-Type: application/zip' );
+		header( 'Content-Disposition: attachment; filename="' . basename( $real_path ) . '"' );
+		header( 'Content-Length: ' . filesize( $real_path ) );
+		header( 'X-Content-Type-Options: nosniff' );
+
+		if ( ob_get_level() ) {
+			@ob_end_clean();
+		}
+		$fh = fopen( $real_path, 'rb' );
+		if ( $fh ) {
+			while ( ! feof( $fh ) ) {
+				echo fread( $fh, 1048576 ); // phpcs:ignore WordPress.Security.EscapeOutput
+				flush();
+			}
+			fclose( $fh );
+		}
+		exit;
+	}
+
+	/**
+	 * Start a restore.
+	 */
+	public function start_restore() {
+		$this->guard();
+		$id   = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
+		$opts = array(
+			'database'         => ! empty( $_POST['database'] ),
+			'plugins'          => ! empty( $_POST['plugins'] ),
+			'themes'           => ! empty( $_POST['themes'] ),
+			'uploads'          => ! empty( $_POST['uploads'] ),
+			'content'          => ! empty( $_POST['content'] ),
+			'core'             => ! empty( $_POST['core'] ),
+			'overwrite_config' => ! empty( $_POST['overwrite_config'] ),
+		);
+		$result = DFB_Restore::instance()->start( $id, $opts );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+		wp_send_json_success( array( 'message' => __( 'Restore started.', 'dadsfam-backups' ) ) );
+	}
+
+	/**
+	 * Tick the restore engine.
+	 */
+	public function restore_tick() {
+		$this->guard();
+		$status = DFB_Restore::instance()->tick();
+		wp_send_json_success( $status );
+	}
+
+	/**
+	 * Cancel a restore.
+	 */
+	public function cancel_restore() {
+		$this->guard();
+		DFB_Restore::instance()->cancel();
+		wp_send_json_success( array( 'message' => __( 'Restore cancelled.', 'dadsfam-backups' ) ) );
+	}
+
+	/**
+	 * Clear the activity log.
+	 */
+	public function clear_log() {
+		$this->guard();
+		DFB_Logger::clear();
+		wp_send_json_success( array( 'message' => __( 'Log cleared.', 'dadsfam-backups' ) ) );
+	}
+
+	/**
+	 * Save settings.
+	 */
+	/**
+	 * Verify a backup's integrity (structure + checksum) and log the result.
+	 */
+	public function verify_backup() {
+		$this->guard();
+		$id = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
+		if ( '' === $id ) {
+			wp_send_json_error( array( 'message' => __( 'No backup selected.', 'dadsfam-backups' ) ) );
+		}
+		$result = DFB_Filesystem::instance()->verify_backup( $id );
+		if ( $result['ok'] ) {
+			DFB_Logger::log(
+				sprintf( /* translators: %s: backup id */ __( 'Backup %s passed verification (archive intact).', 'dadsfam-backups' ), $id ),
+				'success'
+			);
+		} else {
+			$why = '';
+			foreach ( $result['checks'] as $c ) {
+				if ( empty( $c['pass'] ) ) {
+					$why = $c['label'] . ' — ' . $c['note'];
+					break;
+				}
+			}
+			DFB_Logger::log(
+				sprintf( /* translators: 1: backup id, 2: reason */ __( 'Backup %1$s FAILED verification: %2$s', 'dadsfam-backups' ), $id, $why ),
+				'error'
+			);
+		}
+		wp_send_json_success( $result );
+	}
+
+	/**
+	 * Send a test notification email to the configured recipients.
+	 */
+	public function test_email() {
+		$this->guard();
+		$to   = DFB_Notifications::recipients( dfb_get_settings() );
+		$sent = DFB_Notifications::send_test();
+		if ( $sent ) {
+			DFB_Logger::log(
+				sprintf( /* translators: %s: recipients */ __( 'Test email sent to %s.', 'dadsfam-backups' ), implode( ', ', $to ) ),
+				'info'
+			);
+			wp_send_json_success(
+				array(
+					/* translators: %s: recipients */
+					'message' => sprintf( __( 'Test email sent to %s — check the inbox (and the spam folder, just in case).', 'dadsfam-backups' ), implode( ', ', $to ) ),
+				)
+			);
+		}
+		DFB_Logger::log( __( 'Test email could not be sent — WordPress wp_mail() reported a failure.', 'dadsfam-backups' ), 'error' );
+		wp_send_json_error( array( 'message' => __( 'WordPress could not send the email. If you use an SMTP plugin, check its settings; otherwise ask your host about outgoing mail.', 'dadsfam-backups' ) ) );
+	}
+
+	public function save_settings() {
+		$this->guard();
+		$raw = isset( $_POST['settings'] ) ? wp_unslash( $_POST['settings'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each field sanitized in the save routine before use
+		if ( ! is_array( $raw ) ) {
+			$raw = array();
+		}
+		// Overlay the submitted fields on top of the current settings so a
+		// partial save (e.g. just the Schedule tab) never wipes other fields.
+		$merged   = array_merge( dfb_get_settings(), $raw );
+		$settings = $this->sanitize_settings( $merged );
+		update_option( DFB_OPT_SETTINGS, $settings, false );
+		DFB_Scheduler::instance()->reschedule();
+		wp_send_json_success(
+			array(
+				'message'  => __( 'Settings saved.', 'dadsfam-backups' ),
+				'next_run' => DFB_Scheduler::instance()->next_run_human(),
+			)
+		);
+	}
+
+	/**
+	 * Sanitise incoming settings.
+	 *
+	 * @param array $raw Raw input.
+	 * @return array
+	 */
+	/**
+	 * Receive one chunk of an imported backup upload.
+	 */
+	public function import_chunk() {
+		$this->guard();
+		$uid   = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
+		$index = isset( $_POST['index'] ) ? (int) $_POST['index'] : 0;
+
+		if ( empty( $_FILES['chunk']['tmp_name'] ) || ! is_uploaded_file( $_FILES['chunk']['tmp_name'] ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- upload validated with is_uploaded_file(); tmp_name is a server path
+			wp_send_json_error( array( 'message' => __( 'No data received for this piece. Please try again.', 'dadsfam-backups' ) ) );
+		}
+		$tmp    = $_FILES['chunk']['tmp_name']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated with is_uploaded_file() above; this is a server-side path
+		$offset = isset( $_POST['offset'] ) ? max( 0, (int) $_POST['offset'] ) : null;
+
+		if ( null !== $offset ) {
+			// Stream straight from the uploaded temp file so a large piece never
+			// has to sit in memory in one go.
+			$res = DFB_Import::instance()->append_chunk_file( $uid, $offset, $tmp );
+		} else {
+			$bytes = @file_get_contents( $tmp );
+			if ( false === $bytes ) {
+				wp_send_json_error( array( 'message' => __( 'Could not read the uploaded piece.', 'dadsfam-backups' ) ) );
+			}
+			$res = DFB_Import::instance()->append_chunk( $uid, $index, $bytes, null );
+		}
+		if ( is_wp_error( $res ) ) {
+			// If the pieces got out of step, hand back how many bytes are really
+			// stored so the browser can pick up from exactly there.
+			$data = $res->get_error_data();
+			wp_send_json_error(
+				array(
+					'message' => $res->get_error_message(),
+					'have'    => isset( $data['have'] ) ? (int) $data['have'] : null,
+				)
+			);
+		}
+		wp_send_json_success( array( 'received' => $res ) );
+	}
+
+	/**
+	 * Report how much of an interrupted upload the server already holds, so the
+	 * browser can carry on instead of starting the file again.
+	 */
+	public function import_status() {
+		$this->guard();
+		$uid = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
+
+		// Good moment to sweep away part files nobody came back for.
+		DFB_Import::instance()->purge_stale_parts();
+
+		wp_send_json_success( array( 'received' => DFB_Import::instance()->bytes_received( $uid ) ) );
+	}
+
+	/**
+	 * Validate a completed upload and add it to the Backups library.
+	 */
+	public function import_finalize() {
+		$this->guard();
+		$uid = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
+		$res = DFB_Import::instance()->finalize( $uid );
+		if ( is_wp_error( $res ) ) {
+			wp_send_json_error( array( 'message' => $res->get_error_message() ) );
+		}
+		$msg = __( 'Backup imported. It is now in your Backups list, ready to restore.', 'dadsfam-backups' );
+		if ( ! empty( $res['foreign'] ) ) {
+			$msg .= ' ' . __( 'Heads up: this backup came from a different site, so restoring it is a migration — your URLs/paths may need adjusting afterwards.', 'dadsfam-backups' );
+		}
+		wp_send_json_success( array_merge( $res, array( 'message' => $msg ) ) );
+	}
+
+	/**
+	 * Scan the server for backups that aren't listed yet, and adopt them.
+	 */
+	public function scan_server() {
+		$this->guard();
+		$res = DFB_Import::instance()->scan_server();
+		$n   = isset( $res['found'] ) ? (int) $res['found'] : 0;
+		if ( $n > 0 ) {
+			$msg = sprintf(
+				/* translators: %s: number of backups */
+				_n( 'Found %s backup on the server and added it to your list below.', 'Found %s backups on the server and added them to your list below.', $n, 'dadsfam-backups' ),
+				number_format_i18n( $n )
+			);
+		} else {
+			$msg = __( 'No new backups found. Make sure the file is a DadsFam backup .zip and sits in the folder shown above, then scan again.', 'dadsfam-backups' );
+		}
+		wp_send_json_success( array( 'found' => $n, 'message' => $msg ) );
+	}
+
+	/**
+	 * Discard an abandoned / failed upload.
+	 */
+	public function import_abort() {
+		$this->guard();
+		$uid = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
+		DFB_Import::instance()->abort( $uid );
+		wp_send_json_success();
+	}
+
+	/**
+	 * Sanitise settings posted from the admin UI.
+	 *
+	 * @param array $raw Raw input.
+	 * @return array
+	 */
+	private function sanitize_settings( $raw ) {
+		$defaults = dfb_default_settings();
+		$comp_in  = isset( $raw['components'] ) && is_array( $raw['components'] ) ? $raw['components'] : array();
+		$out      = array(
+			'components'       => array(
+				'database' => ! empty( $comp_in['database'] ) ? 1 : 0,
+				'plugins'  => ! empty( $comp_in['plugins'] ) ? 1 : 0,
+				'themes'   => ! empty( $comp_in['themes'] ) ? 1 : 0,
+				'uploads'  => ! empty( $comp_in['uploads'] ) ? 1 : 0,
+				'content'  => ! empty( $comp_in['content'] ) ? 1 : 0,
+				'core'     => ! empty( $comp_in['core'] ) ? 1 : 0,
+			),
+			'schedule_enabled' => ! empty( $raw['schedule_enabled'] ) ? 1 : 0,
+			'schedule_freq'    => in_array( ( $raw['schedule_freq'] ?? '' ), array( 'daily', 'weekly', 'monthly' ), true ) ? $raw['schedule_freq'] : 'weekly',
+			'schedule_time'    => preg_match( '/^\d{1,2}:\d{2}$/', ( $raw['schedule_time'] ?? '' ) ) ? $raw['schedule_time'] : '03:00',
+			'retention'        => max( 0, (int) ( $raw['retention'] ?? 5 ) ),
+			'exclusions'       => sanitize_textarea_field( $raw['exclusions'] ?? $defaults['exclusions'] ),
+			'email_enabled'    => ! empty( $raw['email_enabled'] ) ? 1 : 0,
+			'email_to'         => sanitize_text_field( $raw['email_to'] ?? get_option( 'admin_email' ) ),
+			'email_on'         => in_array( ( $raw['email_on'] ?? '' ), array( 'all', 'fail' ), true ) ? $raw['email_on'] : 'fail',
+			'email_download_link' => ! empty( $raw['email_download_link'] ) ? 1 : 0,
+			'dl_link_hours'    => max( 1, min( 168, (int) ( $raw['dl_link_hours'] ?? 24 ) ) ),
+			'dl_link_single_use' => ! empty( $raw['dl_link_single_use'] ) ? 1 : 0,
+			'tick_seconds'     => max( 5, min( 120, (int) ( $raw['tick_seconds'] ?? 15 ) ) ),
+			'tick_files'       => max( 25, min( 5000, (int) ( $raw['tick_files'] ?? 250 ) ) ),
+			'tick_bytes'       => max( 1048576, (int) ( $raw['tick_bytes'] ?? 26214400 ) ),
+			'db_batch'         => max( 50, min( 20000, (int) ( $raw['db_batch'] ?? 500 ) ) ),
+		);
+		return $out;
+	}
+}
