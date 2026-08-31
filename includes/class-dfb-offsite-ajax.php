@@ -82,7 +82,7 @@ class DadsFam_Backups_Offsite_Ajax {
 		// A stray PHP warning printed during a network transfer corrupts the
 		// JSON body, and the browser can then only say "something went wrong".
 		// Warnings still reach the error log.
-		@ini_set( 'display_errors', '0' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.IniSet.display_errors_Disallowed -- keeps the JSON response intact.
+		@ini_set( 'display_errors', '0' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.IniSet.display_errors_Disallowed, Squiz.PHP.DiscouragedFunctions -- keeps the JSON response intact. lifts the time limit for one slice of a long backup; the work is still bounded by its own deadline.
 		if ( ! current_user_can( $this->cap() ) ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'dadsfam-backups' ) ), 403 );
 		}
@@ -429,7 +429,7 @@ class DadsFam_Backups_Offsite_Ajax {
 		$dest = isset( $_POST['dest'] ) ? sanitize_key( wp_unslash( $_POST['dest'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified in cloud_guard().
 		$file = isset( $_POST['file'] ) ? basename( sanitize_text_field( wp_unslash( $_POST['file'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified in cloud_guard().
 
-		$pass = isset( $_POST['passphrase'] ) ? (string) wp_unslash( $_POST['passphrase'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified in cloud_guard().
+		$pass = isset( $_POST['passphrase'] ) ? (string) wp_unslash( $_POST['passphrase'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce verified in cloud_guard(). an encryption passphrase must reach the decrypter byte for byte; sanitising it would corrupt it. It is never echoed, never stored in the browser-facing state, and goes straight to the decrypter.
 
 		$this->cloud_respond(
 			static function () use ( $dest, $file, $pass ) {

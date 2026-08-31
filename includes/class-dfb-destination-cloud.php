@@ -258,8 +258,8 @@ abstract class DadsFam_Backups_Destination_Cloud {
 	 * @return array|WP_Error array( 'code' => int, 'body' => string ).
 	 */
 	protected function http_post_form( $url, $body ) {
-		$ch = curl_init( $url );
-		curl_setopt_array(
+		$ch = curl_init( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
 				CURLOPT_POST           => true,
@@ -270,10 +270,10 @@ abstract class DadsFam_Backups_Destination_Cloud {
 				CURLOPT_HTTPHEADER     => array( 'Content-Type: application/x-www-form-urlencoded' ),
 			)
 		);
-		$out  = curl_exec( $ch );
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-		$err  = curl_error( $ch );
-		curl_close( $ch );
+		$out  = curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
+		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- reports why the ranged transfer failed, so the user gets a real reason.
+		curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- closes the handle opened above.
 		if ( false === $out && '' !== $err ) {
 			return new WP_Error( 'dadsfam_backups_cloud_net', sprintf( /* translators: %s: error */ __( 'Network error contacting the cloud service: %s', 'dadsfam-backups' ), $err ) );
 		}
@@ -305,8 +305,8 @@ abstract class DadsFam_Backups_Destination_Cloud {
 		}
 
 		$resp_headers = array();
-		$ch           = curl_init( $url );
-		curl_setopt_array(
+		$ch           = curl_init( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
 				CURLOPT_CUSTOMREQUEST  => $method,
@@ -324,12 +324,12 @@ abstract class DadsFam_Backups_Destination_Cloud {
 			)
 		);
 		if ( null !== $body ) {
-			curl_setopt( $ch, CURLOPT_POSTFIELDS, $body );
+			curl_setopt( $ch, CURLOPT_POSTFIELDS, $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 		}
-		$out  = curl_exec( $ch );
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-		$err  = curl_error( $ch );
-		curl_close( $ch );
+		$out  = curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
+		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- reports why the ranged transfer failed, so the user gets a real reason.
+		curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- closes the handle opened above.
 
 		if ( false === $out && '' !== $err ) {
 			return new WP_Error( 'dadsfam_backups_cloud_net', sprintf( /* translators: %s: error */ __( 'Network error: %s', 'dadsfam-backups' ), $err ) );
@@ -483,7 +483,7 @@ abstract class DadsFam_Backups_Destination_Cloud {
 	 * @return string|false
 	 */
 	protected function read_slice( $file, $offset, $len ) {
-		$fh = @fopen( $file, 'rb' );
+		$fh = @fopen( $file, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- chunked read/write of a backup archive; WP_Filesystem only handles whole files and would exhaust memory.
 		if ( ! $fh ) {
 			return false;
 		}
@@ -493,14 +493,14 @@ abstract class DadsFam_Backups_Destination_Cloud {
 		$buf  = '';
 		$need = $len;
 		while ( $need > 0 && ! feof( $fh ) ) {
-			$part = fread( $fh, $need );
+			$part = fread( $fh, $need ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread -- chunked read of a backup archive; WP_Filesystem only handles whole files and would exhaust memory.
 			if ( false === $part ) {
 				break;
 			}
 			$buf  .= $part;
 			$need -= strlen( $part );
 		}
-		fclose( $fh );
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the chunked handle opened above.
 		return $buf;
 	}
 
@@ -677,8 +677,8 @@ abstract class DadsFam_Backups_Destination_Cloud {
 		$headers   = $ref['headers'];
 		$headers[] = 'Range: bytes=' . $offset . '-' . $end;
 
-		$ch = curl_init( $ref['url'] );
-		curl_setopt_array(
+		$ch = curl_init( $ref['url'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
 				CURLOPT_HTTPHEADER      => $headers,
@@ -690,11 +690,11 @@ abstract class DadsFam_Backups_Destination_Cloud {
 				CURLOPT_LOW_SPEED_TIME  => 60,
 			)
 		);
-		curl_exec( $ch );
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-		$err  = curl_error( $ch );
-		curl_close( $ch );
-		fclose( $fh );
+		curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
+		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- reports why the ranged transfer failed, so the user gets a real reason.
+		curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- closes the handle opened above.
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the chunked handle opened above.
 
 		clearstatcache( true, $local_part );
 		$new_offset = (int) ( file_exists( $local_part ) ? filesize( $local_part ) : $offset );

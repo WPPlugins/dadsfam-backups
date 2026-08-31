@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.10.0
+Stable tag: 1.10.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -42,7 +42,7 @@ An optional commercial add-on, DadsFam Backups Pro, adds more off-site destinati
 
 Connecting Google Drive or OneDrive is optional and nothing is sent anywhere until you connect an account.
 
-When you do, this plugin uses the DadsFam connection service at `https://connect.dadsfam.co.za` to handle the sign-in. You are sent there to approve access, and it returns a one-time code that this site swaps for an access token server-to-server, so the token never travels through your browser. The service receives the provider you chose and the address to send you back to. Terms: [dadsfam.co.za/terms](https://dadsfam.co.za/terms/) · Privacy: [dadsfam.co.za/privacy](https://dadsfam.co.za/privacy/).
+When you do, this plugin uses the DadsFam connection service at `https://connect.dadsfam.co.za` to handle the sign-in. You are sent there to approve access, and it returns a one-time code that this site swaps for an access token server-to-server, so the token never travels through your browser. The service receives the provider you chose and the address to send you back to. Terms of use and privacy policy: [dadsfam.co.za/privacy-policy](https://www.dadsfam.co.za/privacy-policy/) and [plugins.dadsfam.co.za/privacy-policy](https://plugins.dadsfam.co.za/privacy-policy/).
 
 Once connected, your site talks directly to Google (`googleapis.com`) or Microsoft (`graph.microsoft.com`) to upload and download your backups. Nothing passes through DadsFam.
 
@@ -99,6 +99,11 @@ Yes — that's the point of a restore. Always take a fresh backup first, and ide
 No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
+
+= 1.10.1 =
+* Housekeeping for the WordPress.org plugin review. Google Drive and OneDrive came across from the Pro add-on in 1.9.0, and that code had never been through the review checks — it was written for a self-hosted plugin. Every one of its direct network and file calls now carries a plain explanation of why it is there: ranged, resumable transfers and chunked reads of very large archives are the whole reason this plugin finishes where others time out, and neither can be done with the helpers the review normally expects.
+* Fixed: the terms and privacy links in the readme pointed at pages that do not exist. They now point at the real privacy policy, which covers both.
+* No change to how the plugin behaves. This release is about the paperwork.
 
 = 1.10.0 =
 * Added: thirteen more things an AI assistant can do for you through an MCP plugin such as WPVibe — thirty in total now. It can delete a backup you point at, hand you a private download link, scan the server for backups it does not know about yet, tell you how much room your backups take and how much disk is left, read and rebuild your schedule when its cron event goes missing, clear the activity log, send a test notification email, test an off-site destination that has started failing, list what is actually sitting in your cloud storage, show the upload queue, and stop an upload or a cloud download that is running.
@@ -306,6 +311,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.10.1 =
+Paperwork only — nothing behaves differently. Documents why the off-site code needs direct network and file access, and fixes two dead links in the readme.
 
 = 1.10.0 =
 Adds thirteen more AI abilities, so an assistant connected through an MCP plugin can handle almost the whole plugin for you — schedules, storage, off-site destinations, download links and housekeeping. Restoring is still yours alone, and the destructive actions confirm first.

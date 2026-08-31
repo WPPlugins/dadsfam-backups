@@ -385,7 +385,7 @@ class DadsFam_Backups_Offsite {
 		// Drop any partial temp .enc so encryption restarts cleanly.
 		$tmp = $fs->tmp_dir();
 		foreach ( (array) glob( $tmp . '/' . $id . '*.enc' ) as $f ) {
-			@unlink( $f );
+			@unlink( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 		}
 
 		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
@@ -460,7 +460,7 @@ class DadsFam_Backups_Offsite {
 		if ( class_exists( 'DadsFam_Backups_Filesystem' ) ) {
 			$tmp = DadsFam_Backups_Filesystem::instance()->tmp_dir();
 			foreach ( (array) glob( $tmp . '/*.enc' ) as $f ) {
-				@unlink( $f );
+				@unlink( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 			}
 		}
 
@@ -618,7 +618,7 @@ class DadsFam_Backups_Offsite {
 		// can actually rely on.
 		$max = (int) ini_get( 'max_execution_time' );
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 ); // 0 = unlimited where the host allows it.
+			@set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions -- 0 = unlimited where the host allows it; this lifts the limit for one slice of a long backup, and the work is still bounded by its own deadline.
 			// If the host ignored that, max_execution_time still reflects the cap.
 		}
 
@@ -775,7 +775,7 @@ class DadsFam_Backups_Offsite {
 			}
 
 			$size = (int) @filesize( $path );
-			if ( @unlink( $path ) ) {
+			if ( @unlink( $path ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 				++$removed;
 				$freed += $size;
 			}
@@ -914,10 +914,10 @@ class DadsFam_Backups_Offsite {
 			if ( is_dir( $path ) ) {
 				$this->rrmdir( $path );
 			} else {
-				@unlink( $path );
+				@unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 			}
 		}
-		@rmdir( $dir );
+		@rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- removes an empty temp directory this plugin created itself.
 	}
 
 	/**
@@ -1082,7 +1082,7 @@ class DadsFam_Backups_Offsite {
 		}
 		@ignore_user_abort( true );
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 );
+			@set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions -- lifts the time limit for one slice of a long backup; the work is still bounded by its own deadline.
 		}
 		try {
 			$this->tick_upload( 25 );
@@ -1111,7 +1111,7 @@ class DadsFam_Backups_Offsite {
 	public function run_background_worker() {
 		// Give the worker request room to run one slice comfortably.
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 );
+			@set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions -- lifts the time limit for one slice of a long backup; the work is still bounded by its own deadline.
 		}
 		@ignore_user_abort( true );
 
@@ -1344,7 +1344,7 @@ class DadsFam_Backups_Offsite {
 		// raising it — we bound the slice to a safe fraction of whatever the host
 		// actually allows, leaving headroom for connect + the final size check.
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 ); // Try to lift it; if the host refuses, the budget below still protects us.
+			@set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions -- tries to lift the limit for one slice of a long backup; if the host refuses, the budget below still protects us.
 		}
 		$host_limit = (int) ini_get( 'max_execution_time' );
 		if ( $host_limit <= 0 ) {
@@ -1468,7 +1468,7 @@ class DadsFam_Backups_Offsite {
 			return; // Another request is already uploading (atomic mutex; a killed process's lock auto-expires).
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 0 );
+			@set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions -- lifts the time limit for one slice of a long backup; the work is still bounded by its own deadline.
 		}
 
 		$now = time();
@@ -1759,12 +1759,12 @@ class DadsFam_Backups_Offsite {
 						if ( $enc_offset > 0 && is_file( $temp_enc ) ) {
 							$cur_bytes = (int) filesize( $temp_enc );
 							if ( $enc_bytes > 0 && $cur_bytes > $enc_bytes ) {
-								$fh_fix = @fopen( $temp_enc, 'r+b' );
+								$fh_fix = @fopen( $temp_enc, 'r+b' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- chunked read/write of a backup archive; WP_Filesystem only handles whole files and would exhaust memory.
 								if ( $fh_fix && @ftruncate( $fh_fix, $enc_bytes ) ) {
-									fclose( $fh_fix );
+									fclose( $fh_fix ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the chunked handle opened above.
 								} else {
 									if ( $fh_fix ) {
-										fclose( $fh_fix );
+										fclose( $fh_fix ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the chunked handle opened above.
 									}
 									$enc_offset = 0;
 								}
@@ -1773,7 +1773,7 @@ class DadsFam_Backups_Offsite {
 							}
 						}
 						if ( 0 === $enc_offset && is_file( $temp_enc ) ) {
-							@unlink( $temp_enc ); // Fresh start writes a fresh file.
+							@unlink( $temp_enc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a partial temp file this plugin created inside its own folder; a fresh start writes a fresh file.
 						}
 
 						// Encrypt within the SAME time budget as the upload slice.
@@ -1807,7 +1807,7 @@ class DadsFam_Backups_Offsite {
 
 						if ( is_wp_error( $enc ) ) {
 							DadsFam_Backups_Logger::log( __( 'Encryption failed, uploading unencrypted: ', 'dadsfam-backups' ) . $enc->get_error_message(), 'warning' );
-							@unlink( $temp_enc );
+							@unlink( $temp_enc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 							$temp_enc = '';
 							// Clear any saved enc offset so a retry starts clean.
 							$queue_now = $this->queue();
@@ -1847,7 +1847,7 @@ class DadsFam_Backups_Offsite {
 									),
 									'warning'
 								);
-								@unlink( $temp_enc );
+								@unlink( $temp_enc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 								$temp_enc  = '';
 								$queue_now = $this->queue();
 								if ( isset( $queue_now[ $id ]['enc_offset'] ) ) {
@@ -2016,7 +2016,7 @@ class DadsFam_Backups_Offsite {
 			// instead of re-encrypting the whole file). The janitor protects
 			// queued .enc files and sweeps any that end up abandoned.
 			if ( '' !== $temp_enc && file_exists( $temp_enc ) && empty( $result['in_progress'] ) && 0 === $result['failed'] ) {
-				@unlink( $temp_enc );
+				@unlink( $temp_enc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 			}
 		}
 

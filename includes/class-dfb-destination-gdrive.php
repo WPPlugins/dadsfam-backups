@@ -227,8 +227,8 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 			}
 
 			$resp_headers = array();
-			$ch           = curl_init( $session_url );
-			curl_setopt_array(
+			$ch           = curl_init( $session_url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+			curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 				$ch,
 				array(
 					CURLOPT_CUSTOMREQUEST   => 'PUT',
@@ -255,10 +255,10 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 					},
 				)
 			);
-			$out  = curl_exec( $ch );
-			$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-			$err  = curl_error( $ch );
-			curl_close( $ch );
+			$out  = curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+			$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
+			$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- reports why the ranged transfer failed, so the user gets a real reason.
+			curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- closes the handle opened above.
 
 			// ---- Success -------------------------------------------------
 			if ( 200 === $code || 201 === $code ) {
@@ -365,8 +365,8 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 		}
 
 		$resp_headers = array();
-		$ch           = curl_init( $session_url );
-		curl_setopt_array(
+		$ch           = curl_init( $session_url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
 				CURLOPT_CUSTOMREQUEST  => 'PUT',
@@ -388,9 +388,9 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 				},
 			)
 		);
-		curl_exec( $ch );
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-		curl_close( $ch );
+		curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
+		curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- closes the handle opened above.
 
 		if ( 404 === $code || 410 === $code ) {
 			return 'gone';
@@ -538,13 +538,13 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 		if ( is_wp_error( $token ) ) {
 			return $token;
 		}
-		$fh = @fopen( $local_path, 'wb' );
+		$fh = @fopen( $local_path, 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- chunked read/write of a backup archive; WP_Filesystem only handles whole files and would exhaust memory.
 		if ( ! $fh ) {
 			return new WP_Error( 'dadsfam_backups_gdrive_local', __( 'Could not open a local file to download into.', 'dadsfam-backups' ) );
 		}
 		$url = 'https://www.googleapis.com/drive/v3/files/' . rawurlencode( $row['id'] ) . '?alt=media';
-		$ch  = curl_init( $url );
-		curl_setopt_array(
+		$ch  = curl_init( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
 				CURLOPT_HTTPHEADER     => array( 'Authorization: Bearer ' . $token ),
@@ -561,13 +561,13 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 				CURLOPT_FOLLOWLOCATION => true,
 			)
 		);
-		curl_exec( $ch );
-		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-		$err  = curl_error( $ch );
-		curl_close( $ch );
-		fclose( $fh );
+		curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
+		$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- reports why the ranged transfer failed, so the user gets a real reason.
+		curl_close( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_close -- closes the handle opened above.
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the chunked handle opened above.
 		if ( $code < 200 || $code >= 300 ) {
-			@unlink( $local_path );
+			@unlink( $local_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 			return new WP_Error( 'dadsfam_backups_gdrive_get', sprintf( /* translators: 1: code 2: error */ __( 'Google Drive download failed (HTTP %1$d). %2$s', 'dadsfam-backups' ), $code, $err ) );
 		}
 		return true;
