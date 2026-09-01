@@ -312,6 +312,88 @@ class DadsFam_Backups_Import {
 	 * @param string $upload_id Token.
 	 * @return array|WP_Error Result info or error.
 	 */
+	/**
+	 * Whether a file begins with one of the DadsFam encryption magic headers.
+	 *
+	 * Detected by content rather than by file extension, because people
+	 * rename downloads and a .zip that is really encrypted should still be
+	 * recognised — and a .enc that is really a plain zip should still import.
+	 *
+	 * @param string $path Absolute path.
+	 * @return bool
+	 */
+	private function looks_encrypted( $path ) {
+		$fh = @fopen( $path, 'rb' );
+		if ( ! $fh ) {
+			return false;
+		}
+		$head = (string) fread( $fh, 8 );
+		fclose( $fh );
+
+		foreach ( array( 'DFBPENC1', 'DFBPENC2', 'DFBPENC3' ) as $magic ) {
+			if ( 0 === strncmp( $head, $magic, 8 ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Unlock an uploaded backup in place when it is encrypted.
+	 *
+	 * Replaces the uploaded file with its decrypted contents so the rest of
+	 * the import is unchanged. A plain zip passes straight through.
+	 *
+	 * @param string $part Absolute path to the assembled upload.
+	 * @return true|WP_Error
+	 */
+	private function maybe_decrypt( $part ) {
+		if ( ! $this->looks_encrypted( $part ) ) {
+			return true;
+		}
+
+		$crypto = DadsFam_Backups_Offsite::instance()->crypto();
+		if ( '' === $crypto ) {
+			return new WP_Error(
+				'dadsfam_backups_import',
+				__( 'This is an encrypted backup, and the add-on that unlocks it is not active on this site. Activate DadsFam Backups PRO here, then upload it again.', 'dadsfam-backups' )
+			);
+		}
+
+		$settings   = dadsfam_backups_offsite_settings();
+		$passphrase = isset( $settings['encryption']['passphrase'] ) ? (string) $settings['encryption']['passphrase'] : '';
+		if ( '' === $passphrase ) {
+			return new WP_Error(
+				'dadsfam_backups_import',
+				__( 'This backup is encrypted, but no passphrase is set on this site. Enter the same passphrase used when the backup was made under Off-site → Encryption, then upload it again.', 'dadsfam-backups' )
+			);
+		}
+
+		$plain = $part . '.dec';
+		$res   = $crypto::decrypt_file( $part, $plain, $passphrase );
+		if ( is_wp_error( $res ) ) {
+			@unlink( $plain );
+			return new WP_Error(
+				'dadsfam_backups_import',
+				sprintf(
+					/* translators: %s: reason the backup could not be unlocked */
+					__( 'That backup could not be unlocked: %s The passphrase on this site has to match the one used when the backup was made.', 'dadsfam-backups' ),
+					$res->get_error_message()
+				)
+			);
+		}
+
+		if ( ! @rename( $plain, $part ) ) {
+			if ( ! @copy( $plain, $part ) ) {
+				@unlink( $plain );
+				return new WP_Error( 'dadsfam_backups_import', __( 'The backup was unlocked but could not be saved. Check the folder permissions on your uploads directory.', 'dadsfam-backups' ) );
+			}
+			@unlink( $plain );
+		}
+
+		return true;
+	}
+
 	public function finalize( $upload_id ) {
 		$uid  = $this->sanitize_uid( $upload_id );
 		$part = $this->part_path( $uid );
@@ -322,6 +404,15 @@ class DadsFam_Backups_Import {
 		if ( ! class_exists( 'ZipArchive' ) ) {
 			@unlink( $part );
 			return new WP_Error( 'dadsfam_backups_import', __( 'ZipArchive is not available on this server, so backups cannot be imported here.', 'dadsfam-backups' ) );
+		}
+
+		// An encrypted off-site copy (.zip.enc) is not a readable zip until it
+		// has been unlocked, so unlock it here rather than making somebody
+		// find a command line. Same seam the cloud restore already uses.
+		$decrypted = $this->maybe_decrypt( $part );
+		if ( is_wp_error( $decrypted ) ) {
+			@unlink( $part );
+			return $decrypted;
 		}
 
 		// Must be a readable zip that carries the DadsFam identity file.

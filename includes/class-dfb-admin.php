@@ -1141,7 +1141,7 @@ class DadsFam_Backups_Admin {
 			<div class="dfb-card-head">
 				<h2><span class="dashicons dashicons-upload"></span> <?php esc_html_e( 'Import a backup', 'dadsfam-backups' ); ?></h2>
 			</div>
-			<p class="dfb-muted"><?php esc_html_e( 'Upload a .zip created by DadsFam Backups — even a large one, or one from another site — to add it here so you can restore it. Big files are sent in small pieces, so your host’s upload limits don’t matter.', 'dadsfam-backups' ); ?></p>
+			<p class="dfb-muted"><?php esc_html_e( 'Upload a backup created by DadsFam Backups — even a large one, or one from another site — to add it here so you can restore it. Encrypted off-site copies (.zip.enc) are fine too; they are unlocked automatically using this site’s passphrase. Big files are sent in small pieces, so your host’s upload limits don’t matter.', 'dadsfam-backups' ); ?></p>
 			<details class="dfb-clone-guide">
 				<summary><span class="dashicons dashicons-migrate"></span> <?php esc_html_e( 'Copying your LIVE site onto this one? Read this — 30 seconds', 'dadsfam-backups' ); ?></summary>
 				<ol>
@@ -1152,7 +1152,7 @@ class DadsFam_Backups_Admin {
 				<p><?php esc_html_e( 'That’s it. This site becomes an exact copy of the live one, with every link and image pointed at this address automatically — no wp-config edits, no search-and-replace tools. Afterwards, log in with your LIVE site’s username and password.', 'dadsfam-backups' ); ?></p>
 			</details>
 			<div class="dfb-import-row">
-				<input type="file" id="dfb-import-file" accept=".zip,application/zip" />
+				<input type="file" id="dfb-import-file" accept=".zip,.enc,application/zip,application/octet-stream" />
 				<button type="button" id="dfb-import-start" class="dfb-btn dfb-btn-primary"><span class="dashicons dashicons-upload"></span> <?php esc_html_e( 'Upload &amp; import', 'dadsfam-backups' ); ?></button>
 			</div>
 			<div id="dfb-import-progress" class="dfb-progress dfb-hidden">

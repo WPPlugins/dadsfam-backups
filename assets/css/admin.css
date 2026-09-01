@@ -2140,3 +2140,148 @@ tells you whether the machine is working or just showing history. */
 		animation: none;
 	}
 }
+
+/* ===========================================================================
+   More from DadsFam
+   A plain <ul> of three links undersold the whole range. This gives each
+   plugin a card you can press, marks the ones on WordPress.org, and puts
+   the guide sites and hosting where they can actually be seen.
+   =========================================================================== */
+
+.dfb-more__lede {
+    margin: -4px 0 18px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--dfb-muted, #5b6673);
+    max-width: 78ch;
+}
+
+.dfb-more__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+}
+
+.dfb-more__item {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    padding: 15px 16px;
+    border-radius: 14px;
+    background: #fff;
+    text-decoration: none;
+    color: inherit;
+    box-shadow: var(--dfb-lift-1, 0 1px 2px rgba(16,28,44,.05), 0 2px 10px rgba(16,28,44,.06));
+    transition: transform .16s ease, box-shadow .16s ease;
+}
+
+.dfb-more__item:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--dfb-lift-2, 0 2px 4px rgba(16,28,44,.06), 0 12px 28px rgba(16,28,44,.12));
+}
+
+.dfb-more__item:focus-visible { outline: 3px solid #9ec5fe; outline-offset: 2px; }
+
+.dfb-more__icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    color: #fff;
+    background: linear-gradient(160deg, #3d8bfd, #1a5e9a);
+}
+
+.dfb-more__icon .dashicons { width: 19px; height: 19px; font-size: 19px; }
+
+.dfb-more__body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.dfb-more__name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--dfb-text, #1d2733);
+}
+
+.dfb-more__badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e7f2ff;
+    color: #12558f;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    white-space: nowrap;
+}
+
+.dfb-more__note {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--dfb-muted, #5b6673);
+}
+
+.dfb-more__sub {
+    margin: 24px 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--dfb-muted, #5b6673);
+}
+
+.dfb-more__links { display: flex; flex-wrap: wrap; gap: 9px; }
+
+.dfb-more__chip {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 9px 14px;
+    border-radius: 11px;
+    background: #f5f8fc;
+    box-shadow: inset 0 0 0 1.5px #e0e8f2;
+    text-decoration: none;
+    transition: background-color .16s ease, box-shadow .16s ease;
+}
+
+.dfb-more__chip:hover { background: #fff; box-shadow: inset 0 0 0 1.5px #9ec5fe; }
+.dfb-more__chip:focus-visible { outline: 3px solid #9ec5fe; outline-offset: 2px; }
+.dfb-more__chip strong { font-size: 13.5px; color: var(--dfb-text, #1d2733); }
+.dfb-more__chip span { font-size: 12px; color: var(--dfb-muted, #5b6673); }
+
+.dfb-more__host {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 22px;
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #0d1f33 0%, #16375c 60%, #1a5e9a 100%);
+    color: #eaf3fb;
+    box-shadow: 0 8px 24px rgba(13, 31, 51, .22);
+}
+
+.dfb-more__host .dashicons { flex: 0 0 auto; width: 26px; height: 26px; font-size: 26px; color: #7fc4ff; }
+.dfb-more__host > div { flex: 1 1 320px; min-width: 0; }
+.dfb-more__host strong { display: block; font-size: 15px; color: #fff; margin-bottom: 3px; }
+.dfb-more__host p { margin: 0; font-size: 13px; line-height: 1.55; color: rgba(214, 231, 250, .85); }
+
+.dfb-more__host .dfb-btn {
+    flex: 0 0 auto;
+    background: rgba(255, 255, 255, .14);
+    border: 1px solid rgba(255, 255, 255, .28);
+    color: #fff;
+}
+
+.dfb-more__host .dfb-btn:hover { background: rgba(255, 255, 255, .24); }
+
+.dfb-more__foot { margin-top: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .dfb-more__item:hover { transform: none; }
+}

@@ -240,33 +240,122 @@ class DadsFam_Backups_Support {
 	private function render_more_plugins() {
 		$plugins = array(
 			array(
-				'name' => 'DadsFam SMTP',
-				'note' => __( 'Makes sure the mail your site sends actually arrives.', 'dadsfam-backups' ),
-				'url'  => 'https://wordpress.org/plugins/dadsfam-email-smtp/',
+				'name'  => 'DadsFam SMTP',
+				'note'  => __( 'Makes sure the mail your site sends actually arrives, with logging and a real delivery test.', 'dadsfam-backups' ),
+				'url'   => 'https://wordpress.org/plugins/dadsfam-email-smtp/',
+				'badge' => 'wp',
+				'icon'  => 'email-alt',
 			),
 			array(
-				'name' => 'DadsFam Anti-Spam',
-				'note' => __( 'Stops form, comment and login spam without puzzles for your visitors.', 'dadsfam-backups' ),
-				'url'  => 'https://plugins.dadsfam.co.za/',
+				'name'  => 'DadsFam Invoice Manager',
+				'note'  => __( 'Proper invoices, quotes and credit notes for WooCommerce, in your own branding.', 'dadsfam-backups' ),
+				'url'   => 'https://wordpress.org/plugins/dadsfam-invoice-manager/',
+				'badge' => 'wp',
+				'icon'  => 'media-spreadsheet',
 			),
 			array(
-				'name' => 'DadsFam SEO',
-				'note' => __( 'Scoring, schema and plain-English fixes for every page.', 'dadsfam-backups' ),
-				'url'  => 'https://plugins.dadsfam.co.za/',
+				'name'  => 'DadsFam Cache',
+				'note'  => __( 'Page caching that makes your site quick without breaking your checkout.', 'dadsfam-backups' ),
+				'url'   => 'https://wordpress.org/plugins/dadsfam-cache/',
+				'badge' => 'wp',
+				'icon'  => 'performance',
+			),
+			array(
+				'name'  => 'DadsFam Anti-Spam',
+				'note'  => __( 'Stops form, comment and login spam without making your visitors solve puzzles.', 'dadsfam-backups' ),
+				'url'   => 'https://plugins.dadsfam.co.za/',
+				'badge' => '',
+				'icon'  => 'shield-alt',
+			),
+			array(
+				'name'  => 'DadsFam SEO',
+				'note'  => __( 'Scoring, schema and plain-English fixes for every page, including AI-citability checks.', 'dadsfam-backups' ),
+				'url'   => 'https://plugins.dadsfam.co.za/',
+				'badge' => '',
+				'icon'  => 'chart-line',
+			),
+			array(
+				'name'  => 'DadsFam Login Security',
+				'note'  => __( 'Locks down the most attacked page on your site without locking you out of it.', 'dadsfam-backups' ),
+				'url'   => 'https://plugins.dadsfam.co.za/',
+				'badge' => '',
+				'icon'  => 'lock',
+			),
+		);
+
+		$guides = array(
+			array(
+				'name' => __( 'Backups, explained', 'dadsfam-backups' ),
+				'note' => 'wordpressbackups.net',
+				'url'  => 'https://wordpressbackups.net/',
+			),
+			array(
+				'name' => __( 'Backups, South Africa', 'dadsfam-backups' ),
+				'note' => 'wordpressbackups.co.za',
+				'url'  => 'https://wordpressbackups.co.za/',
+			),
+			array(
+				'name' => __( 'Invoicing, explained', 'dadsfam-backups' ),
+				'note' => 'wordpressinvoices.com',
+				'url'  => 'https://wordpressinvoices.com/',
+			),
+			array(
+				'name' => __( 'Invoicing, South Africa', 'dadsfam-backups' ),
+				'note' => 'wordpressinvoices.co.za',
+				'url'  => 'https://wordpressinvoices.co.za/',
+			),
+			array(
+				'name' => __( 'Email that arrives', 'dadsfam-backups' ),
+				'note' => 'wordpressemails.com',
+				'url'  => 'https://wordpressemails.com/',
 			),
 		);
 		?>
-		<div class="dfb-card">
+		<div class="dfb-card dfb-more">
 			<h2><span class="dashicons dashicons-groups"></span> <?php esc_html_e( 'More from DadsFam', 'dadsfam-backups' ); ?></h2>
-			<ul class="dfb-support-list">
+			<p class="dfb-more__lede">
+				<?php esc_html_e( 'Everything here is built by the same two hands as this plugin. The free versions stay free.', 'dadsfam-backups' ); ?>
+			</p>
+
+			<div class="dfb-more__grid">
 				<?php foreach ( $plugins as $plugin ) : ?>
-					<li>
-						<a href="<?php echo esc_url( $plugin['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $plugin['name'] ); ?></a>
-						<?php echo esc_html( ' — ' . $plugin['note'] ); ?>
-					</li>
+					<a class="dfb-more__item" href="<?php echo esc_url( $plugin['url'] ); ?>" target="_blank" rel="noopener noreferrer">
+						<span class="dfb-more__icon" aria-hidden="true"><span class="dashicons dashicons-<?php echo esc_attr( $plugin['icon'] ); ?>"></span></span>
+						<span class="dfb-more__body">
+							<span class="dfb-more__name">
+								<?php echo esc_html( $plugin['name'] ); ?>
+								<?php if ( 'wp' === $plugin['badge'] ) : ?>
+									<span class="dfb-more__badge" title="<?php esc_attr_e( 'Available on WordPress.org', 'dadsfam-backups' ); ?>">WordPress.org</span>
+								<?php endif; ?>
+							</span>
+							<span class="dfb-more__note"><?php echo esc_html( $plugin['note'] ); ?></span>
+						</span>
+					</a>
 				<?php endforeach; ?>
-			</ul>
-			<p class="dfb-help">
+			</div>
+
+			<h3 class="dfb-more__sub"><?php esc_html_e( 'Guides and plain-English explainers', 'dadsfam-backups' ); ?></h3>
+			<div class="dfb-more__links">
+				<?php foreach ( $guides as $guide ) : ?>
+					<a class="dfb-more__chip" href="<?php echo esc_url( $guide['url'] ); ?>" target="_blank" rel="noopener noreferrer">
+						<strong><?php echo esc_html( $guide['name'] ); ?></strong>
+						<span><?php echo esc_html( $guide['note'] ); ?></span>
+					</a>
+				<?php endforeach; ?>
+			</div>
+
+			<div class="dfb-more__host">
+				<span class="dashicons dashicons-cloud" aria-hidden="true"></span>
+				<div>
+					<strong><?php esc_html_e( 'Need hosting or a domain?', 'dadsfam-backups' ); ?></strong>
+					<p>
+						<?php esc_html_e( 'SA Domainz does domain registration and WordPress hosting, run by the same family. Every site on it comes with these plugins already set up.', 'dadsfam-backups' ); ?>
+					</p>
+				</div>
+				<a class="dfb-btn dfb-btn-secondary" href="https://sadomainz.com/" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Visit SA Domainz', 'dadsfam-backups' ); ?></a>
+			</div>
+
+			<p class="dfb-help dfb-more__foot">
 				<?php esc_html_e( 'DadsFam is a small family operation in Cape Town. The free plugins stay free; Pro is what keeps the lights on. Thank you for using them.', 'dadsfam-backups' ); ?>
 			</p>
 		</div>

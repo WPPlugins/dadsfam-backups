@@ -694,8 +694,14 @@
 
 	function importBackup(file) {
 		if (importing) { return; }
-		if (!file) { setImportStatus('Please choose a .zip backup file first.', 'is-bad'); return; }
-		if (!/\.zip$/i.test(file.name)) { setImportStatus('That is not a .zip file — please choose a DadsFam backup .zip.', 'is-bad'); return; }
+		if (!file) { setImportStatus('Please choose a backup file first.', 'is-bad'); return; }
+		// .enc is an encrypted off-site copy. It is a perfectly good backup —
+		// the server unlocks it on arrival — so refusing it here was simply
+		// telling people their own backup was not a backup.
+		if (!/\.zip$/i.test(file.name) && !/\.zip\.enc$/i.test(file.name) && !/\.enc$/i.test(file.name)) {
+			setImportStatus('That is not a DadsFam backup — choose a .zip, or a .zip.enc if it came from encrypted off-site storage.', 'is-bad');
+			return;
+		}
 
 		importing = true;
 		// Piece size is measured from the server's own limits (see

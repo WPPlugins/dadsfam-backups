@@ -88,6 +88,12 @@ class DadsFam_Backups_Offsite {
 		// Housekeeping: sweep stale temp files so the server doesn't fill up.
 		add_action( 'dadsfam_backups_backup_complete', array( $this, 'sweep_tmp' ), 99, 0 );
 		add_action( DADSFAM_BACKUPS_CRON_OFFSITE, array( $this, 'sweep_tmp' ), 99, 0 );
+		// The two hooks above only fire when a backup finishes or when off-site
+		// is in use. A site with off-site switched off would therefore never
+		// sweep, and an interrupted restore or abandoned upload could sit in
+		// the staging folder indefinitely. The watchdog is scheduled hourly on
+		// activation regardless of settings, so hook it there too.
+		add_action( DADSFAM_BACKUPS_CRON_WATCHDOG, array( $this, 'sweep_tmp' ), 99, 0 );
 		// Watchdog: if an upload queue has stalled (a loopback chain broke, e.g.
 		// a shared host blocked self-requests overnight), restart it. Hooked to
 		// the always-on hourly event AND admin page loads, so an unattended
