@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.10.3
+Stable tag: 1.10.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -98,7 +98,20 @@ Yes — that's the point of a restore. Always take a fresh backup first, and ide
 = Do I need to set up a server cron job? =
 No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
+== Screenshots ==
+
+1. Open it and you know where you stand. One sentence tells you whether your site is covered, when the last backup ran and where it is being kept — no numbers to interpret, no jargon.
+2. It walks you through setting up. Three steps to a properly covered site, ticking themselves off as you go, and the panel disappears for good once you are done.
+3. Everything the plugin does, as six things you press. Big targets and plain names — "Put my site back", not "Restore" — each showing its own live status.
+4. Watch it work, line by line. A live window onto what the server is actually doing: tables dumped, files added, bytes uploaded. Free, not an add-on.
+5. When something goes wrong, it tells you what to do. Four things that actually happen — a broken update, a hack, hosting that vanished, something deleted by mistake — each with the exact steps.
+6. Google Drive and OneDrive built in and free. One click to connect, every backup gets a second home, and you can pull one straight back down even if the original server is gone.
+
 == Changelog ==
+
+= 1.10.4 =
+* Added screenshots to this plugin's WordPress.org page so you can see what you are installing before you install it.
+* Same plugin as 1.10.3 otherwise — no code changed.
 
 = 1.10.3 =
 * **The whole plugin has been redesigned around one question: if your site broke right now, would you be all right?** The Dashboard answers it first, in a sentence, in plain English, before a single number — then the detail sits underneath for anyone who wants it.
@@ -329,6 +342,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.10.4 =
+Screenshots on the plugin page. No code changed since 1.10.3 — nothing to do if you are already on it.
 
 = 1.10.3 =
 The live activity console is now part of the free plugin, where it always belonged. Plus a rebuilt Dashboard: a guided three-step setup, big pressable tiles, a plain-English recovery plan for when things go wrong, and one sentence telling you whether your site is safe. Also fixes it ignoring your off-site backups — it read "0 backups stored" even with copies safely in Google Drive or OneDrive. The figures now count everything you have, wherever it is kept, and a new panel shows where each backup lives. Adds a Support tab. Pro users should update to 1.6.2 as well.
