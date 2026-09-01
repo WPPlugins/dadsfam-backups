@@ -68,7 +68,13 @@
 			.text(message);
 	}
 
+	var reloadScheduled = false;
+
 	function reloadSoon(delay) {
+		if (reloadScheduled) {
+			return;
+		}
+		reloadScheduled = true;
 		setTimeout(function () {
 			window.location.reload();
 		}, delay || 1400);
@@ -140,7 +146,11 @@
 						setBar($('#dfb-bar'), 100);
 						$('#dfb-status').text(i18n.done);
 						showResult($('#dfb-result'), s.message || i18n.done, true);
-						reloadSoon();
+						// If the backup is being sent off-site the work is not
+						// over yet — watchFinish() refreshes once it truly is.
+						if (!$('#dfb-console-win').length) {
+							reloadSoon();
+						}
 					}
 					return;
 				}
@@ -214,6 +224,7 @@
 				return;
 			}
 			uploadBar(d.upload);
+			watchFinish(!!d.active);
 			var $c = $w.find('pre');
 			if (d.lines && d.lines.length) {
 				var txt = d.lines.join('\n');
@@ -235,6 +246,29 @@
 		}
 		consoleTick();
 		consoleTimer = setInterval(consoleTick, CONSOLE_MS);
+	}
+
+	var sawWork = false;
+
+	// Everything the plugin does runs in the background and ends without the
+	// page knowing: a backup finishes, hands over to an off-site upload, and
+	// that finishes later still. Watch for the moment nothing is running any
+	// more and refresh once, so the figures and the status panel catch up on
+	// their own instead of waiting for somebody to press F5.
+	function watchFinish(active) {
+		if (active) {
+			sawWork = true;
+			return;
+		}
+		if (!sawWork) {
+			return;
+		}
+		sawWork = false;
+		if (consoleTimer) {
+			clearInterval(consoleTimer);
+			consoleTimer = null;
+		}
+		reloadSoon(900);
 	}
 
 	// The off-site upload bar on the dashboard panel. The console says what is
@@ -264,13 +298,26 @@
 		if ($panel.length === 0 || $panel.data('dfb-cold') !== 1) {
 			return;
 		}
+		// Belt and braces: if the listing cannot be cached for any reason, this
+		// must not turn into a reload loop.
+		var key = 'dfbOffsiteWarm';
+		try {
+			var last = parseInt(window.sessionStorage.getItem(key), 10) || 0;
+			if (Date.now() - last < 60000) {
+				return;
+			}
+			window.sessionStorage.setItem(key, String(Date.now()));
+		} catch (e) {
+			return;
+		}
+
 		$.post(CFG.ajaxurl, {
 			action: 'dadsfam_backups_offsite_list',
 			nonce: CFG.nonce,
 			refresh: 1
 		}).done(function (res) {
 			if (res && res.success) {
-				window.location.reload();
+				reloadSoon(300);
 			}
 		});
 	}
