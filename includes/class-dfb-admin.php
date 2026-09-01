@@ -1158,6 +1158,15 @@ class DadsFam_Backups_Admin {
 			<div id="dfb-import-progress" class="dfb-progress dfb-hidden">
 				<div id="dfb-import-bar" class="dfb-bar" style="width:0%"></div>
 			</div>
+			<div id="dfb-import-live" class="dfb-import-live dfb-hidden">
+				<p class="dfb-import-live__head"><?php esc_html_e( 'While this is running', 'dadsfam-backups' ); ?></p>
+				<ul class="dfb-import-live__list">
+					<li><?php esc_html_e( 'Keep this tab open. The upload happens in your browser, so it pauses if you close it.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'If it does stop — closed tab, dropped wifi, flat battery — nothing is lost. Choose the same file again and it carries on from where it got to.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'The file is sent in pieces, and the size adjusts itself to your connection. A short pause between pieces is normal.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'Nothing on this site changes yet. Uploading only adds the backup to your list — you choose separately whether to restore it.', 'dadsfam-backups' ); ?></li>
+				</ul>
+			</div>
 			<div id="dfb-import-status" class="dfb-status dfb-import-status"></div>
 			<div class="dfb-scan-row">
 				<p class="dfb-muted dfb-scan-help"><?php esc_html_e( 'Already put a backup on the server (via cPanel File Manager, FTP, or copied from off-site)? Drop the .zip into this folder, then click Scan — no need to fiddle with the database:', 'dadsfam-backups' ); ?></p>

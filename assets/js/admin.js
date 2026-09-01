@@ -711,26 +711,97 @@
 		// that dominates. Hosts with tight limits quietly get smaller pieces.
 		var CHUNK = parseInt(CFG.chunkBytes, 10) || (2 * 1024 * 1024);
 		var MIN_CHUNK = 1024 * 1024;
+		var SERVER_MAX = CHUNK;           // Never exceed what the host will accept.
 		var MAX_TRIES = 6;                // Per piece, before giving up.
 		var uploadId = importIdFor(file);
 		var sent = 0;                     // Bytes confirmed stored on the server.
 		var cancelled = false;
 
+		// The server picks the piece size from its PHP limits alone, which says
+		// nothing about the line the file has to travel down. On a slow uplink a
+		// 16 MB piece can take minutes, and if the connection blips the whole
+		// piece is sent again. So we aim each piece at roughly TARGET_MS on the
+		// speed we actually measure: big pieces on a fast line (fewer round
+		// trips), smaller ones on a poor line (less to redo after a drop).
+		var TARGET_MS = 40000;            // Comfortable piece duration.
+		var pieceStart = 0;
+		var speedBps = 0;                 // Smoothed bytes/second.
+		var startedAt = Date.now();
+
+		function noteSpeed(bytes, ms) {
+			if (ms < 250 || bytes <= 0) { return; }
+			var bps = bytes / (ms / 1000);
+			// Exponential smoothing so one odd piece does not swing the estimate.
+			speedBps = speedBps ? (speedBps * 0.6 + bps * 0.4) : bps;
+		}
+
+		function retune(ms) {
+			if (!speedBps) { return; }
+			var ideal = speedBps * (TARGET_MS / 1000);
+			// Move a third of the way toward the ideal, so it settles rather
+			// than oscillating on a connection that varies.
+			var next = CHUNK + (ideal - CHUNK) / 3;
+			next = Math.max(MIN_CHUNK, Math.min(SERVER_MAX, next));
+			CHUNK = Math.floor(next / 262144) * 262144 || MIN_CHUNK;
+		}
+
+		function human(bytes) {
+			if (bytes >= 1073741824) { return (bytes / 1073741824).toFixed(1) + ' GB'; }
+			if (bytes >= 1048576) { return (bytes / 1048576).toFixed(1) + ' MB'; }
+			if (bytes >= 1024) { return Math.round(bytes / 1024) + ' KB'; }
+			return bytes + ' B';
+		}
+
+		function eta() {
+			if (!speedBps || sent >= file.size) { return ''; }
+			var secs = Math.round((file.size - sent) / speedBps);
+			if (secs < 45) { return 'under a minute left'; }
+			if (secs < 5400) {
+				var m = Math.round(secs / 60);
+				return 'about ' + m + ' minute' + (1 === m ? '' : 's') + ' left';
+			}
+			var h = (secs / 3600).toFixed(1);
+			return 'about ' + h + ' hours left';
+		}
+
 		$('#dfb-import-start').prop('disabled', true);
 		$('#dfb-import-progress').removeClass('dfb-hidden');
+		$('#dfb-import-live').removeClass('dfb-hidden');
 		setBar($('#dfb-import-bar'), 0);
 		setImportStatus('Checking for an earlier upload…');
+
+		// Closing the tab mid-upload is the single most common way people lose
+		// an hour's work, and they do it because nothing told them not to.
+		$(window).on('beforeunload.dfbimport', function () {
+			if (importing) { return 'Your backup is still uploading. Leave now and it pauses — you can carry on later, but it will not finish on its own.'; }
+		});
+
+		function endLive() {
+			$(window).off('beforeunload.dfbimport');
+			$('#dfb-import-live').addClass('dfb-hidden');
+		}
 
 		function pct() { return Math.min(100, Math.round((sent / Math.max(1, file.size)) * 100)); }
 
 		function paint(prefix) {
 			setBar($('#dfb-import-bar'), pct());
-			setImportStatus((prefix || 'Uploading…') + ' ' + pct() + '%');
+
+			// A bare percentage tells you nothing about whether it is moving.
+			// Sizes, speed and a time estimate are what stop people giving up
+			// on an upload that is working perfectly well.
+			var bits = [ pct() + '%' ];
+			bits.push(human(sent) + ' of ' + human(file.size));
+			if (speedBps) { bits.push(human(speedBps) + '/s'); }
+			var left = eta();
+			if (left) { bits.push(left); }
+
+			setImportStatus((prefix || 'Uploading…') + ' ' + bits.join(' · '));
 		}
 
 		// Stop, but KEEP what is already uploaded so it can carry on later.
 		function pause(msg) {
 			importing = false;
+			endLive();
 			$('#dfb-import-start').prop('disabled', false);
 			setImportStatus(
 				(msg || 'Upload interrupted.') + ' ' + pct() + '% is safely on the server — ' +
@@ -742,6 +813,7 @@
 		// Give up completely and throw away the part file.
 		function fail(msg) {
 			importing = false;
+			endLive();
 			$('#dfb-import-start').prop('disabled', false);
 			setImportStatus(msg || 'Upload failed.', 'is-bad');
 			$.post(CFG.ajaxurl, { action: 'dadsfam_backups_import_abort', nonce: CFG.nonce, upload_id: uploadId });
@@ -752,6 +824,7 @@
 			post('dadsfam_backups_import_finalize', { upload_id: uploadId })
 				.done(function (res) {
 					importing = false;
+					endLive();
 					$('#dfb-import-start').prop('disabled', false);
 					if (!res || !res.success) {
 						setImportStatus(res && res.data ? res.data.message : 'Import failed.', 'is-bad');
@@ -788,14 +861,23 @@
 			fd.append('action', 'dadsfam_backups_import_chunk');
 			fd.append('nonce', CFG.nonce);
 			fd.append('upload_id', uploadId);
-			fd.append('index', Math.floor(offset / CHUNK));
+			// The server addresses pieces by offset; index is only a legacy
+			// fallback for older callers, where all it decides is "start a new
+			// file" versus "append". Deriving it from a piece size that changes
+			// (on a 413, or as the size adapts) could make a mid-upload piece
+			// look like piece zero and truncate the file. Send the fact itself.
+			fd.append('index', 0 === offset ? 0 : 1);
 			fd.append('offset', offset);
 			fd.append('total', Math.max(1, Math.ceil(file.size / CHUNK)));
 			fd.append('chunk', blob);
 
-			$.ajax({ url: CFG.ajaxurl, method: 'POST', data: fd, processData: false, contentType: false, timeout: 180000 })
+			pieceStart = Date.now();
+			$.ajax({ url: CFG.ajaxurl, method: 'POST', data: fd, processData: false, contentType: false, timeout: 300000 })
 				.done(function (res) {
 					if (res && res.success && res.data && typeof res.data.received !== 'undefined') {
+						var took = Date.now() - pieceStart;
+						noteSpeed(blob.size, took);
+						retune(took);
 						sent = parseInt(res.data.received, 10) || (offset + blob.size);
 						paint('Uploading…');
 						sendFrom(sent, 0);

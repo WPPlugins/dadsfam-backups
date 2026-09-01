@@ -2285,3 +2285,36 @@ tells you whether the machine is working or just showing history. */
 @media (prefers-reduced-motion: reduce) {
     .dfb-more__item:hover { transform: none; }
 }
+
+/* ── What is happening during an upload ──────────────────────────────────────
+   A percentage on its own tells you nothing about whether to keep waiting.
+   This sits under the bar for the duration and answers the questions people
+   actually ask mid-upload — chiefly "can I close this?" (no) and "have I
+   lost it?" (also no). */
+.dfb-import-live {
+    margin-top: 12px;
+    padding: 14px 17px;
+    border-radius: 13px;
+    background: #f4f8fd;
+    box-shadow: inset 0 0 0 1.5px #d8e5f5;
+}
+
+.dfb-import-live__head {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: #4b6b8f;
+}
+
+.dfb-import-live__list { margin: 0; padding-left: 18px; }
+
+.dfb-import-live__list li {
+    margin-bottom: 6px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #3d4c5c;
+}
+
+.dfb-import-live__list li:last-child { margin-bottom: 0; }
