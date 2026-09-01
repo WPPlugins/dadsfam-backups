@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.10.1
+Stable tag: 1.10.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -99,6 +99,24 @@ Yes — that's the point of a restore. Always take a fresh backup first, and ide
 No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
+
+= 1.10.3 =
+* **The whole plugin has been redesigned around one question: if your site broke right now, would you be all right?** The Dashboard answers it first, in a sentence, in plain English, before a single number — then the detail sits underneath for anyone who wants it.
+* The screen no longer reads as white boxes on a white page: a proper masthead with the navigation built into it, cards that sit off the page instead of being outlined onto it, larger type, and colour that always means the same thing — green is safe, amber is worth a look, red needs you.
+* **The live activity console is now part of the free plugin.** The window under the progress bar that shows what the server is actually doing, line by line, while a backup runs — it used to sit in the Pro add-on, which meant anybody on the free plugin watching a long backup had only a bar moving and no idea whether it was working or stuck. That was never right. It is core to how this plugin works and it belongs here.
+* It now reports more than it used to: the backup being built, a restore being applied, an off-site upload with its real byte count and percentage, a backup being pulled back down from the cloud, and anything still waiting in the upload queue. A small light in its title bar pulses only while something is genuinely running, so one glance tells you whether the machine is busy or you are just looking at history.
+* Fixed along the way: the off-site upload line had silently stopped appearing after off-site storage moved into the free plugin in 1.9.0, because it was still reading an option that nothing writes any more. It works again.
+* **New: a guided setup that tells you what "finished" looks like.** Three steps — make a backup, keep a copy off the server, put it on autopilot — with a progress bar and one button pointing at whichever you have not done. It ticks itself off as you go and disappears entirely once you are properly covered, so it never nags a site that is already safe.
+* **New: the Dashboard is now six large tiles you press**, each showing its own live state with a green or grey dot, instead of six words in a menu bar. Big targets, plain names — "Put my site back" rather than "Restore".
+* **New: "If the worst happens" — a plain-English recovery plan built into the plugin.** Four things that actually go wrong, each one telling you exactly what to do about it: a broken update, a hack, hosting that has vanished, something deleted by mistake. Written to be read by somebody in a panic.
+* Choosing what to back up is now six large tiles that light up when ticked, readable at arm's length, instead of six small checkboxes.
+* Your backups list now shows each backup as its own row card rather than a line in a grid.
+* Everything respects your system's reduced-motion setting.
+* Fixed: the Dashboard tab ignored your off-site backups completely. If you had connected Google Drive or OneDrive and let the local copies go, the headline figures still read "0 backups stored" with dashes for the last backup and its size, and there was no sign anywhere on that screen of the copies sitting safely in your cloud storage. The off-site engine itself was working the whole time — it was only the Dashboard that never learned to ask. Those three figures now count every backup you have, wherever it is kept.
+* Added: a protection line under the figures that tells you in one sentence whether your most recent backup has actually made it off-site, is still queued to go, or is only on this server.
+* Added: an "Off-site backups" panel on the Dashboard listing your five most recent backups and where each one is being kept, so you can see at a glance that the copies are really there without opening the Off-site tab.
+* Added: a Support tab. Every way to reach a human, the version and environment details worth quoting when you do, and the handful of checks that answer most questions before they get asked.
+* Note for Pro users: the off-site figures on the Dashboard used to be drawn by the Pro add-on, which meant they disappeared for everyone else when off-site storage became free in 1.9.0. They are part of this plugin now. Update DadsFam Backups Pro to 1.6.2 alongside this release.
 
 = 1.10.1 =
 * Housekeeping for the WordPress.org plugin review. Google Drive and OneDrive came across from the Pro add-on in 1.9.0, and that code had never been through the review checks — it was written for a self-hosted plugin. Every one of its direct network and file calls now carries a plain explanation of why it is there: ranged, resumable transfers and chunked reads of very large archives are the whole reason this plugin finishes where others time out, and neither can be done with the helpers the review normally expects.
@@ -311,6 +329,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.10.3 =
+The live activity console is now part of the free plugin, where it always belonged. Plus a rebuilt Dashboard: a guided three-step setup, big pressable tiles, a plain-English recovery plan for when things go wrong, and one sentence telling you whether your site is safe. Also fixes it ignoring your off-site backups — it read "0 backups stored" even with copies safely in Google Drive or OneDrive. The figures now count everything you have, wherever it is kept, and a new panel shows where each backup lives. Adds a Support tab. Pro users should update to 1.6.2 as well.
 
 = 1.10.1 =
 Paperwork only — nothing behaves differently. Documents why the off-site code needs direct network and file access, and fixes two dead links in the readme.

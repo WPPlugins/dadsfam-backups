@@ -270,3 +270,68 @@
 		padding-left: 28px;
 	}
 }
+
+/* Dashboard tab: off-site protection strip and panel
+-----------------------------------------------------------------------------*/
+
+.dfb-dash-offsite-status {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin: 0 0 18px;
+	padding: 11px 15px;
+	border-radius: 11px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.35;
+	border: 1px solid transparent;
+}
+
+.dfb-dash-offsite-status .dashicons {
+	width: 19px;
+	height: 19px;
+	font-size: 19px;
+	flex: 0 0 auto;
+}
+
+.dfb-dash-offsite-status.is-ok {
+	background: #edf7f0;
+	border-color: #cfe8d7;
+	color: #1c6b39;
+}
+
+.dfb-dash-offsite-status.is-warn {
+	background: #fff6e6;
+	border-color: #f3e2b3;
+	color: #8a5a05;
+}
+
+.dfb-dash-offsite-status.is-load {
+	background: #eef2f8;
+	border-color: #d8e1ee;
+	color: #445468;
+}
+
+.dfb-dash-offsite-status.is-load .dashicons {
+	animation: dfb-offsite-spin 1.1s linear infinite;
+}
+
+@keyframes dfb-offsite-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+#dfb-dash-offsite .dfb-restore-list {
+	margin-top: 4px;
+}
+
+.dfb-restore-row.is-static {
+	cursor: default;
+}
+
+.dfb-restore-row.is-static:hover,
+.dfb-restore-row.is-static:focus {
+	background: transparent;
+	outline: none;
+}

@@ -309,6 +309,9 @@ class DadsFam_Backups_Admin {
 					'confirmRestore' => __( 'Restore this backup now? Your current site files and/or database will be overwritten. Make sure you have a fresh backup first.', 'dadsfam-backups' ),
 					'confirmClear'   => __( 'Clear the activity log?', 'dadsfam-backups' ),
 					'starting'       => __( 'Starting…', 'dadsfam-backups' ),
+					'heroStart'      => __( 'Back Up Now', 'dadsfam-backups' ),
+					'heroRunning'    => __( 'Running…', 'dadsfam-backups' ),
+					'consoleTitle'   => __( 'Live activity', 'dadsfam-backups' ),
 					'working'        => __( 'Working…', 'dadsfam-backups' ),
 					'genericError'   => __( 'Something went wrong. Please try again.', 'dadsfam-backups' ),
 					'pickOne'        => __( 'Select at least one thing to back up.', 'dadsfam-backups' ),
@@ -519,9 +522,422 @@ class DadsFam_Backups_Admin {
 		<?php
 	}
 
+	/**
+	 * The guided part: three steps to a site that is genuinely safe, with the
+	 * ones already done ticked off and the next one to do made obvious.
+	 *
+	 * Most people never finish setting a backup plugin up because nothing ever
+	 * tells them what "finished" looks like. This tells them.
+	 *
+	 * @param array $stats The merged headline stats.
+	 * @param array $sched The schedule stat.
+	 * @return void
+	 */
+	private function safety_steps( $stats, $sched ) {
+		$count    = (int) str_replace( array( ',', ' ' ), '', isset( $stats['stored']['value'] ) ? $stats['stored']['value'] : '0' );
+		$sched_v  = isset( $sched['value'] ) ? (string) $sched['value'] : '';
+		$on_sched = ( '' !== $sched_v && __( 'Off', 'dadsfam-backups' ) !== $sched_v );
+
+		$steps = array(
+			array(
+				'key'    => 'first',
+				'done'   => ( $count > 0 ),
+				'title'  => __( 'Make your first backup', 'dadsfam-backups' ),
+				'todo'   => __( 'One click. It takes care of everything on its own.', 'dadsfam-backups' ),
+				'did'    => __( 'Done — you have something to go back to.', 'dadsfam-backups' ),
+				'action' => __( 'Back up now', 'dadsfam-backups' ),
+				'url'    => '',
+			),
+			array(
+				'key'    => 'offsite',
+				'done'   => false,
+				'title'  => __( 'Keep a copy off this server', 'dadsfam-backups' ),
+				'todo'   => __( 'A backup stored beside your site dies with your site. Connect Google Drive or OneDrive — no keys, no setup, one click.', 'dadsfam-backups' ),
+				'did'    => __( 'Done — your backups live somewhere else too.', 'dadsfam-backups' ),
+				'action' => __( 'Connect storage', 'dadsfam-backups' ),
+				'url'    => $this->tab_url( 'offsite' ),
+			),
+			array(
+				'key'    => 'auto',
+				'done'   => $on_sched,
+				'title'  => __( 'Put it on autopilot', 'dadsfam-backups' ),
+				'todo'   => __( 'Backups you have to remember are backups you will forget. Pick a time and never think about it again.', 'dadsfam-backups' ),
+				'did'    => __( 'Done — it runs on its own from here.', 'dadsfam-backups' ),
+				'action' => __( 'Set a schedule', 'dadsfam-backups' ),
+				'url'    => $this->tab_url( 'schedule' ),
+			),
+		);
+
+		/**
+		 * Filter the guided setup steps, so the off-site layer can mark its own
+		 * step as done and add-ons can join in.
+		 *
+		 * @param array $steps Ordered list of steps.
+		 * @param array $ctx   array( 'count', 'scheduled' ).
+		 */
+		$steps = (array) apply_filters(
+			'dadsfam_backups_setup_steps',
+			$steps,
+			array(
+				'count'     => $count,
+				'scheduled' => $on_sched,
+			)
+		);
+
+		$total = count( $steps );
+		$done  = 0;
+		foreach ( $steps as $step ) {
+			if ( ! empty( $step['done'] ) ) {
+				++$done;
+			}
+		}
+		if ( $done >= $total ) {
+			return; // Fully set up. Stop nagging — that is the whole point.
+		}
+		$pct = $total > 0 ? (int) round( ( $done / $total ) * 100 ) : 0;
+		?>
+		<section class="dfb-setup" aria-label="<?php esc_attr_e( 'Setting up your safety net', 'dadsfam-backups' ); ?>">
+			<div class="dfb-setup-head">
+				<div>
+					<h2><?php esc_html_e( 'Finish your safety net', 'dadsfam-backups' ); ?></h2>
+					<p><?php esc_html_e( 'Three things and your site is properly covered. Do them in any order — this keeps track for you.', 'dadsfam-backups' ); ?></p>
+				</div>
+				<div class="dfb-setup-count">
+					<span class="dfb-setup-count-num"><?php echo esc_html( $done . '/' . $total ); ?></span>
+					<span class="dfb-setup-count-lbl"><?php esc_html_e( 'done', 'dadsfam-backups' ); ?></span>
+				</div>
+			</div>
+
+			<div class="dfb-setup-track" role="presentation">
+				<div class="dfb-setup-fill" style="width:<?php echo esc_attr( (string) $pct ); ?>%"></div>
+			</div>
+
+			<ol class="dfb-setup-list">
+				<?php
+				$n = 0;
+				foreach ( $steps as $step ) :
+					++$n;
+					$is_done = ! empty( $step['done'] );
+					?>
+					<li class="dfb-setup-step <?php echo $is_done ? 'is-done' : ''; ?>">
+						<span class="dfb-setup-num" aria-hidden="true">
+							<?php echo $is_done ? '<span class="dashicons dashicons-yes"></span>' : esc_html( (string) $n ); ?>
+						</span>
+						<span class="dfb-setup-body">
+							<strong><?php echo esc_html( $step['title'] ); ?></strong>
+							<em><?php echo esc_html( $is_done ? $step['did'] : $step['todo'] ); ?></em>
+						</span>
+						<?php if ( ! $is_done ) : ?>
+							<?php if ( '' !== $step['url'] ) : ?>
+								<a class="dfb-setup-go" href="<?php echo esc_url( $step['url'] ); ?>">
+									<?php echo esc_html( $step['action'] ); ?><span class="dashicons dashicons-arrow-right-alt2"></span>
+								</a>
+							<?php else : ?>
+								<button type="button" class="dfb-setup-go" id="dfb-setup-start">
+									<?php echo esc_html( $step['action'] ); ?><span class="dashicons dashicons-arrow-right-alt2"></span>
+								</button>
+							<?php endif; ?>
+						<?php endif; ?>
+					</li>
+				<?php endforeach; ?>
+			</ol>
+		</section>
+		<?php
+	}
+
+	/**
+	 * The big tap-tiles. Everything the plugin does, as six things you press,
+	 * each showing its own state — instead of six words in a menu bar.
+	 *
+	 * @param array $stats The merged headline stats.
+	 * @param array $sched The schedule stat.
+	 * @param int   $count Number of backups.
+	 * @return void
+	 */
+	private function nav_tiles( $stats, $sched, $count ) {
+		$last  = isset( $stats['last']['value'] ) ? (string) $stats['last']['value'] : '—';
+		$where = isset( $stats['last']['sub'] ) ? (string) $stats['last']['sub'] : '';
+
+		$tiles = array(
+			array(
+				'tab'   => 'backups',
+				'icon'  => 'dashicons-archive',
+				'tone'  => 'blue',
+				'title' => __( 'Your backups', 'dadsfam-backups' ),
+				'state' => ( $count > 0 )
+					? sprintf(
+						/* translators: %s: number of backups */
+						_n( '%s ready to restore', '%s ready to restore', $count, 'dadsfam-backups' ),
+						number_format_i18n( $count )
+					)
+					: __( 'None yet', 'dadsfam-backups' ),
+				'ok'    => ( $count > 0 ),
+			),
+			array(
+				'tab'   => 'offsite',
+				'icon'  => 'dashicons-cloud',
+				'tone'  => 'teal',
+				'title' => __( 'Off-site copies', 'dadsfam-backups' ),
+				'state' => ( '' !== $where ) ? $where : __( 'Not connected', 'dadsfam-backups' ),
+				'ok'    => ( '' !== $where ),
+			),
+			array(
+				'tab'   => 'schedule',
+				'icon'  => 'dashicons-calendar-alt',
+				'tone'  => 'amber',
+				'title' => __( 'Automatic backups', 'dadsfam-backups' ),
+				'state' => isset( $sched['value'] ) ? (string) $sched['value'] : __( 'Off', 'dadsfam-backups' ),
+				'ok'    => ( isset( $sched['value'] ) && __( 'Off', 'dadsfam-backups' ) !== $sched['value'] ),
+			),
+			array(
+				'tab'   => 'backups',
+				'icon'  => 'dashicons-image-rotate',
+				'tone'  => 'violet',
+				'title' => __( 'Put my site back', 'dadsfam-backups' ),
+				'state' => ( $count > 0 ) ? sprintf( /* translators: %s: time ago */ __( 'Newest is %s', 'dadsfam-backups' ), $last ) : __( 'Nothing to restore yet', 'dadsfam-backups' ),
+				'ok'    => ( $count > 0 ),
+			),
+			array(
+				'tab'   => 'settings',
+				'icon'  => 'dashicons-admin-generic',
+				'tone'  => 'slate',
+				'title' => __( 'Settings', 'dadsfam-backups' ),
+				'state' => __( 'What to include, emails, tidying up', 'dadsfam-backups' ),
+				'ok'    => true,
+			),
+			array(
+				'tab'   => 'support',
+				'icon'  => 'dashicons-sos',
+				'tone'  => 'slate',
+				'title' => __( 'Get help', 'dadsfam-backups' ),
+				'state' => __( 'A real person, not a robot', 'dadsfam-backups' ),
+				'ok'    => true,
+			),
+		);
+		?>
+		<div class="dfb-tiles">
+			<?php foreach ( $tiles as $tile ) : ?>
+				<a class="dfb-tile dfb-tile-<?php echo esc_attr( $tile['tone'] ); ?>" href="<?php echo esc_url( $this->tab_url( $tile['tab'] ) ); ?>">
+					<span class="dfb-tile-icon" aria-hidden="true"><span class="dashicons <?php echo esc_attr( $tile['icon'] ); ?>"></span></span>
+					<span class="dfb-tile-title"><?php echo esc_html( $tile['title'] ); ?></span>
+					<span class="dfb-tile-state <?php echo $tile['ok'] ? 'is-ok' : 'is-off'; ?>"><?php echo esc_html( $tile['state'] ); ?></span>
+					<span class="dfb-tile-go" aria-hidden="true"><span class="dashicons dashicons-arrow-right-alt2"></span></span>
+				</a>
+			<?php endforeach; ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Plain-English answers to the four things that actually go wrong, written
+	 * for somebody reading them in a panic. No jargon, no links to a manual —
+	 * the steps are right here.
+	 *
+	 * @return void
+	 */
+	private function recovery_plan() {
+		$backups_url = $this->tab_url( 'backups' );
+		$offsite_url = $this->tab_url( 'offsite' );
+
+		$cases = array(
+			array(
+				'icon' => 'dashicons-admin-plugins',
+				'q'    => __( 'I updated something and now my site is broken', 'dadsfam-backups' ),
+				'a'    => __( 'Open Your backups, find the one made just before the update, and press Restore. Your site goes back to exactly how it was. Takes a couple of minutes and you do not lose anything else.', 'dadsfam-backups' ),
+				'cta'  => __( 'Open Your backups', 'dadsfam-backups' ),
+				'url'  => $backups_url,
+			),
+			array(
+				'icon' => 'dashicons-shield',
+				'q'    => __( 'My site has been hacked', 'dadsfam-backups' ),
+				'a'    => __( 'Restore a backup from before it happened, then change your WordPress password and your hosting password straight away. Restoring first stops the damage; changing the passwords stops them walking back in.', 'dadsfam-backups' ),
+				'cta'  => __( 'Open Your backups', 'dadsfam-backups' ),
+				'url'  => $backups_url,
+			),
+			array(
+				'icon' => 'dashicons-cloud',
+				'q'    => __( 'My hosting is gone and the whole server is lost', 'dadsfam-backups' ),
+				'a'    => __( 'This is what off-site copies are for. Install WordPress somewhere new, install this plugin, connect the same Google Drive or OneDrive account, and your backups are listed waiting for you. Pick one and bring it back.', 'dadsfam-backups' ),
+				'cta'  => __( 'Open Off-site', 'dadsfam-backups' ),
+				'url'  => $offsite_url,
+			),
+			array(
+				'icon' => 'dashicons-trash',
+				'q'    => __( 'I deleted something by mistake', 'dadsfam-backups' ),
+				'a'    => __( 'Restore a backup from before you deleted it. If it was a page, a post or an order, the database on its own is enough — you do not have to put the whole site back.', 'dadsfam-backups' ),
+				'cta'  => __( 'Open Your backups', 'dadsfam-backups' ),
+				'url'  => $backups_url,
+			),
+		);
+		?>
+		<section class="dfb-card dfb-recovery">
+			<h2><span class="dashicons dashicons-editor-help"></span> <?php esc_html_e( 'If the worst happens', 'dadsfam-backups' ); ?></h2>
+			<p class="dfb-muted"><?php esc_html_e( 'Press whichever one has gone wrong and it tells you exactly what to do. Worth a read now, while nothing is on fire.', 'dadsfam-backups' ); ?></p>
+			<div class="dfb-recovery-list">
+				<?php foreach ( $cases as $case ) : ?>
+					<details class="dfb-recovery-item">
+						<summary>
+							<span class="dfb-recovery-icon" aria-hidden="true"><span class="dashicons <?php echo esc_attr( $case['icon'] ); ?>"></span></span>
+							<span class="dfb-recovery-q"><?php echo esc_html( $case['q'] ); ?></span>
+							<span class="dfb-recovery-chev" aria-hidden="true"><span class="dashicons dashicons-arrow-down-alt2"></span></span>
+						</summary>
+						<div class="dfb-recovery-a">
+							<p><?php echo esc_html( $case['a'] ); ?></p>
+							<a class="dfb-btn dfb-btn-secondary dfb-btn-small" href="<?php echo esc_url( $case['url'] ); ?>"><?php echo esc_html( $case['cta'] ); ?></a>
+						</div>
+					</details>
+				<?php endforeach; ?>
+			</div>
+		</section>
+		<?php
+	}
+
 	/* ----------------------------------------------------------------- */
 	/* Tabs                                                               */
 	/* ----------------------------------------------------------------- */
+
+	/**
+	 * The one thing anybody opening this screen actually wants to know:
+	 * if the site died right now, would they be all right?
+	 *
+	 * Everything else on the dashboard is detail. This answers it in a
+	 * sentence, in a colour, before any number is read.
+	 *
+	 * @param array $stats   The merged headline stats.
+	 * @param array $sched   The schedule stat.
+	 * @param bool  $zip_ok  Whether ZipArchive is available.
+	 * @param bool  $running Whether a backup is running right now.
+	 * @return void
+	 */
+	private function protection_hero( $stats, $sched, $zip_ok, $running ) {
+		$count   = (int) str_replace( array( ',', ' ' ), '', isset( $stats['stored']['value'] ) ? $stats['stored']['value'] : '0' );
+		$last    = isset( $stats['last']['value'] ) ? (string) $stats['last']['value'] : '—';
+		$where   = isset( $stats['last']['sub'] ) ? (string) $stats['last']['sub'] : '';
+		$offs    = isset( $stats['stored']['sub'] ) ? (string) $stats['stored']['sub'] : '';
+		$sched_v = isset( $sched['value'] ) ? (string) $sched['value'] : '';
+
+		if ( ! $zip_ok ) {
+			$state    = 'risk';
+			$headline = __( 'Backups cannot run on this server', 'dadsfam-backups' );
+			$detail   = __( 'The PHP “zip” extension is switched off, so nothing can be backed up until your host turns it on. Send them the note below and it is usually done the same day.', 'dadsfam-backups' );
+		} elseif ( $running ) {
+			$state    = 'busy';
+			$headline = __( 'Backing up your site now', 'dadsfam-backups' );
+			$detail   = __( 'You can close this page. It carries on in the background and finishes on its own.', 'dadsfam-backups' );
+		} elseif ( $count < 1 ) {
+			$state    = 'risk';
+			$headline = __( 'Your site is not backed up yet', 'dadsfam-backups' );
+			$detail   = __( 'If something broke today there would be nothing to go back to. One click on the blue button fixes that — you do not have to decide anything first.', 'dadsfam-backups' );
+		} else {
+			$state    = 'safe';
+			$headline = __( 'Your site is protected', 'dadsfam-backups' );
+			$detail   = ( '' !== $where )
+				? sprintf(
+					/* translators: 1: time ago, e.g. "4 hours", 2: where it is kept */
+					__( 'Your most recent backup was made %1$s and is kept in %2$s. If anything goes wrong, you can put the site back the way it was.', 'dadsfam-backups' ),
+					$last,
+					$where
+				)
+				: sprintf(
+					/* translators: %s: time ago, e.g. "4 hours" */
+					__( 'Your most recent backup was made %s. If anything goes wrong, you can put the site back the way it was.', 'dadsfam-backups' ),
+					$last
+				);
+		}
+
+		/**
+		 * Filter the protection status shown at the top of the dashboard, so
+		 * the off-site layer and add-ons can speak with fuller knowledge than
+		 * the local figures alone.
+		 *
+		 * @param array $hero  array( 'state', 'headline', 'detail' ).
+		 * @param array $ctx   array( 'count', 'last', 'where', 'schedule', 'zip_ok', 'running' ).
+		 */
+		$hero = (array) apply_filters(
+			'dadsfam_backups_protection_state',
+			array(
+				'state'    => $state,
+				'headline' => $headline,
+				'detail'   => $detail,
+			),
+			array(
+				'count'    => $count,
+				'last'     => $last,
+				'where'    => $where,
+				'schedule' => $sched_v,
+				'zip_ok'   => (bool) $zip_ok,
+				'running'  => (bool) $running,
+			)
+		);
+
+		$state    = isset( $hero['state'] ) ? (string) $hero['state'] : 'safe';
+		$headline = isset( $hero['headline'] ) ? (string) $hero['headline'] : '';
+		$detail   = isset( $hero['detail'] ) ? (string) $hero['detail'] : '';
+
+		// Short, scannable facts. Only the ones that are actually true.
+		$facts = array();
+		if ( $count > 0 ) {
+			$facts[] = sprintf(
+				/* translators: %s: number of backups */
+				_n( '%s backup you can restore', '%s backups you can restore', $count, 'dadsfam-backups' ),
+				number_format_i18n( $count )
+			);
+		}
+		if ( '' !== $offs ) {
+			$facts[] = $offs;
+		}
+		if ( '' !== $sched_v && __( 'Off', 'dadsfam-backups' ) !== $sched_v ) {
+			$facts[] = sprintf(
+				/* translators: %s: next scheduled run, e.g. "in 6 hours" */
+				__( 'Next: %s', 'dadsfam-backups' ),
+				$sched_v
+			);
+		}
+
+		$meta   = array(
+			'safe' => array( __( 'Protected', 'dadsfam-backups' ), 'dashicons-shield-alt' ),
+			'busy' => array( __( 'Working', 'dadsfam-backups' ), 'dashicons-update' ),
+			'warn' => array( __( 'Worth a look', 'dadsfam-backups' ), 'dashicons-flag' ),
+			'risk' => array( __( 'Needs attention', 'dadsfam-backups' ), 'dashicons-warning' ),
+		);
+		$chosen = isset( $meta[ $state ] ) ? $meta[ $state ] : $meta['safe'];
+		$badge  = $chosen[0];
+		$icon   = $chosen[1];
+		?>
+		<section class="dfb-hero is-<?php echo esc_attr( $state ); ?>" aria-label="<?php esc_attr_e( 'Backup protection status', 'dadsfam-backups' ); ?>">
+			<div class="dfb-hero-glow" aria-hidden="true"></div>
+
+			<div class="dfb-hero-mark" aria-hidden="true">
+				<svg viewBox="0 0 120 120" class="dfb-hero-ring" role="presentation" focusable="false">
+					<circle class="dfb-ring-track" cx="60" cy="60" r="52" />
+					<circle class="dfb-ring-arc" cx="60" cy="60" r="52" />
+				</svg>
+				<span class="dfb-hero-icon"><span class="dashicons <?php echo esc_attr( $icon ); ?>"></span></span>
+			</div>
+
+			<div class="dfb-hero-copy">
+				<span class="dfb-hero-badge"><?php echo esc_html( $badge ); ?></span>
+				<h2 class="dfb-hero-headline"><?php echo esc_html( $headline ); ?></h2>
+				<p class="dfb-hero-detail"><?php echo esc_html( $detail ); ?></p>
+				<?php if ( ! empty( $facts ) ) : ?>
+					<ul class="dfb-hero-facts">
+						<?php foreach ( $facts as $fact ) : ?>
+							<li><?php echo esc_html( $fact ); ?></li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+			</div>
+
+			<div class="dfb-hero-action">
+				<button type="button" id="dfb-hero-start" class="dfb-hero-btn" <?php disabled( ! $zip_ok || $running ); ?>>
+					<span class="dashicons dashicons-backup"></span>
+					<span><?php echo $running ? esc_html__( 'Running…', 'dadsfam-backups' ) : esc_html__( 'Back Up Now', 'dadsfam-backups' ); ?></span>
+				</button>
+				<span class="dfb-hero-action-note"><?php esc_html_e( 'Everything, in one file. Nothing to choose.', 'dadsfam-backups' ); ?></span>
+			</div>
+		</section>
+		<?php
+	}
 
 	/**
 	 * Dashboard: run a backup + quick stats.
@@ -605,25 +1021,36 @@ class DadsFam_Backups_Admin {
 			</div>
 		<?php endif; ?>
 
-		<div class="dfb-grid dfb-grid-stats">
+		<?php
+		$this->protection_hero( $data_stats, $sched_stat, $zip_ok, $running );
+		$this->safety_steps( $data_stats, $sched_stat );
+		$this->nav_tiles( $data_stats, $sched_stat, $count );
+		?>
+
+		<div class="dfb-grid dfb-grid-stats dfb-grid-compact">
 			<?php
-			foreach ( array( 'stored', 'last', 'size' ) as $stat_key ) :
+			$data_stats['sched'] = $sched_stat;
+			$stat_icons          = array(
+				'stored' => 'dashicons-database',
+				'last'   => 'dashicons-clock',
+				'size'   => 'dashicons-media-archive',
+				'sched'  => 'dashicons-calendar-alt',
+			);
+			foreach ( array( 'stored', 'last', 'size', 'sched' ) as $stat_key ) :
 				$stat_row = isset( $data_stats[ $stat_key ] ) ? $data_stats[ $stat_key ] : array();
 				$stat_val = isset( $stat_row['value'] ) ? $stat_row['value'] : '—';
 				$stat_lbl = isset( $stat_row['label'] ) ? $stat_row['label'] : '';
 				$stat_sub = isset( $stat_row['sub'] ) ? $stat_row['sub'] : '';
 				?>
 				<div class="dfb-stat" data-dfb-stat="<?php echo esc_attr( $stat_key ); ?>">
+					<span class="dfb-stat-chip" aria-hidden="true">
+						<span class="dashicons <?php echo esc_attr( $stat_icons[ $stat_key ] ); ?>"></span>
+					</span>
 					<span class="dfb-stat-value"><?php echo esc_html( $stat_val ); ?></span>
 					<span class="dfb-stat-label"><?php echo esc_html( $stat_lbl ); ?></span>
 					<span class="dfb-stat-sub"><?php echo esc_html( $stat_sub ); ?></span>
 				</div>
 			<?php endforeach; ?>
-			<div class="dfb-stat" data-dfb-stat="sched">
-				<span class="dfb-stat-value"><?php echo esc_html( $sched_stat['value'] ); ?></span>
-				<span class="dfb-stat-label"><?php echo esc_html( $sched_stat['label'] ); ?></span>
-				<span class="dfb-stat-sub"></span>
-			</div>
 		</div>
 
 		<?php if ( ! empty( $sched_stat['note'] ) ) : ?>
@@ -672,6 +1099,7 @@ class DadsFam_Backups_Admin {
 		 * upload status sits directly beneath the backup you just made.
 		 */
 		do_action( 'dadsfam_backups_dashboard_after_backup_card' );
+		$this->recovery_plan();
 		?>
 
 		<?php $this->upsell_banner( 'dashboard' ); ?>

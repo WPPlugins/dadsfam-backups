@@ -104,6 +104,7 @@
 		$('#dfb-progress').removeClass('dfb-hidden');
 		setBar($('#dfb-bar'), 2);
 		$('#dfb-status').text(i18n.starting);
+		heroBusy(true);
 
 		post('dadsfam_backups_start_backup', { components: comps })
 			.done(function (res) {
@@ -161,7 +162,86 @@
 		clearTimeout(backupTimer);
 		$('#dfb-progress').addClass('dfb-hidden');
 		$('#dfb-backup-form').removeClass('dfb-hidden');
+		heroBusy(false);
 		showResult($('#dfb-result'), message || i18n.genericError, false);
+	}
+
+	// Put the big status-panel button in or out of its running state. The full
+	// panel (colour, headline, ring) refreshes itself on the reload that
+	// follows a finished backup — this only keeps the button honest meanwhile.
+	/* -----------------------------------------------------------------
+	   Live activity console
+	   The window under the progress bar that shows what the server is
+	   really doing. It builds itself once, polls while there is work on,
+	   and idles quietly the rest of the time.
+	   ----------------------------------------------------------------- */
+
+	var consoleTimer = null;
+	var CONSOLE_MS = 1500;
+
+	function consoleEl() {
+		var $w = $('#dfb-console-win');
+		if ($w.length === 0) {
+			var $anchor = $('#dfb-progress');
+			if ($anchor.length === 0) {
+				return $();
+			}
+			$w = $(
+				'<div id="dfb-console-win" class="dfb-console-win" style="display:none">' +
+					'<div class="dfb-console-bar">' +
+						'<span class="dfb-console-dots" aria-hidden="true"><i></i><i></i><i></i></span>' +
+						'<span class="dfb-console-title">' + (i18n.consoleTitle || 'Live activity') + '</span>' +
+						'<span class="dfb-console-lamp" aria-hidden="true"></span>' +
+					'</div>' +
+					'<pre id="dfb-console" class="dfb-console" role="log" aria-live="polite" aria-label="' +
+						(i18n.consoleTitle || 'Live activity') + '"></pre>' +
+				'</div>'
+			);
+			$anchor.after($w);
+		}
+		return $w;
+	}
+
+	function consoleTick() {
+		post('dadsfam_backups_console_tail').done(function (res) {
+			if (!res || !res.success) {
+				return;
+			}
+			var d = res.data || {};
+			var $w = consoleEl();
+			if ($w.length === 0) {
+				return;
+			}
+			var $c = $w.find('pre');
+			if (d.lines && d.lines.length) {
+				var txt = d.lines.join('\n');
+				if ($c.text() !== txt) {
+					$c.text(txt);
+					$c.scrollTop($c.prop('scrollHeight'));
+				}
+				$w.show();
+				$w.toggleClass('is-live', !!d.active);
+			} else {
+				$w.hide();
+			}
+		});
+	}
+
+	function consoleStart() {
+		if ($('#dfb-progress').length === 0) {
+			return;
+		}
+		consoleTick();
+		consoleTimer = setInterval(consoleTick, CONSOLE_MS);
+	}
+
+	function heroBusy(busy) {
+		var $b = $('#dfb-hero-start');
+		if ($b.length === 0) {
+			return;
+		}
+		$b.prop('disabled', busy);
+		$b.find('span').last().text(busy ? (i18n.heroRunning || i18n.starting) : (i18n.heroStart || 'Back Up Now'));
 	}
 
 	function cancelBackup() {
@@ -650,6 +730,11 @@
 
 	$(function () {
 		$(document).on('click', '#dfb-start', startBackup);
+		// The big button in the status panel runs the same backup as the one
+		// in the card below, with whatever is currently ticked.
+		$(document).on('click', '#dfb-hero-start', startBackup);
+		$(document).on('click', '#dfb-setup-start', startBackup);
+		consoleStart();
 		$(document).on('click', '#dfb-cancel', cancelBackup);
 
 		$(document).on('click', '.dfb-restore-open', function () {
