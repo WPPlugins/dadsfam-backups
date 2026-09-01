@@ -163,6 +163,7 @@
 		$('#dfb-progress').addClass('dfb-hidden');
 		$('#dfb-backup-form').removeClass('dfb-hidden');
 		heroBusy(false);
+		heroRestore();
 		showResult($('#dfb-result'), message || i18n.genericError, false);
 	}
 
@@ -212,6 +213,7 @@
 			if ($w.length === 0) {
 				return;
 			}
+			uploadBar(d.upload);
 			var $c = $w.find('pre');
 			if (d.lines && d.lines.length) {
 				var txt = d.lines.join('\n');
@@ -235,13 +237,92 @@
 		consoleTimer = setInterval(consoleTick, CONSOLE_MS);
 	}
 
-	function heroBusy(busy) {
-		var $b = $('#dfb-hero-start');
-		if ($b.length === 0) {
+	// The off-site upload bar on the dashboard panel. The console says what is
+	// happening in words; this is the same thing as a bar, which is what people
+	// actually watch.
+	function uploadBar(up) {
+		var $wrap = $('#dfb-offsite-live');
+		if ($wrap.length === 0) {
 			return;
 		}
-		$b.prop('disabled', busy);
-		$b.find('span').last().text(busy ? (i18n.heroRunning || i18n.starting) : (i18n.heroStart || 'Back Up Now'));
+		if (!up) {
+			$wrap.addClass('dfb-hidden');
+			return;
+		}
+		$wrap.removeClass('dfb-hidden');
+		$('#dfb-offsite-live-bar').css('width', (up.percent || 0) + '%');
+		$('#dfb-offsite-live-text').text(up.text || '');
+		$('#dfb-offsite-live-pct').text(up.label || '');
+		$('#dfb-offsite-empty').addClass('dfb-hidden');
+	}
+
+	// Straight after a successful upload the remote listing cache is cleared on
+	// purpose, so the panel opens not knowing what is up there. Fetch it once so
+	// the figures fill themselves in instead of sitting on "checking".
+	function warmOffsite() {
+		var $panel = $('#dfb-dash-offsite');
+		if ($panel.length === 0 || $panel.data('dfb-cold') !== 1) {
+			return;
+		}
+		$.post(CFG.ajaxurl, {
+			action: 'dadsfam_backups_offsite_list',
+			nonce: CFG.nonce,
+			refresh: 1
+		}).done(function (res) {
+			if (res && res.success) {
+				window.location.reload();
+			}
+		});
+	}
+
+	// Flip the whole status panel, not just the button. Without this the panel
+	// still reads "protected" while a backup is plainly running, and the only
+	// way to see the change was to reload the page by hand.
+	function heroBusy(busy) {
+		var $b = $('#dfb-hero-start');
+		if ($b.length) {
+			$b.prop('disabled', busy);
+			$b.find('span').last().text(busy ? (i18n.heroRunning || i18n.starting) : (i18n.heroStart || 'Back Up Now'));
+		}
+
+		var $hero = $('.dfb-hero');
+		if ($hero.length === 0 || !busy) {
+			return;
+		}
+		if (!$hero.data('dfb-was')) {
+			$hero.data('dfb-was', {
+				cls: $hero.attr('class'),
+				badge: $hero.find('.dfb-hero-badge').text(),
+				head: $hero.find('.dfb-hero-headline').text(),
+				detail: $hero.find('.dfb-hero-detail').text()
+			});
+		}
+		$hero.removeClass('is-safe is-warn is-risk').addClass('is-busy');
+		$hero.find('.dfb-hero-badge').text(i18n.heroBusyBadge || 'Working');
+		$hero.find('.dfb-hero-headline').text(i18n.heroBusyHead || 'Backing up your site now');
+		$hero.find('.dfb-hero-detail').text(i18n.heroBusyDetail || '');
+		$hero.find('.dfb-hero-icon').html('<span class="dashicons dashicons-update"></span>');
+
+		// The guided panel is about getting set up, not about this run.
+		$('.dfb-setup').addClass('dfb-hidden');
+
+		if ($hero[0] && $hero[0].scrollIntoView) {
+			$hero[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+		}
+	}
+
+	function heroRestore() {
+		var $hero = $('.dfb-hero');
+		var was = $hero.data('dfb-was');
+		if (!was) {
+			return;
+		}
+		$hero.attr('class', was.cls);
+		$hero.find('.dfb-hero-badge').text(was.badge);
+		$hero.find('.dfb-hero-headline').text(was.head);
+		$hero.find('.dfb-hero-detail').text(was.detail);
+		$('.dfb-setup').removeClass('dfb-hidden');
+		$hero.removeData('dfb-was');
 	}
 
 	function cancelBackup() {
@@ -735,6 +816,7 @@
 		$(document).on('click', '#dfb-hero-start', startBackup);
 		$(document).on('click', '#dfb-setup-start', startBackup);
 		consoleStart();
+		warmOffsite();
 		$(document).on('click', '#dfb-cancel', cancelBackup);
 
 		$(document).on('click', '.dfb-restore-open', function () {

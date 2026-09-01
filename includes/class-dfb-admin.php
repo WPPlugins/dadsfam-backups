@@ -312,6 +312,9 @@ class DadsFam_Backups_Admin {
 					'heroStart'      => __( 'Back Up Now', 'dadsfam-backups' ),
 					'heroRunning'    => __( 'Running…', 'dadsfam-backups' ),
 					'consoleTitle'   => __( 'Live activity', 'dadsfam-backups' ),
+					'heroBusyBadge'  => __( 'Working', 'dadsfam-backups' ),
+					'heroBusyHead'   => __( 'Backing up your site now', 'dadsfam-backups' ),
+					'heroBusyDetail' => __( 'You can close this page. It carries on in the background and finishes on its own.', 'dadsfam-backups' ),
 					'working'        => __( 'Working…', 'dadsfam-backups' ),
 					'genericError'   => __( 'Something went wrong. Please try again.', 'dadsfam-backups' ),
 					'pickOne'        => __( 'Select at least one thing to back up.', 'dadsfam-backups' ),
@@ -654,9 +657,11 @@ class DadsFam_Backups_Admin {
 	 * @param int   $count Number of backups.
 	 * @return void
 	 */
-	private function nav_tiles( $stats, $sched, $count ) {
+	private function nav_tiles( $stats, $sched ) {
 		$last  = isset( $stats['last']['value'] ) ? (string) $stats['last']['value'] : '—';
 		$where = isset( $stats['last']['sub'] ) ? (string) $stats['last']['sub'] : '';
+		$count = (int) str_replace( array( ',', ' ' ), '', isset( $stats['stored']['value'] ) ? $stats['stored']['value'] : '0' );
+		$offs  = isset( $stats['stored']['sub'] ) ? (string) $stats['stored']['sub'] : '';
 
 		$tiles = array(
 			array(
@@ -678,8 +683,8 @@ class DadsFam_Backups_Admin {
 				'icon'  => 'dashicons-cloud',
 				'tone'  => 'teal',
 				'title' => __( 'Off-site copies', 'dadsfam-backups' ),
-				'state' => ( '' !== $where ) ? $where : __( 'Not connected', 'dadsfam-backups' ),
-				'ok'    => ( '' !== $where ),
+				'state' => ( '' !== $offs ) ? $offs : __( 'Not connected', 'dadsfam-backups' ),
+				'ok'    => ( '' !== $offs ),
 			),
 			array(
 				'tab'   => 'schedule',
@@ -714,6 +719,13 @@ class DadsFam_Backups_Admin {
 				'ok'    => true,
 			),
 		);
+		/**
+		 * Filter the dashboard tiles, so the off-site layer and add-ons can
+		 * report their own state rather than have it inferred.
+		 *
+		 * @param array $tiles Ordered list of tiles.
+		 */
+		$tiles = (array) apply_filters( 'dadsfam_backups_dashboard_tiles', $tiles );
 		?>
 		<div class="dfb-tiles">
 			<?php foreach ( $tiles as $tile ) : ?>
@@ -1024,7 +1036,7 @@ class DadsFam_Backups_Admin {
 		<?php
 		$this->protection_hero( $data_stats, $sched_stat, $zip_ok, $running );
 		$this->safety_steps( $data_stats, $sched_stat );
-		$this->nav_tiles( $data_stats, $sched_stat, $count );
+		$this->nav_tiles( $data_stats, $sched_stat );
 		?>
 
 		<div class="dfb-grid dfb-grid-stats dfb-grid-compact">

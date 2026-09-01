@@ -335,3 +335,19 @@
 	background: transparent;
 	outline: none;
 }
+
+/* The off-site upload bar on the dashboard panel. The console says what is
+happening in words; this says it as a bar, which is what people watch. */
+.dfb-offsite-live {
+	margin: 4px 0 14px;
+}
+
+.dfb-offsite-live .dfb-progress-meta {
+	margin-top: 9px;
+}
+
+.dfb-offsite-live .dfb-status {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--dfb-blue);
+}

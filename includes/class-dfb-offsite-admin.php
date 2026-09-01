@@ -48,6 +48,7 @@ class DadsFam_Backups_Offsite_Admin {
 		add_filter( 'dadsfam_backups_dashboard_stats', array( $this, 'filter_dashboard_stats' ), 10, 2 );
 		add_filter( 'dadsfam_backups_protection_state', array( $this, 'filter_protection_state' ), 10, 2 );
 		add_filter( 'dadsfam_backups_setup_steps', array( $this, 'filter_setup_steps' ), 10, 2 );
+		add_filter( 'dadsfam_backups_dashboard_tiles', array( $this, 'filter_tiles' ) );
 		add_action( 'dadsfam_backups_dashboard_after_stats', array( $this, 'dashboard_status_strip' ) );
 		add_action( 'dadsfam_backups_dashboard_after_backup_card', array( $this, 'dashboard_panel' ) );
 		add_action( 'admin_init', array( $this, 'retire_legacy_pro_dashboard' ), 20 );
@@ -212,6 +213,28 @@ class DadsFam_Backups_Offsite_Admin {
 			_n( '%1$s +%2$d more', '%1$s +%2$d more', $extra, 'dadsfam-backups' ),
 			$labels[0],
 			$extra
+		);
+	}
+
+	/**
+	 * What we know for certain without touching the remote inventory cache.
+	 *
+	 * The cache is deliberately cleared the moment an upload succeeds, so on the
+	 * very next dashboard load it is cold — and a cold cache used to read as
+	 * "nothing is off-site", which is the exact opposite of the truth. The
+	 * upload log is authoritative and always current, so it answers instead.
+	 *
+	 * @return array array( 'has_offsite' => bool, 'when' => int, 'cold' => bool ).
+	 */
+	private function offsite_facts() {
+		$offsite = DadsFam_Backups_Offsite::instance();
+		$summary = $offsite->summary();
+		$cached  = $offsite->remote_inventory_cached();
+
+		return array(
+			'has_offsite' => ( ! empty( $summary['copies'] ) || ! empty( $summary['uploaded'] ) ),
+			'when'        => (int) ( ! empty( $summary['newest'] ) ? $summary['newest'] : $summary['last_upload'] ),
+			'cold'        => ( null === $cached || ! is_array( $cached ) ),
 		);
 	}
 
@@ -424,6 +447,20 @@ class DadsFam_Backups_Offsite_Admin {
 
 		$o = $this->compute_stats();
 		if ( null === $o ) {
+			// No usable inventory yet. If the upload log says a copy went up,
+			// say so rather than declaring the site unprotected.
+			$facts = $this->offsite_facts();
+			if ( ! empty( $facts['has_offsite'] ) ) {
+				$hero['state']    = 'safe';
+				$hero['headline'] = __( 'Your site is protected', 'dadsfam-backups' );
+				$hero['detail']   = $facts['when']
+					? sprintf(
+						/* translators: %s: human time difference, e.g. "4 hours" */
+						__( 'Your most recent backup went off-site %s ago and is safely in your cloud storage. We are re-checking exactly what is up there now — the figures fill in on their own in a moment.', 'dadsfam-backups' ),
+						human_time_diff( (int) $facts['when'], time() )
+					)
+					: __( 'Your backups are in your cloud storage. We are re-checking exactly what is up there now — the figures fill in on their own in a moment.', 'dadsfam-backups' );
+			}
 			return $hero;
 		}
 
@@ -487,8 +524,23 @@ class DadsFam_Backups_Offsite_Admin {
 			}
 		}
 
+		// The upload log is authoritative even when the inventory cache is cold,
+		// which it always is straight after a successful upload.
+		$facts = $this->offsite_facts();
+		if ( ! empty( $facts['has_offsite'] ) ) {
+			$landed = true;
+		}
+
 		foreach ( $steps as $i => $step ) {
-			if ( isset( $step['key'] ) && 'offsite' === $step['key'] ) {
+			if ( ! isset( $step['key'] ) ) {
+				continue;
+			}
+			// A backup that went off-site and then had its local copy deleted —
+			// the normal, recommended setup — still means step one is done.
+			if ( 'first' === $step['key'] && $landed ) {
+				$steps[ $i ]['done'] = true;
+			}
+			if ( 'offsite' === $step['key'] ) {
 				$steps[ $i ]['done'] = $landed;
 				if ( ! $landed ) {
 					$steps[ $i ]['todo']   = __( 'Your storage is connected — the first backup to finish gets sent up automatically. Nothing more to do here.', 'dadsfam-backups' );
@@ -497,6 +549,38 @@ class DadsFam_Backups_Offsite_Admin {
 			}
 		}
 		return $steps;
+	}
+
+	/**
+	 * Report the off-site tile's real state, including the moment straight after
+	 * an upload when the remote listing has not been re-read yet.
+	 *
+	 * @param array $tiles Ordered list of tiles.
+	 * @return array
+	 */
+	public function filter_tiles( $tiles ) {
+		if ( ! $this->dashboard_ready() ) {
+			return $tiles;
+		}
+		$facts   = $this->offsite_facts();
+		$pending = (int) DadsFam_Backups_Offsite::instance()->pending_count();
+
+		foreach ( $tiles as $i => $tile ) {
+			if ( ! isset( $tile['tab'] ) || 'offsite' !== $tile['tab'] ) {
+				continue;
+			}
+			if ( $pending > 0 ) {
+				$tiles[ $i ]['state'] = __( 'Uploading now', 'dadsfam-backups' );
+				$tiles[ $i ]['ok']    = true;
+			} elseif ( ! empty( $facts['has_offsite'] ) && ( ! isset( $tile['state'] ) || '' === $tile['state'] || __( 'Not connected', 'dadsfam-backups' ) === $tile['state'] ) ) {
+				$tiles[ $i ]['state'] = __( 'Connected — checking', 'dadsfam-backups' );
+				$tiles[ $i ]['ok']    = true;
+			} elseif ( empty( $facts['has_offsite'] ) ) {
+				$tiles[ $i ]['state'] = __( 'Connected — nothing up yet', 'dadsfam-backups' );
+				$tiles[ $i ]['ok']    = false;
+			}
+		}
+		return $tiles;
 	}
 
 	/**
@@ -541,6 +625,7 @@ class DadsFam_Backups_Offsite_Admin {
 
 		$offsite = DadsFam_Backups_Offsite::instance();
 		$o       = $this->compute_stats();
+		$facts   = $this->offsite_facts();
 		$pending = (int) $offsite->pending_count();
 		$checked = (int) $offsite->inventory_time();
 		$rows    = array();
@@ -558,7 +643,7 @@ class DadsFam_Backups_Offsite_Admin {
 
 		$tab_url = admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG . '&tab=offsite' );
 		?>
-		<div class="dfb-card dfb-card-accent" id="dfb-dash-offsite">
+		<div class="dfb-card dfb-card-accent" id="dfb-dash-offsite" data-dfb-cold="<?php echo esc_attr( ! empty( $facts['cold'] ) ? '1' : '0' ); ?>">
 			<div class="dfb-card-head">
 				<h2><span class="dashicons dashicons-cloud"></span> <?php esc_html_e( 'Off-site backups', 'dadsfam-backups' ); ?></h2>
 				<a class="dfb-btn dfb-btn-ghost dfb-btn-small" href="<?php echo esc_url( $tab_url ); ?>">
@@ -585,12 +670,27 @@ class DadsFam_Backups_Offsite_Admin {
 				</p>
 			<?php endif; ?>
 
+			<div class="dfb-offsite-live dfb-hidden" id="dfb-offsite-live">
+				<div class="dfb-progress">
+					<div class="dfb-bar" id="dfb-offsite-live-bar" style="width:0%"></div>
+				</div>
+				<div class="dfb-progress-meta">
+					<span class="dfb-status" id="dfb-offsite-live-text"></span>
+					<span class="dfb-status" id="dfb-offsite-live-pct"></span>
+				</div>
+			</div>
+
 			<?php if ( empty( $rows ) ) : ?>
-				<p class="dfb-restore-empty">
+				<p class="dfb-restore-empty" id="dfb-offsite-empty">
 					<?php
-					echo $checked
-						? esc_html__( 'Nothing has been copied off-site yet. Your next backup goes up automatically.', 'dadsfam-backups' )
-						: esc_html__( 'Checking your cloud storage…', 'dadsfam-backups' );
+					// A cold cache is not the same as an empty cloud. The cache is
+					// cleared the moment an upload succeeds, so saying "nothing is
+					// up there" here would be wrong far more often than right.
+					if ( ! empty( $facts['cold'] ) || ! empty( $facts['has_offsite'] ) ) {
+						esc_html_e( 'Checking your cloud storage…', 'dadsfam-backups' );
+					} else {
+						esc_html_e( 'Nothing has been copied off-site yet. Your next backup goes up automatically.', 'dadsfam-backups' );
+					}
 					?>
 				</p>
 			<?php else : ?>
@@ -631,17 +731,21 @@ class DadsFam_Backups_Offsite_Admin {
 				</div>
 			<?php endif; ?>
 
-			<p class="dfb-help">
+			<p class="dfb-help" id="dfb-offsite-checked">
 				<?php
-				echo esc_html(
-					$checked
-						? sprintf(
-							/* translators: %s: human time difference */
-							__( 'Checked %s ago.', 'dadsfam-backups' ),
-							human_time_diff( $checked, time() )
-						)
-						: __( 'Not checked yet.', 'dadsfam-backups' )
-				);
+				if ( ! empty( $facts['cold'] ) ) {
+					esc_html_e( 'Re-checking now…', 'dadsfam-backups' );
+				} else {
+					echo esc_html(
+						$checked
+							? sprintf(
+								/* translators: %s: human time difference */
+								__( 'Checked %s ago.', 'dadsfam-backups' ),
+								human_time_diff( $checked, time() )
+							)
+							: __( 'Not checked yet.', 'dadsfam-backups' )
+					);
+				}
 				?>
 			</p>
 		</div>

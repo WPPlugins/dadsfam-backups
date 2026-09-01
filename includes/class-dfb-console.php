@@ -188,6 +188,53 @@ class DadsFam_Backups_Console {
 	}
 
 	/**
+	 * The off-site upload in flight, shaped for the dashboard's progress bar.
+	 *
+	 * The console tells you what is happening in words; this is the same thing
+	 * as a bar, because a bar is what people actually watch.
+	 *
+	 * @return array|null
+	 */
+	private function upload_bar() {
+		if ( ! class_exists( 'DadsFam_Backups_Offsite' ) || ! dadsfam_backups_offsite_active() ) {
+			return null;
+		}
+		$progress = DadsFam_Backups_Offsite::instance()->progress();
+		if ( ! is_array( $progress ) || empty( $progress['id'] ) ) {
+			return null;
+		}
+
+		$sent  = (int) ( isset( $progress['sent'] ) ? $progress['sent'] : 0 );
+		$total = (int) ( isset( $progress['total'] ) ? $progress['total'] : 0 );
+		$dest  = isset( $progress['dest_label'] ) ? (string) $progress['dest_label'] : '';
+		$pct   = $total > 0 ? min( 100, (int) floor( $sent * 100 / max( 1, $total ) ) ) : 0;
+
+		if ( $total > 0 ) {
+			$text = sprintf(
+				/* translators: 1: destination, 2: bytes sent, 3: total bytes */
+				__( 'Uploading to %1$s — %2$s of %3$s', 'dadsfam-backups' ),
+				$dest,
+				size_format( $sent ),
+				size_format( $total )
+			);
+		} else {
+			$text = $dest
+				? sprintf(
+					/* translators: %s: destination name */
+					__( 'Uploading to %s…', 'dadsfam-backups' ),
+					$dest
+				)
+				: __( 'Uploading…', 'dadsfam-backups' );
+		}
+
+		return array(
+			'percent' => $pct,
+			'text'    => $text,
+			'label'   => $total > 0 ? $pct . '%' : '',
+		);
+	}
+
+	/**
 	 * AJAX: hand the console its current contents.
 	 *
 	 * @return void
@@ -210,6 +257,7 @@ class DadsFam_Backups_Console {
 			array(
 				'active' => (bool) $live['active'],
 				'lines'  => array_merge( $this->history(), $live['lines'] ),
+				'upload' => $this->upload_bar(),
 			)
 		);
 

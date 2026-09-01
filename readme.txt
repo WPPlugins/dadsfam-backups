@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.10.4
+Stable tag: 1.10.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,13 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 6. Google Drive and OneDrive built in and free. One click to connect, every backup gets a second home, and you can pull one straight back down even if the original server is gone.
 
 == Changelog ==
+
+= 1.10.5 =
+* **Fixed: a site whose backups had all gone off-site was told it had none.** If your local copies are deleted once they are safely uploaded — the recommended setup — the dashboard could announce "your site is not backed up yet" and ask you to make your first backup, on a site with dozens of them. The cause: the list of what is in your cloud storage is deliberately cleared the moment an upload succeeds, and an empty list was being read as an empty cloud. It now falls back to the upload log, which is always right, and says "checking" while it re-reads.
+* **Fixed: the guided setup would not go away.** Because of the same fault, the first two steps never ticked off, so the "Finish your safety net" panel kept nagging sites that were already fully set up. It now ticks correctly and disappears as it was meant to.
+* **Fixed: pressing Back Up Now did not visibly change anything.** The backup started and the console filled up, but the status panel still said what it said before, so the only way to see it change was to reload the page yourself. It now switches to "Backing up your site now" the instant you press it, and puts itself back if the backup fails.
+* **The off-site upload progress bar is back.** Uploads showed only in the console; there is now a proper bar with the destination and the byte count again, sitting in the off-site panel.
+* Fixed: the tiles were counting only what is on this server, so the same screen could say "32 backups you can restore" at the top and "1 ready to restore" just below it. Fixed: the "Off-site copies" tile could read "On this server", which is the opposite of what it is for.
 
 = 1.10.4 =
 * Added screenshots to this plugin's WordPress.org page so you can see what you are installing before you install it.
@@ -342,6 +349,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.10.5 =
+Important if you send backups off-site. Fixes the dashboard telling you your site was not backed up when in fact everything was safely in your cloud storage, brings back the upload progress bar, and makes Back Up Now visibly do something without a page reload.
 
 = 1.10.4 =
 Screenshots on the plugin page. No code changed since 1.10.3 — nothing to do if you are already on it.
