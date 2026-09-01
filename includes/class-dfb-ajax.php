@@ -214,6 +214,7 @@ class DadsFam_Backups_Ajax {
 			'content'          => ! empty( $_POST['content'] ),
 			'core'             => ! empty( $_POST['core'] ),
 			'overwrite_config' => ! empty( $_POST['overwrite_config'] ),
+			'rewrite_urls'     => ! empty( $_POST['rewrite_urls'] ),
 		);
 		$result = DadsFam_Backups_Restore::instance()->start( $id, $opts );
 		if ( is_wp_error( $result ) ) {

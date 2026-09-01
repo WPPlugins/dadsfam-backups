@@ -151,6 +151,7 @@ class DadsFam_Backups_Restore {
 				'content'          => true,
 				'core'             => true,
 				'overwrite_config' => false,
+				'rewrite_urls'     => true,
 			)
 		);
 		// The file-restore stage runs if any file component is wanted.
@@ -903,6 +904,24 @@ class DadsFam_Backups_Restore {
 	private function stage_db_urls( $job ) {
 		global $wpdb;
 
+		// Rewriting is optional. When it is switched off the database is left
+		// exactly as it was dumped, still referring to the old address. The
+		// home/siteurl pair is NOT part of this — db_fixups() always points
+		// those at this install, because without that WordPress would redirect
+		// every request to the source site and lock you out of your own copy.
+		if ( empty( $job['opts']['rewrite_urls'] ) ) {
+			if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
+				DadsFam_Backups_Logger::log(
+					__( 'Web addresses left as they were, at your request. The database still refers to the site this backup came from; only the site address itself was pointed here so you can reach this copy.', 'dadsfam-backups' ),
+					'info'
+				);
+			}
+			$job['stage']    = 'files';
+			$job['progress'] = 88;
+			$job['message']  = __( 'Skipping address rewrite…', 'dadsfam-backups' );
+			return $job;
+		}
+
 		// Build the search/replace pairs and table list once.
 		if ( ! isset( $job['sr_pairs'] ) ) {
 			$pairs = array();
@@ -1576,12 +1595,19 @@ class DadsFam_Backups_Restore {
 
 		if ( ! empty( $job['from_home'] ) && ! empty( $job['to_home'] ) && $job['from_home'] !== $job['to_home'] ) {
 			DadsFam_Backups_Logger::log(
-				sprintf(
-					/* translators: 1: old url, 2: new url */
-					__( 'Migration: site address changed from %1$s to %2$s.', 'dadsfam-backups' ),
-					$job['from_home'],
-					$job['to_home']
-				),
+				empty( $job['opts']['rewrite_urls'] )
+					? sprintf(
+						/* translators: 1: old url, 2: new url */
+						__( 'Migration: this site now loads at %2$s, but the restored content was left referring to %1$s because the address rewrite was switched off. Links and images in your content still point at the old site.', 'dadsfam-backups' ),
+						$job['from_home'],
+						$job['to_home']
+					)
+					: sprintf(
+						/* translators: 1: old url, 2: new url */
+						__( 'Migration: site address changed from %1$s to %2$s.', 'dadsfam-backups' ),
+						$job['from_home'],
+						$job['to_home']
+					),
 				'info'
 			);
 		}

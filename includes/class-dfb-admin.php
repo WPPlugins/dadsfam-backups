@@ -1293,8 +1293,16 @@ class DadsFam_Backups_Admin {
 					<label class="dfb-check" data-comp="content"><input type="checkbox" class="dfb-rc" value="content" checked /> <?php esc_html_e( 'Other wp-content', 'dadsfam-backups' ); ?></label>
 					<label class="dfb-check" data-comp="core"><input type="checkbox" class="dfb-rc" value="core" checked /> <?php esc_html_e( 'WordPress core', 'dadsfam-backups' ); ?></label>
 				</div>
+				<p class="dfb-restore-parts-label"><?php esc_html_e( 'The web address inside your content:', 'dadsfam-backups' ); ?></p>
+				<label class="dfb-check" id="dfb-restore-rewrite-row">
+					<input type="checkbox" id="dfb-restore-rewrite" checked />
+					<?php esc_html_e( 'Change the old address to this one', 'dadsfam-backups' ); ?>
+					<span class="dfb-rc-note"><?php esc_html_e( 'recommended', 'dadsfam-backups' ); ?></span>
+				</label>
+				<p class="dfb-help" id="dfb-restore-rewrite-help"><?php esc_html_e( 'Leave this ticked when you are copying a site somewhere new. Every mention of the old web address — in posts, pages, menus, image links and theme settings — is changed to this site, so nothing still points back at where the backup came from. Untick it only if you want the database left word-for-word as it was: useful when you are putting a site back where it came from, or keeping an untouched copy to look at. Be aware that on a different address, unticked means images and links will still point at the old site.', 'dadsfam-backups' ); ?></p>
+				<p class="dfb-help"><?php esc_html_e( 'Either way, the site address itself is always set to this install — otherwise WordPress would send you off to the old site and you would not be able to reach this copy at all.', 'dadsfam-backups' ); ?></p>
 				<label class="dfb-check dfb-check-advanced"><input type="checkbox" id="dfb-restore-config" /> <?php esc_html_e( 'Also overwrite wp-config.php (advanced — usually leave off)', 'dadsfam-backups' ); ?></label>
-				<p class="dfb-help" id="dfb-restore-help"><?php esc_html_e( 'Tip: to copy a whole site, leave everything ticked — that brings your content, theme and plugins across and rewrites URLs to this site automatically. Or untick parts to restore just what you need (e.g. only Uploads, or only Plugins).', 'dadsfam-backups' ); ?></p>
+				<p class="dfb-help" id="dfb-restore-help"><?php esc_html_e( 'Tip: to copy a whole site, leave everything ticked — that brings your content, theme and plugins across and points the addresses at this site for you. Or untick parts to restore just what you need (e.g. only Uploads, or only Plugins).', 'dadsfam-backups' ); ?></p>
 				<div class="dfb-modal-actions">
 					<button type="button" class="dfb-btn dfb-btn-ghost" id="dfb-restore-close"><?php esc_html_e( 'Cancel', 'dadsfam-backups' ); ?></button>
 					<button type="button" class="dfb-btn dfb-btn-danger" id="dfb-restore-go"><?php esc_html_e( 'Restore now', 'dadsfam-backups' ); ?></button>

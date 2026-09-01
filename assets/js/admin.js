@@ -439,6 +439,7 @@
 			if (on) { any = true; }
 		});
 		var cfg = $('#dfb-restore-config').is(':checked');
+		var rewrite = $('#dfb-restore-rewrite').is(':checked');
 
 		if (!any) {
 			window.alert(i18n.restorePickOne);
@@ -457,7 +458,8 @@
 
 		post('dadsfam_backups_start_restore', $.extend({
 			id: id,
-			overwrite_config: cfg ? 1 : 0
+			overwrite_config: cfg ? 1 : 0,
+			rewrite_urls: rewrite ? 1 : 0
 		}, parts))
 			.done(function (res) {
 				if (res && res.success) {
