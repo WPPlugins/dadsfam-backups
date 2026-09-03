@@ -145,7 +145,7 @@ class DadsFam_Backups_Support {
 	 *
 	 * @return string
 	 */
-	private function environment_line() {
+	public function environment_line() {
 		$bits = array(
 			'DadsFam Backups ' . DADSFAM_BACKUPS_VERSION,
 		);

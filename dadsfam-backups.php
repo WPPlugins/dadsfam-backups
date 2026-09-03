@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore and free off-site copies to Google Drive or OneDrive.
- * Version:           1.11.0
+ * Version:           1.12.0
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '1.11.0' );
+define( 'DADSFAM_BACKUPS_VERSION', '1.12.0' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );
@@ -200,6 +200,78 @@ function dadsfam_backups_offsite_settings() {
  */
 function dadsfam_backups_offsite_save( array $settings ) {
 	update_option( DADSFAM_BACKUPS_OPT_OFFSITE, $settings, false );
+}
+
+/**
+ * Save a change to one off-site destination, whoever owns it.
+ *
+ * Reading the off-site configuration already works for every destination,
+ * including the ones an add-on contributes, because they are merged in on the
+ * `dadsfam_backups_offsite_settings` filter. Writing had no equivalent: this
+ * plugin could only ever save the destinations it stores itself, so a change to
+ * an add-on's destination had nowhere to go.
+ *
+ * This is the missing half. An add-on claims its own keys on the filter below,
+ * writes them wherever it keeps them, and returns true to say it has dealt with
+ * it. Anything unclaimed is a destination this plugin owns, and is written here.
+ *
+ * Only settings are ever written this way. Credentials and tokens are set up by
+ * the person connecting the destination and are never accepted here.
+ *
+ * @param string $key     Destination key (gdrive, onedrive, or one added by an add-on).
+ * @param array  $changes Field => value pairs to merge into that destination.
+ * @return bool True if the change was saved.
+ */
+function dadsfam_backups_offsite_save_destination( $key, array $changes ) {
+	$key = (string) $key;
+	if ( '' === $key || empty( $changes ) ) {
+		return false;
+	}
+
+	/**
+	 * Let whoever owns this destination save the change itself.
+	 *
+	 * Return true to claim it. Returning false (the default) leaves it to the
+	 * free plugin, which owns Google Drive and OneDrive.
+	 *
+	 * @param bool   $handled Whether an add-on has saved this itself.
+	 * @param string $key     Destination key.
+	 * @param array  $changes Field => value pairs.
+	 */
+	if ( true === apply_filters( 'dadsfam_backups_offsite_save_destination', false, $key, $changes ) ) {
+		return true;
+	}
+
+	$settings = get_option( DADSFAM_BACKUPS_OPT_OFFSITE, array() );
+	if ( ! is_array( $settings ) ) {
+		$settings = array();
+	}
+	if ( ! isset( $settings['destinations'] ) || ! is_array( $settings['destinations'] ) ) {
+		$settings['destinations'] = array();
+	}
+
+	$defaults = dadsfam_backups_offsite_defaults();
+	if ( ! isset( $defaults['destinations'][ $key ] ) ) {
+		return false; // Not ours, and nobody claimed it.
+	}
+
+	$current = isset( $settings['destinations'][ $key ] ) && is_array( $settings['destinations'][ $key ] )
+		? $settings['destinations'][ $key ]
+		: array();
+
+	$settings['destinations'][ $key ] = array_merge( $defaults['destinations'][ $key ], $current, $changes );
+
+	dadsfam_backups_offsite_save( $settings );
+
+	/**
+	 * Fires after one destination's settings change.
+	 *
+	 * @param string $key     Destination key.
+	 * @param array  $changes What changed.
+	 */
+	do_action( 'dadsfam_backups_offsite_destination_saved', $key, $changes );
+
+	return true;
 }
 
 /**

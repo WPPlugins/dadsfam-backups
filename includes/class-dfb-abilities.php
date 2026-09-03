@@ -589,6 +589,203 @@ class DadsFam_Backups_Abilities {
 			)
 		);
 
+		self::add(
+			'update-destination',
+			array(
+				'label'            => __( 'Change an off-site destination', 'dadsfam-backups' ),
+				'description'      => __( 'Change how one off-site destination behaves: switch it on or off, set how many copies it keeps, and set the folder or path backups go into. Credentials are never set here — connecting a destination stays a deliberate action on the Off-site tab.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'destination' => array(
+							'type'        => 'string',
+							'description' => 'Which destination: gdrive, onedrive, or one added by an add-on (s3, ftp, sftp). Use list-destinations to see what this site has.',
+						),
+						'enabled'     => array(
+							'type'        => 'boolean',
+							'description' => 'Whether backups are sent here. Switching on requires the destination to already be connected.',
+						),
+						'retention'   => array(
+							'type'        => 'integer',
+							'description' => 'How many backups to keep at this destination. 0 keeps everything.',
+						),
+						'folder'      => array(
+							'type'        => 'string',
+							'description' => 'Folder name at the destination (Google Drive, OneDrive).',
+						),
+						'prefix'      => array(
+							'type'        => 'string',
+							'description' => 'Key prefix within the bucket (S3).',
+						),
+						'path'        => array(
+							'type'        => 'string',
+							'description' => 'Remote directory (FTP, SFTP).',
+						),
+					),
+					'required'   => array( 'destination' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::update_destination( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+				'_instructions'    => 'Read the current values with list-destinations first and say what is changing. Lowering retention means older copies are removed from that destination on the next upload.',
+			)
+		);
+
+		self::add(
+			'update-offsite-settings',
+			array(
+				'label'            => __( 'Change off-site behaviour', 'dadsfam-backups' ),
+				'description'      => __( 'Change the off-site settings that are not tied to one destination — currently whether an archive is removed from this server once it is safely uploaded.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'delete_local_after_upload' => array(
+							'type'        => 'boolean',
+							'description' => 'Remove the local archive once it has uploaded. Keeps hosting disk use down; the off-site copy becomes the only copy.',
+						),
+					),
+					'required'   => array( 'delete_local_after_upload' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::update_offsite_settings( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'prune-destination',
+			array(
+				'label'            => __( 'Apply retention off-site now', 'dadsfam-backups' ),
+				'description'      => __( 'Enforce a destination\'s retention immediately, deleting the oldest copies beyond the limit, instead of waiting for the next upload to do it. Backups on this server are not touched.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'destination' => array(
+							'type'        => 'string',
+							'description' => 'Which destination to prune.',
+						),
+						'keep'        => array(
+							'type'        => 'integer',
+							'description' => 'Override how many to keep for this run only. Defaults to the destination\'s own retention.',
+						),
+						'confirm'     => array(
+							'type'        => 'boolean',
+							'description' => 'Must be true. Deleted copies cannot be recovered.',
+						),
+					),
+					'required'   => array( 'destination', 'confirm' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::prune_destination( is_array( $input ) ? $input : array() ),
+				'_destructive'     => true,
+				'_instructions'    => 'Show what is stored there with list-remote-backups first and say how many would go, then ask before setting confirm.',
+			)
+		);
+
+		self::add(
+			'prune-local-backups',
+			array(
+				'label'            => __( 'Apply retention on this server now', 'dadsfam-backups' ),
+				'description'      => __( 'Enforce the local retention limit immediately, deleting the oldest backups on this server beyond the limit. Copies held off-site are not touched.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'keep'    => array(
+							'type'        => 'integer',
+							'description' => 'Override how many to keep for this run only. Defaults to the retention setting.',
+						),
+						'confirm' => array(
+							'type'        => 'boolean',
+							'description' => 'Must be true. Deleted backups cannot be recovered.',
+						),
+					),
+					'required'   => array( 'confirm' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::prune_local_backups( is_array( $input ) ? $input : array() ),
+				'_destructive'     => true,
+				'_instructions'    => 'List the backups first and say which would go. A backup that has not reached its destination yet is the only copy — check get-upload-queue before pruning.',
+			)
+		);
+
+		self::add(
+			'disconnect-destination',
+			array(
+				'label'            => __( 'Disconnect an off-site destination', 'dadsfam-backups' ),
+				'description'      => __( 'Forget the stored connection for a destination and stop sending backups there. Everything already uploaded stays exactly where it is; reconnecting has to be authorised by hand.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'destination' => array(
+							'type'        => 'string',
+							'description' => 'Which destination to disconnect.',
+						),
+						'confirm'     => array(
+							'type'        => 'boolean',
+							'description' => 'Must be true. The connection has to be set up again by hand afterwards.',
+						),
+					),
+					'required'   => array( 'destination', 'confirm' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::disconnect_destination( is_array( $input ) ? $input : array() ),
+				'_destructive'     => true,
+				'_instructions'    => 'If the aim is only to stop uploads for now, update-destination with enabled false does that and keeps the connection. Offer that first.',
+			)
+		);
+
+		self::add(
+			'retry-failed-uploads',
+			array(
+				'label'            => __( 'Retry off-site uploads', 'dadsfam-backups' ),
+				'description'      => __( 'Clear the waiting period that follows a failed upload and start the uploader again straight away. Use after fixing whatever the destination was unhappy about.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::retry_failed_uploads(),
+				'_idempotent'      => true,
+				'_instructions'    => 'Find out why it failed first with get-log and test-destination — retrying a wrong password just fails again.',
+			)
+		);
+
+		self::add(
+			'export-settings',
+			array(
+				'label'            => __( 'Export the backup configuration', 'dadsfam-backups' ),
+				'description'      => __( 'Return this site\'s backup configuration — schedule, what is included, retention, exclusions, notifications and per-destination settings — in a form that can be applied to another site. No credentials, tokens or passphrases are included.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::export_settings(),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'import-settings',
+			array(
+				'label'            => __( 'Apply a backup configuration', 'dadsfam-backups' ),
+				'description'      => __( 'Apply a configuration produced by export-settings to this site, so a fleet of sites can be set up the same way. A destination is only reconfigured if this site already has it connected, so this can never switch on storage that was never authorised here.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'settings'     => array(
+							'type'        => 'object',
+							'description' => 'The settings block from an export.',
+						),
+						'destinations' => array(
+							'type'        => 'object',
+							'description' => 'The destinations block from an export, keyed by destination.',
+						),
+					),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::import_settings( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+				'_instructions'    => 'Say what will change on this site before applying it, and report anything that was skipped rather than treating a partial apply as a clean one.',
+			)
+		);
+
+		self::add(
+			'get-system-report',
+			array(
+				'label'            => __( 'Get the support report', 'dadsfam-backups' ),
+				'description'      => __( 'The environment line the Support tab shows, plus versions, health, schedule and storage in one call. This is what to gather before reporting a problem.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_system_report(),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
 		/**
 		 * Fires after the free backup abilities are registered, so the PRO
 		 * add-on can register its own abilities in the same category.

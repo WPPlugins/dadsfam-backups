@@ -838,4 +838,501 @@ class DadsFam_Backups_Operations {
 		}
 		return array( 'state' => DadsFam_Backups_Cloud_Restore::instance()->cancel() );
 	}
+
+	/* --------------------------------------------------------------------- */
+	/* Off-site configuration                                                */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * Which fields of a destination may be changed here, and how each is cleaned.
+	 *
+	 * Credentials are deliberately absent. Connecting a destination is an
+	 * authorisation step the owner performs, not a value to be written.
+	 *
+	 * @return array
+	 */
+	private static function writable_destination_fields(): array {
+		return array(
+			'enabled'   => static fn( $v ) => $v ? 1 : 0,
+			'retention' => static fn( $v ) => max( 0, min( 500, absint( $v ) ) ),
+			'folder'    => static fn( $v ) => sanitize_text_field( (string) $v ),
+			'prefix'    => static fn( $v ) => ltrim( sanitize_text_field( (string) $v ), '/' ),
+			'path'      => static fn( $v ) => sanitize_text_field( (string) $v ),
+		);
+	}
+
+	/**
+	 * Change the settings of one off-site destination.
+	 *
+	 * @param array $input destination, plus any of enabled/retention/folder/prefix/path.
+	 * @return array|WP_Error
+	 */
+	public static function update_destination( array $input ) {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$key     = isset( $input['destination'] ) ? sanitize_key( (string) $input['destination'] ) : '';
+		$drivers = $offsite->drivers();
+		if ( ! isset( $drivers[ $key ] ) ) {
+			return new WP_Error(
+				'dadsfam_backups_bad_destination',
+				sprintf(
+					/* translators: %s: comma-separated list of destination keys */
+					__( 'Unknown destination. This site has: %s.', 'dadsfam-backups' ),
+					implode( ', ', array_keys( $drivers ) )
+				),
+				array( 'status' => 400 )
+			);
+		}
+
+		$changes = array();
+		foreach ( self::writable_destination_fields() as $field => $sanitize ) {
+			if ( array_key_exists( $field, $input ) ) {
+				$changes[ $field ] = $sanitize( $input[ $field ] );
+			}
+		}
+		if ( empty( $changes ) ) {
+			return new WP_Error( 'dadsfam_backups_no_changes', __( 'Nothing to change. Supply at least one of: enabled, retention, folder, prefix, path.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$settings = dadsfam_backups_offsite_settings();
+		$before   = isset( $settings['destinations'][ $key ] ) ? (array) $settings['destinations'][ $key ] : array();
+
+		// Switching a destination on that was never connected would silently
+		// queue uploads that can never land, so say so instead.
+		if ( ! empty( $changes['enabled'] ) ) {
+			$connected = ! empty( $before['refresh_token'] ) || ! empty( $before['host'] ) || ! empty( $before['bucket'] );
+			if ( ! $connected ) {
+				return new WP_Error(
+					'dadsfam_backups_not_connected',
+					sprintf(
+						/* translators: %s: destination label */
+						__( '%s is not connected yet, so switching it on would send backups nowhere. Connect it on the Off-site tab first.', 'dadsfam-backups' ),
+						isset( $drivers[ $key ]['label'] ) ? $drivers[ $key ]['label'] : $key
+					),
+					array( 'status' => 400 )
+				);
+			}
+		}
+
+		if ( ! dadsfam_backups_offsite_save_destination( $key, $changes ) ) {
+			return new WP_Error( 'dadsfam_backups_save_failed', __( 'That destination belongs to an add-on that cannot save changes yet. Update the add-on and try again.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: 1: destination key, 2: comma-separated list of field names */
+				__( 'Off-site destination %1$s updated via the AI interface (%2$s).', 'dadsfam-backups' ),
+				$key,
+				implode( ', ', array_keys( $changes ) )
+			),
+			'info'
+		);
+
+		$after = dadsfam_backups_offsite_settings();
+		$now   = isset( $after['destinations'][ $key ] ) ? (array) $after['destinations'][ $key ] : array();
+
+		return array(
+			'destination' => $key,
+			'updated'     => array_keys( $changes ),
+			'settings'    => array(
+				'enabled'   => ! empty( $now['enabled'] ),
+				'retention' => isset( $now['retention'] ) ? (int) $now['retention'] : 0,
+				'folder'    => isset( $now['folder'] ) ? (string) $now['folder'] : '',
+				'prefix'    => isset( $now['prefix'] ) ? (string) $now['prefix'] : '',
+				'path'      => isset( $now['path'] ) ? (string) $now['path'] : '',
+			),
+		);
+	}
+
+	/**
+	 * Apply a destination's retention right now instead of waiting for the next
+	 * upload to do it.
+	 *
+	 * @param array $input destination, optional keep, confirm.
+	 * @return array|WP_Error
+	 */
+	public static function prune_destination( array $input ) {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		if ( empty( $input['confirm'] ) ) {
+			return new WP_Error( 'dadsfam_backups_confirm', __( 'This deletes old copies from the destination and cannot be undone. Call again with confirm set to true.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$key      = isset( $input['destination'] ) ? sanitize_key( (string) $input['destination'] ) : '';
+		$settings = dadsfam_backups_offsite_settings();
+		$dcfg     = isset( $settings['destinations'][ $key ] ) ? (array) $settings['destinations'][ $key ] : array();
+		$dest     = $offsite->make( $key, $dcfg );
+
+		if ( ! $dest || ! method_exists( $dest, 'apply_retention' ) ) {
+			return new WP_Error( 'dadsfam_backups_bad_destination', __( 'That destination is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$keep = isset( $input['keep'] ) ? max( 1, min( 500, absint( $input['keep'] ) ) ) : ( isset( $dcfg['retention'] ) ? (int) $dcfg['retention'] : 0 );
+		if ( $keep <= 0 ) {
+			return new WP_Error( 'dadsfam_backups_no_retention', __( 'This destination keeps everything (retention is 0), so there is nothing to prune. Set a retention first, or pass keep.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$result = $dest->apply_retention( $keep );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: 1: destination key, 2: number of backups kept */
+				__( 'Retention applied to %1$s on request, keeping the newest %2$d.', 'dadsfam-backups' ),
+				$key,
+				$keep
+			),
+			'info'
+		);
+
+		return array(
+			'destination' => $key,
+			'kept'        => $keep,
+			'pruned'      => true,
+		);
+	}
+
+	/**
+	 * Forget a destination's stored connection, leaving everything already
+	 * uploaded exactly where it is.
+	 *
+	 * @param array $input destination, confirm.
+	 * @return array|WP_Error
+	 */
+	public static function disconnect_destination( array $input ) {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		if ( empty( $input['confirm'] ) ) {
+			return new WP_Error( 'dadsfam_backups_confirm', __( 'This forgets the connection and the destination must be authorised again by hand. Call again with confirm set to true.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$key = isset( $input['destination'] ) ? sanitize_key( (string) $input['destination'] ) : '';
+		if ( ! isset( $offsite->drivers()[ $key ] ) ) {
+			return new WP_Error( 'dadsfam_backups_bad_destination', __( 'That destination is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$cleared = array(
+			'enabled'       => 0,
+			'refresh_token' => '',
+			'access_key'    => '',
+			'secret_key'    => '',
+			'bucket'        => '',
+			'host'          => '',
+			'user'          => '',
+			'pass'          => '',
+		);
+
+		/**
+		 * Whoever owns the destination clears its own stored connection.
+		 *
+		 * @param bool   $handled Whether an add-on has cleared this itself.
+		 * @param string $key     Destination key.
+		 */
+		$handled = (bool) apply_filters( 'dadsfam_backups_offsite_disconnect_destination', false, $key );
+
+		if ( ! $handled ) {
+			$settings = get_option( DADSFAM_BACKUPS_OPT_OFFSITE, array() );
+			$settings = is_array( $settings ) ? $settings : array();
+			if ( ! isset( $settings['destinations'][ $key ] ) || ! is_array( $settings['destinations'][ $key ] ) ) {
+				return new WP_Error( 'dadsfam_backups_not_connected', __( 'There is no stored connection for that destination.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+			}
+			foreach ( $cleared as $field => $value ) {
+				if ( array_key_exists( $field, $settings['destinations'][ $key ] ) ) {
+					$settings['destinations'][ $key ][ $field ] = $value;
+				}
+			}
+			dadsfam_backups_offsite_save( $settings );
+		}
+
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: %s: destination key */
+				__( 'Off-site destination %s disconnected via the AI interface. Copies already uploaded were left alone.', 'dadsfam-backups' ),
+				$key
+			),
+			'warning'
+		);
+
+		return array(
+			'destination'  => $key,
+			'disconnected' => true,
+			'message'      => __( 'Connection forgotten. Everything already uploaded is still there.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * Read or change the off-site settings that are not tied to one destination.
+	 *
+	 * @param array $input delete_local_after_upload.
+	 * @return array|WP_Error
+	 */
+	public static function update_offsite_settings( array $input ) {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		if ( ! array_key_exists( 'delete_local_after_upload', $input ) ) {
+			return new WP_Error( 'dadsfam_backups_no_changes', __( 'Nothing to change. Supply delete_local_after_upload.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$settings = get_option( DADSFAM_BACKUPS_OPT_OFFSITE, array() );
+		$settings = is_array( $settings ) ? $settings : array();
+		$keep     = empty( $input['delete_local_after_upload'] ) ? 0 : 1;
+
+		$settings['delete_local_after_upload'] = $keep;
+		dadsfam_backups_offsite_save( $settings );
+
+		return array(
+			'delete_local_after_upload' => (bool) $keep,
+			'message'                   => $keep
+				? __( 'Archives are now removed from this server once they are safely off-site.', 'dadsfam-backups' )
+				: __( 'Archives now stay on this server after uploading.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * Give every queued upload another go straight away, instead of waiting out
+	 * the back-off after a failed attempt.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function retry_failed_uploads() {
+		$offsite = self::offsite();
+		if ( ! $offsite ) {
+			return new WP_Error( 'dadsfam_backups_no_offsite', __( 'Off-site storage is not available on this site.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$queue = $offsite->queue();
+		if ( empty( $queue ) ) {
+			return array(
+				'retrying' => 0,
+				'message'  => __( 'Nothing is waiting to upload.', 'dadsfam-backups' ),
+			);
+		}
+
+		$reset = 0;
+		foreach ( $queue as $id => $item ) {
+			$item             = is_array( $item ) ? $item : array();
+			$item['attempts'] = 0;
+			$item['next_try'] = 0;
+			$queue[ $id ]     = $item;
+			++$reset;
+		}
+		update_option( 'dadsfam_backups_offsite_queue', $queue, false );
+
+		$offsite->clear_cancel();
+		$offsite->kick_background();
+
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: %d: number of queued backups */
+				__( 'Off-site uploads retried on request (%d waiting).', 'dadsfam-backups' ),
+				$reset
+			),
+			'info'
+		);
+
+		return array(
+			'retrying' => $reset,
+			'message'  => __( 'Back-off cleared and the uploader started again.', 'dadsfam-backups' ),
+		);
+	}
+
+	/* --------------------------------------------------------------------- */
+	/* Housekeeping and portability                                          */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * Apply the local retention limit now, rather than waiting for the next
+	 * backup to finish and do it.
+	 *
+	 * @param array $input confirm, optional keep.
+	 * @return array|WP_Error
+	 */
+	public static function prune_local_backups( array $input ) {
+		if ( empty( $input['confirm'] ) ) {
+			return new WP_Error( 'dadsfam_backups_confirm', __( 'This permanently deletes older backups from this server. Call again with confirm set to true.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+
+		$settings = get_option( DADSFAM_BACKUPS_OPT_SETTINGS, array() );
+		$settings = is_array( $settings ) ? wp_parse_args( $settings, dadsfam_backups_default_settings() ) : dadsfam_backups_default_settings();
+		$keep     = isset( $input['keep'] ) ? absint( $input['keep'] ) : (int) $settings['retention'];
+		$keep     = max( 1, min( 500, $keep ) );
+
+		$fs      = DadsFam_Backups_Filesystem::instance();
+		$backups = $fs->list_backups(); // Newest first.
+		$total   = count( $backups );
+		if ( $total <= $keep ) {
+			return array(
+				'deleted' => array(),
+				'kept'    => $total,
+				'message' => __( 'Nothing to remove — there are no more backups than the limit allows.', 'dadsfam-backups' ),
+			);
+		}
+
+		$i       = 0;
+		$deleted = array();
+		foreach ( $backups as $id => $meta ) {
+			++$i;
+			if ( $i > $keep ) {
+				$fs->delete_backup( $id );
+				$deleted[] = (string) $id;
+			}
+		}
+
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: 1: number deleted, 2: number kept */
+				__( 'Retention applied on request: %1$d removed, newest %2$d kept.', 'dadsfam-backups' ),
+				count( $deleted ),
+				$keep
+			),
+			'info'
+		);
+
+		return array(
+			'deleted' => $deleted,
+			'kept'    => $keep,
+		);
+	}
+
+	/**
+	 * The plugin's configuration in a form that can be read now and applied to
+	 * another site later.
+	 *
+	 * Credentials, tokens and the encryption passphrase are never included, so
+	 * what comes back is safe to pass around. Applying it elsewhere sets that
+	 * site up the same way; each site still connects its own storage.
+	 *
+	 * @return array
+	 */
+	public static function export_settings(): array {
+		$settings = get_option( DADSFAM_BACKUPS_OPT_SETTINGS, array() );
+		$settings = is_array( $settings ) ? wp_parse_args( $settings, dadsfam_backups_default_settings() ) : dadsfam_backups_default_settings();
+
+		$portable = array();
+		foreach ( array_keys( self::writable_fields() ) as $field ) {
+			if ( isset( $settings[ $field ] ) ) {
+				$portable[ $field ] = $settings[ $field ];
+			}
+		}
+		$portable['components'] = isset( $settings['components'] ) ? array_map( 'intval', (array) $settings['components'] ) : array();
+
+		$destinations = array();
+		$offsite      = self::offsite();
+		if ( $offsite ) {
+			$offsite_settings = dadsfam_backups_offsite_settings();
+			foreach ( array_keys( $offsite->drivers() ) as $key ) {
+				$dcfg                 = isset( $offsite_settings['destinations'][ $key ] ) ? (array) $offsite_settings['destinations'][ $key ] : array();
+				$destinations[ $key ] = array(
+					'enabled'   => ! empty( $dcfg['enabled'] ) ? 1 : 0,
+					'retention' => isset( $dcfg['retention'] ) ? (int) $dcfg['retention'] : 0,
+					'folder'    => isset( $dcfg['folder'] ) ? (string) $dcfg['folder'] : '',
+					'prefix'    => isset( $dcfg['prefix'] ) ? (string) $dcfg['prefix'] : '',
+				);
+			}
+		}
+
+		return array(
+			'version'      => DADSFAM_BACKUPS_VERSION,
+			'exported'     => gmdate( 'c' ),
+			'settings'     => $portable,
+			'destinations' => $destinations,
+			'note'         => __( 'No credentials, tokens or passphrases are included. Each site connects its own storage.', 'dadsfam-backups' ),
+		);
+	}
+
+	/**
+	 * Apply a configuration produced by export-settings.
+	 *
+	 * A destination is only reconfigured if this site already has it connected;
+	 * a bundle can never switch on storage that was never authorised here.
+	 *
+	 * @param array $input settings, destinations.
+	 * @return array|WP_Error
+	 */
+	public static function import_settings( array $input ) {
+		$applied = array(
+			'settings'     => array(),
+			'destinations' => array(),
+			'skipped'      => array(),
+		);
+
+		if ( isset( $input['settings'] ) && is_array( $input['settings'] ) ) {
+			$result = self::update_settings( $input['settings'] );
+			if ( is_wp_error( $result ) && 'dadsfam_backups_no_changes' !== $result->get_error_code() ) {
+				return $result;
+			}
+			if ( ! is_wp_error( $result ) ) {
+				$applied['settings'] = $result['updated'];
+			}
+		}
+
+		if ( isset( $input['destinations'] ) && is_array( $input['destinations'] ) ) {
+			foreach ( $input['destinations'] as $key => $dcfg ) {
+				if ( ! is_array( $dcfg ) ) {
+					continue;
+				}
+				$key                 = sanitize_key( (string) $key );
+				$dcfg['destination'] = $key;
+				$result              = self::update_destination( $dcfg );
+				if ( is_wp_error( $result ) ) {
+					$applied['skipped'][ $key ] = $result->get_error_message();
+					continue;
+				}
+				$applied['destinations'][ $key ] = $result['updated'];
+			}
+		}
+
+		if ( empty( $applied['settings'] ) && empty( $applied['destinations'] ) ) {
+			return new WP_Error(
+				'dadsfam_backups_no_changes',
+				__( 'Nothing in that configuration could be applied to this site.', 'dadsfam-backups' ),
+				array(
+					'status'  => 400,
+					'skipped' => $applied['skipped'],
+				)
+			);
+		}
+
+		return $applied;
+	}
+
+	/**
+	 * The one-line environment summary the Support tab shows, plus the facts
+	 * that usually settle a support question.
+	 *
+	 * @return array
+	 */
+	public static function get_system_report(): array {
+		$report = array(
+			'environment'   => class_exists( 'DadsFam_Backups_Support' )
+				? DadsFam_Backups_Support::instance()->environment_line()
+				: 'DadsFam Backups ' . DADSFAM_BACKUPS_VERSION,
+			'free_version'  => DADSFAM_BACKUPS_VERSION,
+			'pro_version'   => defined( 'DFBP_VERSION' ) ? DFBP_VERSION : null,
+			'wp_version'    => get_bloginfo( 'version' ),
+			'php_version'   => PHP_VERSION,
+			'offsite_owner' => dadsfam_backups_offsite_active() ? 'free' : 'pro',
+			'abilities_api' => function_exists( 'wp_register_ability' ),
+			'health'        => self::get_health(),
+			'schedule'      => self::get_schedule(),
+			'storage'       => self::get_storage_usage(),
+		);
+
+		if ( defined( 'DFBP_VERSION' ) && defined( 'DFBP_REQUIRES_FREE' ) ) {
+			$report['pro_free_requirement_met'] = version_compare( DADSFAM_BACKUPS_VERSION, DFBP_REQUIRES_FREE, '>=' );
+		}
+
+		return $report;
+	}
 }

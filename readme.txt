@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.11.0
+Stable tag: 1.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,15 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 6. Google Drive and OneDrive built in and free. One click to connect, every backup gets a second home, and you can pull one straight back down even if the original server is gone.
 
 == Changelog ==
+
+= 1.12.0 =
+* **An assistant can now change your off-site storage settings, not just read them.** It could already tell you that OneDrive was keeping thirty copies; it could not change that to fifteen, so the only way to adjust a setting across a row of sites was to open each one and do it by hand. Retention, the folder backups go into, and whether a destination is used at all can now be set directly — on every destination, including the S3, FTP and SFTP ones Pro adds.
+* Connecting storage is deliberately still a job for you. Passwords, keys and the authorisation you grant Google or Microsoft are never accepted this way, and a destination that has never been connected cannot be switched on — that would quietly queue backups to nowhere and leave you thinking they were safe.
+* Added: retention can be applied on demand, off-site or on this server, instead of waiting for the next backup to tidy up. Both say what they would remove and both require confirming, because deleted copies do not come back.
+* Added: a destination can be disconnected, which forgets the stored connection and leaves every copy already uploaded exactly where it is.
+* Added: uploads that failed and are waiting out their back-off can be retried immediately, for when the thing they were unhappy about has been fixed.
+* Added: the configuration can be exported from one site and applied to another — schedule, what is included, retention, exclusions, notifications and per-destination settings. No credentials, tokens or passphrases travel with it, and it can only adjust storage a site has already connected itself.
+* Added: a single support report gathering the environment line, versions, health, schedule and storage, so reporting a problem no longer means collecting five things by hand.
 
 = 1.11.0 =
 * **Rewriting the web address is now your choice, not something that just happens to you.** Restoring a site always rewrote every mention of the old address in the database to the new one. That is right almost every time — but not always, and there was no way to say no. Restoring a client's site onto a test install to look at their data, or putting a site back where it came from, both want the database left alone. The Restore window now asks, with the rewrite ticked by default so the common case is still one click.
@@ -368,6 +377,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.12.0 =
+Off-site settings can now be changed by an assistant, not only read — retention, folders and whether a destination is used, across every destination including Pro's. Credentials still can't be set this way, and a destination that was never connected still can't be switched on. Also adds on-demand retention, retrying stalled uploads, and exporting the configuration to set up another site the same way.
 
 = 1.11.0 =
 Restoring now lets you choose whether to rewrite the old site's web address in the database. It stays ticked by default, so restores and clones behave exactly as before unless you say otherwise.
