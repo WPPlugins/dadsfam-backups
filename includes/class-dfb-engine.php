@@ -271,6 +271,34 @@ class DadsFam_Backups_Engine {
 			}
 		}
 
+		// Re-read the job now that we hold the lock.
+		//
+		// The copy above was read BEFORE queuing for the lock, so by the time
+		// we get here it may describe a job that has since finished. A driver
+		// that queued while the last slice was finalising would otherwise run
+		// the finish step a second time on its stale copy: another retention
+		// sweep, another "backup complete" email. That is exactly what caused
+		// the same backup to be reported four times over.
+		//
+		// Checking the stage before taking the lock is still worth doing — it
+		// saves the lock round-trip in the common case — but the check that
+		// decides whether to work has to happen on state read INSIDE the lock.
+		$fresh = $this->get_job();
+		if ( ! $fresh ) {
+			delete_option( 'dadsfam_backups_tick_lock' );
+			return array(
+				'done'     => true,
+				'error'    => true,
+				'message'  => __( 'No active backup.', 'dadsfam-backups' ),
+				'progress' => 0,
+			);
+		}
+		$job = $fresh;
+		if ( 'complete' === $job['stage'] || 'error' === $job['stage'] ) {
+			delete_option( 'dadsfam_backups_tick_lock' );
+			return $this->status( $job ); // Finished while we waited.
+		}
+
 		$settings     = dadsfam_backups_get_settings();
 		$tick_seconds = max( 5, (int) $settings['tick_seconds'] );
 		// Never let one slice's work budget flirt with the host's request kill
@@ -1173,11 +1201,26 @@ class DadsFam_Backups_Engine {
 					@unlink( $job['files']['manifest'] );
 				}
 
-				// Retention.
-				$this->apply_retention( (int) $settings['retention'], $job['id'] );
+				/*
+				 * Everything below happens exactly once per backup.
+				 *
+				 * Re-reading the job under the lock (see tick()) is what stops
+				 * a stale driver arriving here twice, and that is the real
+				 * fix. This claim is the belt to that pair of braces: whatever
+				 * route reaches this step, the first caller to claim the id
+				 * does the finishing work and any other is waved through. A
+				 * second retention sweep is wasted effort; a second "backup
+				 * complete" email is the owner's inbox filling up with the
+				 * same message, which is how this was noticed.
+				 */
+				$claim = 'dadsfam_backups_finished_' . $job['id'];
+				if ( false !== add_option( $claim, time(), '', 'no' ) ) {
+					// Retention.
+					$this->apply_retention( (int) $settings['retention'], $job['id'] );
 
-				// Notify.
-				DadsFam_Backups_Notifications::backup_complete( $meta );
+					// Notify.
+					DadsFam_Backups_Notifications::backup_complete( $meta );
+				}
 
 				$job['stage']    = 'complete';
 				$job['progress'] = 100;

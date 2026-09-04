@@ -409,6 +409,10 @@ class DadsFam_Backups_Filesystem {
 			unset( $index[ $id ] );
 			update_option( DADSFAM_BACKUPS_OPT_INDEX, $index, false );
 		}
+		// The marker saying "this one has already been finished and reported"
+		// is only meaningful while the backup exists. Clearing it here keeps
+		// one option per backup from piling up in the database forever.
+		delete_option( 'dadsfam_backups_finished_' . $id );
 		return true;
 	}
 

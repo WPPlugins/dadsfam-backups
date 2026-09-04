@@ -46,6 +46,14 @@ foreach ( $dadsfam_backups_options as $dadsfam_backups_opt ) {
 	delete_option( $dadsfam_backups_opt );
 }
 
+// 1b. One marker per backup records that it was finished and reported. They
+// are normally cleared when their backup is deleted, so this only mops up
+// any left behind by archives removed outside the plugin.
+global $wpdb;
+$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off cleanup on uninstall.
+	"DELETE FROM {$wpdb->options} WHERE option_name LIKE 'dadsfam\\_backups\\_finished\\_%'"
+);
+
 // 2. Clear any scheduled events.
 foreach ( array( 'dadsfam_backups_scheduled_backup', 'dadsfam_backups_continue_backup', 'dfb_scheduled_backup', 'dfb_continue_backup' ) as $dadsfam_backups_hook ) {
 	$dadsfam_backups_ts = wp_next_scheduled( $dadsfam_backups_hook );

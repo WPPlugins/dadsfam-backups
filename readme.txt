@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.12.0
+Stable tag: 1.12.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,11 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 6. Google Drive and OneDrive built in and free. One click to connect, every backup gets a second home, and you can pull one straight back down even if the original server is gone.
 
 == Changelog ==
+
+= 1.12.1 =
+* **Fixed: one backup could send several "backup completed" emails.** On a site whose cron runs often, more than one worker can be waiting its turn when a backup finishes. Each of those had read the job's state before joining the queue, so when the first one finished the job and stood down, the next woke up still believing there was finishing work to do — and did it again. Another retention sweep, another email. One site saw a single backup reported four times in under a minute.
+* The state a worker acts on is now read after it takes its turn, not before, so a job that finished while it was waiting is recognised as finished. As a second line of defence, the finishing step is claimed once per backup, so the retention sweep and the completion email cannot run twice however that step is reached.
+* This was always possible; it simply became likely on sites where cron runs every few minutes rather than a few times a day.
 
 = 1.12.0 =
 * **An assistant can now change your off-site storage settings, not just read them.** It could already tell you that OneDrive was keeping thirty copies; it could not change that to fifteen, so the only way to adjust a setting across a row of sites was to open each one and do it by hand. Retention, the folder backups go into, and whether a destination is used at all can now be set directly — on every destination, including the S3, FTP and SFTP ones Pro adds.
@@ -377,6 +382,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.12.1 =
+Fixes a bug where a single backup could send the "backup completed" email several times over, and run its retention sweep more than once, on sites where cron runs frequently. Recommended for everyone.
 
 = 1.12.0 =
 Off-site settings can now be changed by an assistant, not only read — retention, folders and whether a destination is used, across every destination including Pro's. Credentials still can't be set this way, and a destination that was never connected still can't be switched on. Also adds on-demand retention, retrying stalled uploads, and exporting the configuration to set up another site the same way.
