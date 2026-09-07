@@ -316,6 +316,7 @@ class DadsFam_Backups_Admin {
 					'heroBusyHead'   => __( 'Backing up your site now', 'dadsfam-backups' ),
 					'heroBusyDetail' => __( 'You can close this page. It carries on in the background and finishes on its own.', 'dadsfam-backups' ),
 					'working'        => __( 'Working…', 'dadsfam-backups' ),
+					'unsaved'        => __( 'You have unsaved changes', 'dadsfam-backups' ),
 					'genericError'   => __( 'Something went wrong. Please try again.', 'dadsfam-backups' ),
 					'pickOne'        => __( 'Select at least one thing to back up.', 'dadsfam-backups' ),
 					'restorePickOne' => __( 'Tick at least one part to restore.', 'dadsfam-backups' ),
@@ -1112,9 +1113,136 @@ class DadsFam_Backups_Admin {
 		 */
 		do_action( 'dadsfam_backups_dashboard_after_backup_card' );
 		$this->recovery_plan();
+		$this->server_space_card();
 		?>
 
 		<?php $this->upsell_banner( 'dashboard' ); ?>
+		<?php
+	}
+
+	/**
+	 * Server space: what this plugin is using on the disk, and a clean-up
+	 * button that says what it is going to do BEFORE it is pressed.
+	 *
+	 * Until 1.13.0 the equivalent button (in Pro) shared an hourly throttle
+	 * with the automatic sweep, so it usually reported "0 files / 0 B" and
+	 * looked broken. It also only ever looked at the top of the staging
+	 * folder, so an interrupted backup's multi-gigabyte archive — which never
+	 * gets a sidecar and therefore never appears in the list — was invisible
+	 * and never removed. Now the card is honest about both.
+	 */
+	private function server_space_card() {
+		$report = DadsFam_Backups_Ajax::space_report();
+		$tidy   = ( 0 === $report['removable']['count'] && 0 === $report['recoverable'] );
+		?>
+		<div class="dfb-card dfb-space" id="dfb-space-card" data-loaded="1">
+			<div class="dfb-space-head">
+				<div>
+					<h2><span class="dashicons dashicons-database"></span> <?php esc_html_e( 'Space on your server', 'dadsfam-backups' ); ?></h2>
+					<p class="dfb-muted"><?php esc_html_e( 'Everything this plugin has on the disk right now, and whether any of it is leftovers you can safely clear.', 'dadsfam-backups' ); ?></p>
+				</div>
+				<span class="dfb-space-verdict <?php echo $tidy ? 'is-tidy' : 'is-messy'; ?>" id="dfb-space-verdict">
+					<?php echo $tidy ? esc_html__( '✓ All tidy', 'dadsfam-backups' ) : esc_html__( 'Leftovers found', 'dadsfam-backups' ); ?>
+				</span>
+			</div>
+
+			<div class="dfb-space-tiles" id="dfb-space-tiles">
+				<div class="dfb-space-tile">
+					<strong id="dfb-space-backups"><?php echo esc_html( $report['backups']['human'] ); ?></strong>
+					<span>
+						<?php
+						printf(
+							/* translators: %d: number of backups */
+							esc_html( _n( '%d backup kept on this server', '%d backups kept on this server', $report['backups']['count'], 'dadsfam-backups' ) ),
+							(int) $report['backups']['count']
+						);
+						?>
+					</span>
+					<em><?php esc_html_e( 'Never touched by clean-up.', 'dadsfam-backups' ); ?></em>
+				</div>
+				<div class="dfb-space-tile <?php echo $report['removable']['count'] > 0 ? 'is-warn' : ''; ?>">
+					<strong id="dfb-space-removable"><?php echo esc_html( $report['removable']['human'] ); ?></strong>
+					<span id="dfb-space-removable-label">
+						<?php
+						printf(
+							/* translators: %d: number of leftover files */
+							esc_html( _n( '%d leftover you can clear', '%d leftovers you can clear', $report['removable']['count'], 'dadsfam-backups' ) ),
+							(int) $report['removable']['count']
+						);
+						?>
+					</span>
+					<em><?php esc_html_e( 'Interrupted backups, abandoned staging copies, half-finished downloads.', 'dadsfam-backups' ); ?></em>
+				</div>
+				<div class="dfb-space-tile">
+					<strong id="dfb-space-inuse"><?php echo esc_html( $report['in_use']['human'] ); ?></strong>
+					<span id="dfb-space-inuse-label">
+						<?php
+						printf(
+							/* translators: %d: number of files */
+							esc_html( _n( '%d working file in use right now', '%d working files in use right now', $report['in_use']['count'], 'dadsfam-backups' ) ),
+							(int) $report['in_use']['count']
+						);
+						?>
+					</span>
+					<em><?php esc_html_e( 'Belongs to a backup, upload or restore that is running. Left alone.', 'dadsfam-backups' ); ?></em>
+				</div>
+				<?php if ( '' !== $report['disk_free_human'] ) : ?>
+				<div class="dfb-space-tile is-quiet">
+					<strong><?php echo esc_html( $report['disk_free_human'] ); ?></strong>
+					<span><?php esc_html_e( 'free on the disk', 'dadsfam-backups' ); ?></span>
+					<em><?php esc_html_e( 'The whole server, not only this plugin.', 'dadsfam-backups' ); ?></em>
+				</div>
+				<?php endif; ?>
+			</div>
+
+			<?php if ( ! empty( $report['items'] ) ) : ?>
+			<details class="dfb-space-details" id="dfb-space-details">
+				<summary><?php esc_html_e( 'Show me exactly what is there', 'dadsfam-backups' ); ?></summary>
+				<ul class="dfb-space-list" id="dfb-space-list">
+					<?php foreach ( $report['items'] as $it ) : ?>
+						<li class="<?php echo $it['recover'] ? 'is-recover' : ( $it['removable'] ? 'is-removable' : 'is-kept' ); ?>">
+							<span class="dfb-space-list__icon" aria-hidden="true"><?php echo $it['recover'] ? '↩' : ( $it['removable'] ? '🗑' : '🔒' ); ?></span>
+							<span class="dfb-space-list__what"><strong><?php echo esc_html( $it['label'] ); ?></strong> <code><?php echo esc_html( $it['name'] ); ?></code></span>
+							<span class="dfb-space-list__meta">
+								<?php echo esc_html( $it['human'] ); ?>
+								<?php if ( '' !== $it['age'] ) : ?>
+									· <?php
+									/* translators: %s: how long ago */
+									printf( esc_html__( 'last touched %s ago', 'dadsfam-backups' ), esc_html( $it['age'] ) );
+									?>
+								<?php endif; ?>
+								<?php if ( '' !== $it['why'] ) : ?>
+									· <?php echo esc_html( $it['why'] ); ?>
+								<?php endif; ?>
+							</span>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			</details>
+			<?php endif; ?>
+
+			<div class="dfb-space-actions">
+				<button type="button" class="dfb-btn <?php echo $tidy ? 'dfb-btn-secondary' : 'dfb-btn-primary'; ?>" id="dfb-space-clean" <?php disabled( $tidy ); ?>>
+					<span class="dashicons dashicons-trash"></span>
+					<?php
+					if ( $tidy ) {
+						esc_html_e( 'Nothing to clean up', 'dadsfam-backups' );
+					} else {
+						printf(
+							/* translators: %s: human size */
+							esc_html__( 'Clear %s of leftovers now', 'dadsfam-backups' ),
+							esc_html( $report['removable']['human'] )
+						);
+					}
+					?>
+				</button>
+				<button type="button" class="dfb-btn dfb-btn-ghost" id="dfb-space-rescan" title="<?php esc_attr_e( 'Look again', 'dadsfam-backups' ); ?>">
+					<span class="dashicons dashicons-update"></span> <?php esc_html_e( 'Check again', 'dadsfam-backups' ); ?>
+				</button>
+				<span class="dfb-space-msg" id="dfb-space-msg" role="status"></span>
+			</div>
+			<p class="dfb-help"><?php esc_html_e( 'Leftovers older than a day are cleared automatically every hour. This button clears anything abandoned for more than ten minutes, and it never touches a real backup — if it finds a finished backup that had dropped off your list, it puts it back instead of deleting it.', 'dadsfam-backups' ); ?></p>
+		</div>
 		<?php
 	}
 
@@ -1388,6 +1516,12 @@ class DadsFam_Backups_Admin {
 	private function tab_settings() {
 		$settings = dadsfam_backups_get_settings();
 		?>
+		<div class="dfb-find" id="dfb-find">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 105.3 14l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0010 2zm0 2a6 6 0 110 12 6 6 0 010-12z"/></svg>
+			<input type="search" id="dfb-find-input" placeholder="<?php esc_attr_e( 'Find a setting… e.g. email, exclude, download link', 'dadsfam-backups' ); ?>" autocomplete="off" />
+		</div>
+		<div class="dfb-find-empty" id="dfb-find-empty" hidden><?php esc_html_e( 'No setting matches that. Try another word.', 'dadsfam-backups' ); ?></div>
+
 		<div class="dfb-card">
 			<h2><?php esc_html_e( 'What to back up by default', 'dadsfam-backups' ); ?></h2>
 			<p class="dfb-muted"><?php esc_html_e( 'These are the defaults for scheduled backups and the dashboard.', 'dadsfam-backups' ); ?></p>
@@ -1460,26 +1594,31 @@ class DadsFam_Backups_Admin {
 			<div class="dfb-grid dfb-grid-2">
 				<div class="dfb-field">
 					<label for="dfb-tick-seconds"><?php esc_html_e( 'Seconds of work per step', 'dadsfam-backups' ); ?></label>
-					<input type="number" id="dfb-tick-seconds" min="5" max="120" step="1" value="<?php echo esc_attr( (int) $settings['tick_seconds'] ); ?>" />
+					<span class="dfb-field-inline"><input type="number" id="dfb-tick-seconds" min="5" max="120" step="1" value="<?php echo esc_attr( (int) $settings['tick_seconds'] ); ?>" /><button type="button" class="dfb-rec" data-target="dfb-tick-seconds" data-value="20"><?php esc_html_e( 'Recommended: 20', 'dadsfam-backups' ); ?></button></span>
+					<p class="dfb-help"><?php esc_html_e( 'A backup is done in short steps so a host cannot time it out. Lower this if your host kills long requests (many shared hosts stop at 30 seconds).', 'dadsfam-backups' ); ?></p>
 				</div>
 				<div class="dfb-field">
 					<label for="dfb-tick-files"><?php esc_html_e( 'Max files per step', 'dadsfam-backups' ); ?></label>
-					<input type="number" id="dfb-tick-files" min="25" max="5000" step="25" value="<?php echo esc_attr( (int) $settings['tick_files'] ); ?>" />
+					<span class="dfb-field-inline"><input type="number" id="dfb-tick-files" min="25" max="5000" step="25" value="<?php echo esc_attr( (int) $settings['tick_files'] ); ?>" /><button type="button" class="dfb-rec" data-target="dfb-tick-files" data-value="500"><?php esc_html_e( 'Recommended: 500', 'dadsfam-backups' ); ?></button></span>
+					<p class="dfb-help"><?php esc_html_e( 'How many files go into the archive before the plugin pauses and starts the next step.', 'dadsfam-backups' ); ?></p>
 				</div>
 				<div class="dfb-field">
 					<label for="dfb-tick-mb"><?php esc_html_e( 'Max MB per step', 'dadsfam-backups' ); ?></label>
-					<input type="number" id="dfb-tick-mb" min="1" step="1" value="<?php echo esc_attr( (int) round( $settings['tick_bytes'] / 1048576 ) ); ?>" />
+					<span class="dfb-field-inline"><input type="number" id="dfb-tick-mb" min="1" step="1" value="<?php echo esc_attr( (int) round( $settings['tick_bytes'] / 1048576 ) ); ?>" /><button type="button" class="dfb-rec" data-target="dfb-tick-mb" data-value="64"><?php esc_html_e( 'Recommended: 64', 'dadsfam-backups' ); ?></button></span>
+					<p class="dfb-help"><?php esc_html_e( 'Same idea, by size. A step stops at whichever of these three limits it hits first.', 'dadsfam-backups' ); ?></p>
 				</div>
 				<div class="dfb-field">
 					<label for="dfb-db-batch"><?php esc_html_e( 'Database rows per batch', 'dadsfam-backups' ); ?></label>
-					<input type="number" id="dfb-db-batch" min="50" max="20000" step="50" value="<?php echo esc_attr( (int) $settings['db_batch'] ); ?>" />
+					<span class="dfb-field-inline"><input type="number" id="dfb-db-batch" min="50" max="20000" step="50" value="<?php echo esc_attr( (int) $settings['db_batch'] ); ?>" /><button type="button" class="dfb-rec" data-target="dfb-db-batch" data-value="2000"><?php esc_html_e( 'Recommended: 2000', 'dadsfam-backups' ); ?></button></span>
+					<p class="dfb-help"><?php esc_html_e( 'How many database rows are read at a time. Lower it if the database export step runs out of memory on a huge table.', 'dadsfam-backups' ); ?></p>
 				</div>
 			</div>
 		</details>
 
-		<div class="dfb-card dfb-save-bar">
-			<button type="button" class="dfb-btn dfb-btn-primary dfb-save-settings"><?php esc_html_e( 'Save settings', 'dadsfam-backups' ); ?></button>
+		<div class="dfb-card dfb-save-bar" id="dfb-save-bar">
+			<span class="dfb-save-hint" id="dfb-save-hint"><?php esc_html_e( 'Changes are only applied when you save.', 'dadsfam-backups' ); ?></span>
 			<span class="dfb-save-status" aria-live="polite"></span>
+			<button type="button" class="dfb-btn dfb-btn-primary dfb-save-settings"><?php esc_html_e( 'Save settings', 'dadsfam-backups' ); ?></button>
 		</div>
 		<?php
 	}

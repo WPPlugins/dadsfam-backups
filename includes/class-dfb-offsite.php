@@ -86,6 +86,7 @@ class DadsFam_Backups_Offsite {
 		add_action( 'init', array( $this, 'pulse' ), 100 );
 		add_action( 'shutdown', array( $this, 'heartbeat' ) );
 		// Housekeeping: sweep stale temp files so the server doesn't fill up.
+		add_action( 'dadsfam_backups_backup_complete', array( 'DadsFam_Backups_Housekeeping', 'forget_scan' ), 98, 0 );
 		add_action( 'dadsfam_backups_backup_complete', array( $this, 'sweep_tmp' ), 99, 0 );
 		add_action( DADSFAM_BACKUPS_CRON_OFFSITE, array( $this, 'sweep_tmp' ), 99, 0 );
 		// The two hooks above only fire when a backup finishes or when off-site
@@ -711,101 +712,19 @@ class DadsFam_Backups_Offsite {
 	}
 
 	/**
-	 * Housekeeping: remove stale files from the backup _tmp staging directory so
-	 * interrupted backups/restores/uploads don't slowly fill the server.
+	 * Sweep leftover temp files.
 	 *
-	 * Safety rules — a temp file is only deleted when BOTH are true:
-	 *   1. It is older than the safe age (default 24h). Any live backup finishes
-	 *      within minutes, so anything a day old is certainly abandoned.
-	 *   2. It is not the encrypted staging copy (.enc) of a backup that is still
-	 *      in the upload queue (those are reused across resume slices).
+	 * Since 1.13.0 the real work lives in DadsFam_Backups_Housekeeping, which
+	 * knows every artefact the plugin can leave behind (not just the top of
+	 * the staging folder) and can tell an interrupted backup from a finished
+	 * one. This wrapper keeps the hook signature and Pro's alias working.
 	 *
-	 * The sweep itself is throttled to run at most once an hour regardless of how
-	 * often it's called, so it's cheap.
+	 * @param bool $manual True when a person asked for it: bypasses the hourly
+	 *                     throttle and uses the shorter age threshold.
+	 * @return array The housekeeping report.
 	 */
-	public function sweep_tmp() {
-		// Throttle: at most once per hour.
-		$last = (int) get_option( 'dadsfam_backups_offsite_sweep_time', 0 );
-		if ( ( time() - $last ) < HOUR_IN_SECONDS ) {
-			return;
-		}
-		update_option( 'dadsfam_backups_offsite_sweep_time', time(), false );
-
-		if ( ! class_exists( 'DadsFam_Backups_Filesystem' ) ) {
-			return;
-		}
-		$tmp = DadsFam_Backups_Filesystem::instance()->tmp_dir();
-		if ( ! is_dir( $tmp ) ) {
-			return;
-		}
-
-		/**
-		 * Age (seconds) above which a temp file is considered abandoned.
-		 *
-		 * @param int $age Default 24 hours.
-		 */
-		$max_age = (int) apply_filters( 'dadsfam_backups_offsite_tmp_max_age', DAY_IN_SECONDS );
-		$now     = time();
-
-		// Which backup IDs still have work queued? Protect their .enc copies even
-		// if (on a slow host) a slice happens to straddle the age cut-off.
-		$active_ids = array();
-		foreach ( (array) $this->queue() as $qid => $qdata ) {
-			$active_ids[ (string) $qid ] = true;
-		}
-
-		$removed = 0;
-		$freed   = 0;
-		foreach ( (array) glob( $tmp . '/*' ) as $path ) {
-			if ( ! is_file( $path ) ) {
-				continue; // Leave subdirectories (e.g. restore_* staging dirs handled elsewhere).
-			}
-			$mtime = @filemtime( $path );
-			if ( ! $mtime || ( $now - $mtime ) < $max_age ) {
-				continue; // Too new to be sure it's abandoned.
-			}
-
-			// Protect the encrypted staging copy of a still-queued backup.
-			$base = basename( $path );
-			if ( '.enc' === substr( $base, -4 ) ) {
-				$skip = false;
-				foreach ( $active_ids as $aid => $_ ) {
-					if ( '' !== $aid && 0 === strpos( $base, $aid ) ) {
-						$skip = true;
-						break;
-					}
-				}
-				if ( $skip ) {
-					continue;
-				}
-			}
-
-			$size = (int) @filesize( $path );
-			if ( @unlink( $path ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
-				++$removed;
-				$freed += $size;
-			}
-		}
-
-		// Also clear abandoned restore/extract staging directories older than age.
-		foreach ( (array) glob( $tmp . '/restore_*', GLOB_ONLYDIR ) as $dir ) {
-			$mtime = @filemtime( $dir );
-			if ( $mtime && ( $now - $mtime ) >= $max_age ) {
-				$this->rrmdir( $dir );
-			}
-		}
-
-		if ( $removed > 0 && class_exists( 'DadsFam_Backups_Logger' ) ) {
-			DadsFam_Backups_Logger::log(
-				sprintf(
-					/* translators: 1: file count 2: human size */
-					__( 'Housekeeping: removed %1$d stale temp file(s), freeing %2$s.', 'dadsfam-backups' ),
-					$removed,
-					class_exists( 'DadsFam_Backups_Filesystem' ) ? DadsFam_Backups_Filesystem::human_size( $freed ) : $freed
-				),
-				'info'
-			);
-		}
+	public function sweep_tmp( $manual = false ) {
+		return DadsFam_Backups_Housekeeping::clean( (bool) $manual );
 	}
 
 	/**

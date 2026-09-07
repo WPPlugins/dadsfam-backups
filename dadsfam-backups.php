@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore and free off-site copies to Google Drive or OneDrive.
- * Version:           1.12.1
+ * Version:           1.13.1
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '1.12.1' );
+define( 'DADSFAM_BACKUPS_VERSION', '1.13.1' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );
@@ -56,6 +56,7 @@ require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-paths.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-upgrade.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-logger.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-filesystem.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-housekeeping.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-database.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-archiver.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-import.php';

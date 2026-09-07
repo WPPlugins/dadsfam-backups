@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.12.1
+Stable tag: 1.13.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,17 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 6. Google Drive and OneDrive built in and free. One click to connect, every backup gets a second home, and you can pull one straight back down even if the original server is gone.
 
 == Changelog ==
+
+= 1.13.1 =
+* Faster: the "Space on your server" figures are remembered for two minutes instead of being rebuilt on every Dashboard load, and cleared the moment a backup finishes, a clean-up runs, a backup is cancelled or deleted, or a restore or import completes — so they are never stale. "Check again" always reads the disk. Checking whether an unlisted archive is complete now reads only the archive's central directory rather than validating every entry, which on a multi-gigabyte file was seconds of work for a yes/no answer.
+
+= 1.13.0 =
+* **Fixed: "Clean up temp files" almost always reported 0 files / 0 B and looked broken.** The button shared an hourly throttle with the automatic sweep, and the code meant to lift that throttle for a manual press cleared an option name left over from an old version — so it never did. If the automatic sweep had run in the past hour, the button returned before touching a single file. On top of that it only removed things older than a day, and only looked at the top level of the staging folder.
+* **Fixed: interrupted backups were invisible and never cleaned up.** A backup that dies mid-archive leaves a zip with no sidecar. The list only shows archives that have one, so that zip — often gigabytes — appeared nowhere, was counted in no figure, and was never removed. It is now found, shown, and clearable.
+* **New: a "Space on your server" card on the Dashboard** that tells you, before you press anything, exactly what this plugin has on the disk: your real backups (never touched), leftovers you can clear, and working files that belong to something running right now. "Show me exactly what is there" lists every item with what it is and how long ago it was last touched. The button says how much it will clear, and afterwards says exactly what it did.
+* **New: recovery instead of deletion.** If clean-up finds a finished backup that had dropped off your list (its sidecar went missing), it puts the backup back rather than deleting it — the archive carries its own metadata, and that is used to rebuild the record.
+* Housekeeping now covers everything the plugin can leave behind — backup working files, off-site staging copies, abandoned restore folders, half-finished imports and cloud downloads, and unexpected leftover folders — and protects anything in use by the running backup, a queued upload, a live restore or a cloud download. A person pressing the button clears anything abandoned for more than ten minutes; the automatic hourly sweep keeps its conservative one-day bar.
+* The "Free up server space" card moved from Pro to here, where it belongs: it is housekeeping every install needs. Pro's button and kill switch now use the same engine.
 
 = 1.12.1 =
 * **Fixed: one backup could send several "backup completed" emails.** On a site whose cron runs often, more than one worker can be waiting its turn when a backup finishes. Each of those had read the job's state before joining the queue, so when the first one finished the job and stood down, the next woke up still believing there was finishing work to do — and did it again. Another retention sweep, another email. One site saw a single backup reported four times in under a minute.
@@ -382,6 +393,12 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.13.1 =
+Same as 1.13.0 (the clean-up fix, interrupted-backup detection and the Space on your server card) with the Dashboard figures memoised so the card costs nothing to draw. Pro 1.8.0 pairs with either.
+
+= 1.13.0 =
+Fixes the clean-up button that kept reporting 0 files / 0 B, finds and clears interrupted backups that were invisible before, and adds a Dashboard card showing exactly what the plugin is using on your server. Update Pro to 1.8.0 alongside this.
 
 = 1.12.1 =
 Fixes a bug where a single backup could send the "backup completed" email several times over, and run its retention sweep more than once, on sites where cron runs frequently. Recommended for everyone.

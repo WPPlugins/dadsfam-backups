@@ -1039,4 +1039,126 @@
 			pollRestore();
 		}
 	});
+
+	/* ── Server space card (1.13.0) ──────────────────────────────────────────
+	 * Scan first so the button says what it will do; clean; then repaint the
+	 * tiles from the server's own figures rather than guessing. */
+	function human(n) {
+		if (n < 1024) { return n + ' B'; }
+		var u = ['KB', 'MB', 'GB', 'TB'], i = -1;
+		do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+		return n.toFixed(n >= 10 || i === 0 ? 0 : 1) + ' ' + u[i];
+	}
+	function paintSpace(r) {
+		if (!r) { return; }
+		var tidy = r.removable.count === 0 && r.recoverable === 0;
+		$('#dfb-space-backups').text(r.backups.human);
+		$('#dfb-space-removable').text(r.removable.human);
+		$('#dfb-space-inuse').text(r.in_use.human);
+		$('#dfb-space-removable-label').text(r.removable.count === 1 ? '1 leftover you can clear' : r.removable.count + ' leftovers you can clear');
+		$('#dfb-space-inuse-label').text(r.in_use.count === 1 ? '1 working file in use right now' : r.in_use.count + ' working files in use right now');
+		$('#dfb-space-verdict').toggleClass('is-tidy', tidy).toggleClass('is-messy', !tidy).text(tidy ? '✓ All tidy' : 'Leftovers found');
+		$('#dfb-space-tiles .dfb-space-tile').eq(1).toggleClass('is-warn', r.removable.count > 0);
+		var $btn = $('#dfb-space-clean');
+		$btn.prop('disabled', tidy)
+			.toggleClass('dfb-btn-primary', !tidy).toggleClass('dfb-btn-secondary', tidy)
+			.html('<span class="dashicons dashicons-trash"></span> ' + (tidy ? 'Nothing to clean up' : 'Clear ' + r.removable.human + ' of leftovers now'));
+		var $list = $('#dfb-space-list');
+		if ($list.length) {
+			$list.empty();
+			$.each(r.items || [], function (_, it) {
+				var cls = it.recover ? 'is-recover' : (it.removable ? 'is-removable' : 'is-kept');
+				var ico = it.recover ? '↩' : (it.removable ? '🗑' : '🔒');
+				var meta = it.human + (it.age ? ' · last touched ' + it.age + ' ago' : '') + (it.why ? ' · ' + it.why : '');
+				$list.append($('<li>').addClass(cls)
+					.append($('<span class="dfb-space-list__icon" aria-hidden="true">').text(ico))
+					.append($('<span class="dfb-space-list__what">').append($('<strong>').text(it.label)).append(' ').append($('<code>').text(it.name)))
+					.append($('<span class="dfb-space-list__meta">').text(meta)));
+			});
+			$('#dfb-space-details').toggle((r.items || []).length > 0);
+		}
+	}
+	$(document).on('click', '#dfb-space-rescan', function () {
+		var $b = $(this), $msg = $('#dfb-space-msg');
+		$b.prop('disabled', true); $msg.text('Checking…').attr('class', 'dfb-space-msg is-busy');
+		post('dadsfam_backups_space_scan').done(function (res) {
+			if (res && res.success) { paintSpace(res.data); $msg.text('Up to date.').attr('class', 'dfb-space-msg is-ok'); }
+			else { $msg.text('Could not check. Try again.').attr('class', 'dfb-space-msg is-err'); }
+		}).fail(function () { $msg.text('Could not reach the server.').attr('class', 'dfb-space-msg is-err'); })
+		  .always(function () { $b.prop('disabled', false); });
+	});
+	$(document).on('click', '#dfb-space-clean', function () {
+		var $b = $(this), $msg = $('#dfb-space-msg'), label = $b.html();
+		$b.prop('disabled', true).html('<span class="dashicons dashicons-update dfb-spin"></span> Clearing…');
+		$msg.text('').attr('class', 'dfb-space-msg');
+		post('dadsfam_backups_space_clean').done(function (res) {
+			if (res && res.success) {
+				paintSpace(res.data.report);
+				$msg.text(res.data.message).attr('class', 'dfb-space-msg is-ok');
+			} else {
+				$b.prop('disabled', false).html(label);
+				$msg.text((res && res.data && res.data.message) || 'Clean-up failed.').attr('class', 'dfb-space-msg is-err');
+			}
+		}).fail(function () {
+			$b.prop('disabled', false).html(label);
+			$msg.text('Could not reach the server. Nothing was changed.').attr('class', 'dfb-space-msg is-err');
+		});
+	});
+
+	/* ── Settings helpers (1.13.0): find a setting, recommended chips, unsaved bar ── */
+	$(function () {
+		var $find = $('#dfb-find-input');
+		if ($find.length) {
+			var $rows = $('.dfb-field, .dfb-field-toggle, .dfb-set');
+			$rows.each(function () { this.setAttribute('data-dfb-text', $(this).text().toLowerCase().replace(/\s+/g, ' ')); });
+			var run = function () {
+				var q = ($find.val() || '').toLowerCase().trim();
+				if (!q) {
+					$rows.show(); $('.dfb-card, details.dfb-advanced').show(); $('details.dfb-advanced').prop('open', false);
+					$('#dfb-find-empty').prop('hidden', true); return;
+				}
+				var words = q.split(/\s+/), shown = 0;
+				$rows.each(function () {
+					var t = this.getAttribute('data-dfb-text') || '';
+					var ok = words.every(function (w) { return t.indexOf(w) !== -1; });
+					$(this).toggle(ok); if (ok) { shown++; }
+				});
+				$('.dfb-card, details.dfb-advanced').each(function () {
+					if ($(this).is('#dfb-save-bar')) { return; }
+					// A container hidden by the previous search, or a collapsed
+					// <details>, hides its rows — so :visible would lie. Show and
+					// open it first, measure, then decide.
+					$(this).show();
+					if ($(this).is('details')) { this.open = true; }
+					var any = $(this).find('.dfb-field:visible, .dfb-field-toggle:visible, .dfb-set:visible').length > 0;
+					$(this).toggle(any);
+					if ($(this).is('details')) { this.open = any; }
+				});
+				$('#dfb-find-empty').prop('hidden', shown > 0);
+			};
+			$find.on('input', run).on('keydown', function (e) { if (e.key === 'Escape') { $find.val(''); run(); } });
+		}
+
+		$(document).on('click', '.dfb-rec', function () {
+			var $i = $('#' + $(this).data('target'));
+			if (!$i.length) { return; }
+			$i.val($(this).data('value')).trigger('change').addClass('dfb-flash');
+			setTimeout(function () { $i.removeClass('dfb-flash'); }, 700);
+		});
+
+		var $bar = $('#dfb-save-bar');
+		if ($bar.length) {
+			var dirty = false, idle = $('#dfb-save-hint').text();
+			$(document).on('change input', '.dfb-wrap input, .dfb-wrap select, .dfb-wrap textarea', function (e) {
+				if (dirty || e.target.id === 'dfb-find-input') { return; }
+				dirty = true;
+				$bar.addClass('is-dirty');
+				$('#dfb-save-hint').text('● ' + (i18n.unsaved || 'You have unsaved changes'));
+				window.onbeforeunload = function () { return true; };
+			});
+			$(document).on('click', '.dfb-save-settings', function () {
+				dirty = false; $bar.removeClass('is-dirty'); $('#dfb-save-hint').text(idle); window.onbeforeunload = null;
+			});
+		}
+	});
 })(jQuery);

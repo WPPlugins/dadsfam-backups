@@ -53,6 +53,8 @@ class DadsFam_Backups_Ajax {
 			'dadsfam_backups_import_finalize' => 'import_finalize',
 			'dadsfam_backups_import_abort'   => 'import_abort',
 			'dadsfam_backups_scan_server'    => 'scan_server',
+			'dadsfam_backups_space_scan'     => 'space_scan',
+			'dadsfam_backups_space_clean'    => 'space_clean',
 		);
 		foreach ( $map as $action => $method ) {
 			add_action( 'wp_ajax_' . $action, array( $this, $method ) );
@@ -128,6 +130,7 @@ class DadsFam_Backups_Ajax {
 	 */
 	public function cancel_backup() {
 		$this->guard();
+		DadsFam_Backups_Housekeeping::forget_scan();
 		DadsFam_Backups_Engine::instance()->cancel();
 		wp_send_json_success( array( 'message' => __( 'Backup cancelled.', 'dadsfam-backups' ) ) );
 	}
@@ -137,6 +140,7 @@ class DadsFam_Backups_Ajax {
 	 */
 	public function delete_backup() {
 		$this->guard();
+		DadsFam_Backups_Housekeeping::forget_scan();
 		$id = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
 		if ( '' === $id ) {
 			wp_send_json_error( array( 'message' => __( 'Missing backup ID.', 'dadsfam-backups' ) ) );
@@ -237,6 +241,7 @@ class DadsFam_Backups_Ajax {
 	 */
 	public function cancel_restore() {
 		$this->guard();
+		DadsFam_Backups_Housekeeping::forget_scan();
 		DadsFam_Backups_Restore::instance()->cancel();
 		wp_send_json_success( array( 'message' => __( 'Restore cancelled.', 'dadsfam-backups' ) ) );
 	}
@@ -248,6 +253,123 @@ class DadsFam_Backups_Ajax {
 		$this->guard();
 		DadsFam_Backups_Logger::clear();
 		wp_send_json_success( array( 'message' => __( 'Log cleared.', 'dadsfam-backups' ) ) );
+	}
+
+	/**
+	 * What is this plugin using on the server, and how much of it is leftover
+	 * that housekeeping can remove? Read-only; drives the Server space card so
+	 * the button is never a mystery.
+	 */
+	public function space_scan() {
+		$this->guard();
+		// "Check again" means look at the disk, not the memoised figures.
+		DadsFam_Backups_Housekeeping::forget_scan();
+		wp_send_json_success( self::space_report() );
+	}
+
+	/**
+	 * Clean up leftovers now (Server space → "Clean up now").
+	 *
+	 * Runs housekeeping in manual mode: the hourly throttle is bypassed (the
+	 * automatic sweep and this button used to share it, which is why the
+	 * button so often reported 0 files / 0 B) and anything abandoned for
+	 * more than ten minutes is fair game, not only things older than a day.
+	 * Real backups are never touched, and a complete archive that had lost
+	 * its sidecar is put back in the list rather than deleted.
+	 */
+	public function space_clean() {
+		$this->guard();
+		$result = DadsFam_Backups_Housekeeping::clean( true );
+
+		$fs   = DadsFam_Backups_Filesystem::instance();
+		$msg  = '';
+		if ( $result['removed'] > 0 ) {
+			$msg = sprintf(
+				/* translators: 1: human size, 2: file count */
+				_n( 'Cleared %1$s — %2$d leftover removed.', 'Cleared %1$s — %2$d leftovers removed.', $result['removed'], 'dadsfam-backups' ),
+				DadsFam_Backups_Filesystem::human_size( $result['bytes'] ),
+				$result['removed']
+			);
+		} else {
+			$msg = __( 'Nothing to clear — no leftovers found. Your backups are untouched.', 'dadsfam-backups' );
+		}
+		if ( $result['recovered'] > 0 ) {
+			$msg .= ' ' . sprintf(
+				/* translators: %d: number of archives */
+				_n( '%d complete backup that was missing from your list has been put back.', '%d complete backups that were missing from your list have been put back.', $result['recovered'], 'dadsfam-backups' ),
+				$result['recovered']
+			);
+		}
+		if ( ! empty( $result['kept'] ) ) {
+			$msg .= ' ' . sprintf(
+				/* translators: %d: number of items */
+				_n( '%d item was left alone because it is still in use.', '%d items were left alone because they are still in use.', count( $result['kept'] ), 'dadsfam-backups' ),
+				count( $result['kept'] )
+			);
+		}
+
+		wp_send_json_success(
+			array(
+				'message' => $msg,
+				'result'  => $result,
+				'report'  => self::space_report(),
+			)
+		);
+	}
+
+	/**
+	 * The figures behind the Server space card.
+	 *
+	 * @return array
+	 */
+	public static function space_report() {
+		$fs      = DadsFam_Backups_Filesystem::instance();
+		$backups = $fs->list_backups();
+		$bk_n    = 0;
+		$bk_b    = 0;
+		foreach ( $backups as $b ) {
+			if ( ! empty( $b['exists'] ) ) {
+				++$bk_n;
+				$bk_b += (int) ( $b['size'] ?? 0 );
+			}
+		}
+		$scan = DadsFam_Backups_Housekeeping::scan( true );
+		$free = @disk_free_space( $fs->dir() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- unavailable on some hosts; false is handled.
+
+		return array(
+			'backups'          => array(
+				'count' => $bk_n,
+				'bytes' => $bk_b,
+				'human' => DadsFam_Backups_Filesystem::human_size( $bk_b ),
+			),
+			'removable'        => array(
+				'count' => (int) $scan['removable_count'],
+				'bytes' => (int) $scan['removable_bytes'],
+				'human' => DadsFam_Backups_Filesystem::human_size( (int) $scan['removable_bytes'] ),
+			),
+			'in_use'           => array(
+				'count' => (int) $scan['kept_count'],
+				'bytes' => (int) $scan['kept_bytes'],
+				'human' => DadsFam_Backups_Filesystem::human_size( (int) $scan['kept_bytes'] ),
+			),
+			'recoverable'      => (int) $scan['recoverable'],
+			'items'            => array_map(
+				static function ( $it ) {
+					return array(
+						'name'      => $it['name'],
+						'label'     => $it['label'],
+						'human'     => DadsFam_Backups_Filesystem::human_size( (int) $it['bytes'] ),
+						'age'       => $it['age'] > 0 ? human_time_diff( time() - $it['age'], time() ) : '',
+						'removable' => (bool) $it['removable'],
+						'recover'   => 'recover' === $it['kind'],
+						'why'       => $it['why'],
+					);
+				},
+				$scan['items']
+			),
+			'disk_free'        => false === $free ? null : (int) $free,
+			'disk_free_human'  => false === $free ? '' : DadsFam_Backups_Filesystem::human_size( (int) $free ),
+		);
 	}
 
 	/**
@@ -391,6 +513,7 @@ class DadsFam_Backups_Ajax {
 	 */
 	public function import_finalize() {
 		$this->guard();
+		DadsFam_Backups_Housekeeping::forget_scan();
 		$uid = isset( $_POST['upload_id'] ) ? sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) : '';
 		$res = DadsFam_Backups_Import::instance()->finalize( $uid );
 		if ( is_wp_error( $res ) ) {
