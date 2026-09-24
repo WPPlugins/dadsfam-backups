@@ -131,6 +131,7 @@ class DadsFam_Backups_Tools_Admin {
 		if ( empty( $sets ) ) {
 			return;
 		}
+		$converted = DadsFam_Backups_Updraft::converted_sets();
 		?>
 		<div class="dfb-card dfb-updraft-card" id="dfb-updraft">
 			<h2><span class="dashicons dashicons-randomize" aria-hidden="true"></span> <?php esc_html_e( 'UpdraftPlus backups on this site', 'dadsfam-backups' ); ?></h2>
@@ -142,7 +143,13 @@ class DadsFam_Backups_Tools_Admin {
 						<td><strong><?php echo esc_html( $set['created_label'] ); ?></strong></td>
 						<td><span class="dfb-chips"><?php foreach ( $set['parts'] as $p ) : ?><span class="dfb-chip"><?php echo esc_html( 'db' === $p ? __( 'Database', 'dadsfam-backups' ) : ucfirst( $p ) ); ?></span><?php endforeach; ?></span></td>
 						<td><?php echo esc_html( $set['size'] ); ?></td>
-						<td class="dfb-col-actions"><button type="button" class="dfb-btn dfb-btn-secondary dfb-btn-small dfb-updraft-go" data-set="<?php echo esc_attr( $set['nonce'] ); ?>"><?php esc_html_e( 'Convert', 'dadsfam-backups' ); ?></button></td>
+						<td class="dfb-col-actions">
+							<?php if ( isset( $converted[ $set['nonce'] ] ) ) : ?>
+								<span class="dfb-badge dfb-badge-success" title="<?php esc_attr_e( 'This backup is already in Your backups. Delete that copy to convert it again.', 'dadsfam-backups' ); ?>"><?php esc_html_e( 'Converted', 'dadsfam-backups' ); ?></span>
+							<?php else : ?>
+								<button type="button" class="dfb-btn dfb-btn-secondary dfb-btn-small dfb-updraft-go" data-set="<?php echo esc_attr( $set['nonce'] ); ?>"><?php esc_html_e( 'Convert', 'dadsfam-backups' ); ?></button>
+							<?php endif; ?>
+						</td>
 					</tr>
 				<?php endforeach; ?>
 				</tbody>

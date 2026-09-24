@@ -133,6 +133,22 @@ class DadsFam_Backups_Updraft {
 	}
 
 	/**
+	 * UpdraftPlus sets that already have a DadsFam copy here, by set id. A set
+	 * whose copy has been deleted can be converted again (1.15.3).
+	 *
+	 * @return array Set id => DadsFam backup id.
+	 */
+	public static function converted_sets() {
+		$out = array();
+		foreach ( DadsFam_Backups_Filesystem::instance()->list_backups() as $id => $meta ) {
+			if ( ! empty( $meta['source_set'] ) && isset( $meta['converted_from'] ) && 'UpdraftPlus' === $meta['converted_from'] ) {
+				$out[ (string) $meta['source_set'] ] = (string) $id;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Start converting a set.
 	 *
 	 * @param string $nonce The set's 12-character id.
@@ -149,6 +165,11 @@ class DadsFam_Backups_Updraft {
 		}
 		if ( ! $set ) {
 			return new WP_Error( 'dadsfam_backups_updraft', __( 'That UpdraftPlus backup could not be found in wp-content/updraft.', 'dadsfam-backups' ) );
+		}
+		// A second copy of the same backup only uses up disk space (1.15.3).
+		$converted = self::converted_sets();
+		if ( isset( $converted[ $nonce ] ) ) {
+			return new WP_Error( 'dadsfam_backups_updraft', __( 'This UpdraftPlus backup has already been converted: it is in Your backups. To convert it again, delete that copy first.', 'dadsfam-backups' ) );
 		}
 		$busy = DadsFam_Backups_Transfer::busy();
 		if ( $busy ) {

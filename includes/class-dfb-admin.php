@@ -1354,14 +1354,27 @@ class DadsFam_Backups_Admin {
 									<?php DadsFam_Backups_Protect_Admin::row_note( $id, $meta ); ?>
 									<span class="dfb-row-sub">
 										<?php
-										echo esc_html(
+										// The row count only where it is known: a converted
+										// UpdraftPlus backup has its database but no count,
+										// and "0 DB rows" read as an empty database (1.15.3).
+										$dfb_sub = array(
 											sprintf(
-												/* translators: 1: file count, 2: db rows */
-												__( '%1$s files · %2$s DB rows', 'dadsfam-backups' ),
-												number_format_i18n( isset( $meta['file_count'] ) ? $meta['file_count'] : 0 ),
-												number_format_i18n( isset( $meta['db_rows'] ) ? $meta['db_rows'] : 0 )
-											)
+												/* translators: %s: number of files */
+												__( '%s files', 'dadsfam-backups' ),
+												number_format_i18n( isset( $meta['file_count'] ) ? $meta['file_count'] : 0 )
+											),
 										);
+										if ( ! empty( $meta['db_rows'] ) ) {
+											$dfb_sub[] = sprintf(
+												/* translators: %s: number of database rows */
+												__( '%s DB rows', 'dadsfam-backups' ),
+												number_format_i18n( $meta['db_rows'] )
+											);
+										}
+										if ( isset( $meta['converted_from'] ) && 'UpdraftPlus' === $meta['converted_from'] ) {
+											$dfb_sub[] = __( 'converted from UpdraftPlus', 'dadsfam-backups' );
+										}
+										echo esc_html( implode( ' · ', $dfb_sub ) );
 										?>
 									</span>
 								</td>
