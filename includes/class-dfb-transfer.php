@@ -303,7 +303,7 @@ class DadsFam_Backups_Transfer {
 			);
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 120 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- some hosts disable it; the budget below still holds.
+			@set_time_limit( 120 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged -- one transfer slice may need longer than the default; some hosts refuse, and the budget below still holds.
 		}
 		$wall     = (int) ini_get( 'max_execution_time' );
 		$budget   = $wall > 0 ? max( 8, min( 20, (int) floor( $wall * 0.45 ) ) ) : 20;

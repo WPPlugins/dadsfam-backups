@@ -1133,7 +1133,7 @@ class DadsFam_Backups_Offsite {
 			array(
 				'timeout'   => 0.01,
 				'blocking'  => false,
-				'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
+				'sslverify' => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core's own filter, applied exactly as core applies it to loopback requests.
 				'headers'   => array( 'Cache-Control' => 'no-cache' ),
 				'body'      => array(
 					'action' => 'dadsfam_backups_offsite_worker',
@@ -1199,7 +1199,7 @@ class DadsFam_Backups_Offsite {
 			array(
 				'timeout'   => 0.01,
 				'blocking'  => false,
-				'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
+				'sslverify' => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core's own filter, applied exactly as core applies it to loopback requests.
 				'headers'   => array( 'Cache-Control' => 'no-cache' ),
 			)
 		);

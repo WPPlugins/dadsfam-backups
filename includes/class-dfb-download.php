@@ -192,7 +192,7 @@ class DadsFam_Backups_Download {
 
 		// Ask caching layers not to cache this response.
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-			define( 'DONOTCACHEPAGE', true );
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the standard constant caching plugins read; it only works under this exact name.
 		}
 
 		if ( '' === $token ) {

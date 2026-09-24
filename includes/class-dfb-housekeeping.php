@@ -93,10 +93,11 @@ class DadsFam_Backups_Housekeeping {
 		$fs      = DadsFam_Backups_Filesystem::instance();
 		$dir     = $fs->dir();
 		$tmp     = $fs->tmp_dir();
-		$min_age = (int) apply_filters(
-			$manual ? 'dadsfam_backups_housekeeping_manual_age' : 'dadsfam_backups_offsite_tmp_max_age',
-			$manual ? self::MANUAL_MIN_AGE : self::AUTO_MIN_AGE
-		);
+		if ( $manual ) {
+			$min_age = (int) apply_filters( 'dadsfam_backups_housekeeping_manual_age', self::MANUAL_MIN_AGE );
+		} else {
+			$min_age = (int) apply_filters( 'dadsfam_backups_offsite_tmp_max_age', self::AUTO_MIN_AGE );
+		}
 		$now     = time();
 		$active  = self::active_ids();
 		$items   = array();

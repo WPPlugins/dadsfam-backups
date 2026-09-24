@@ -672,7 +672,7 @@ class DadsFam_Backups_Restore {
 		// fresh request/connection).
 		$charset = isset( $job['db_charset'] ) && '' !== $job['db_charset'] ? $job['db_charset'] : 'utf8mb4';
 		if ( preg_match( '/^[a-zA-Z0-9_]+$/', $charset ) ) {
-			$wpdb->query( 'SET NAMES ' . $charset );
+			$wpdb->query( 'SET NAMES ' . esc_sql( $charset ) );
 		}
 
 		while ( $this->time_left() ) {
@@ -708,7 +708,7 @@ class DadsFam_Backups_Restore {
 					if ( $migrate ) {
 						$stmt = $this->rewrite_prefix( $stmt, $job['prefix_from'], $job['prefix_to'] );
 					}
-					$ok = $wpdb->query( $stmt );
+					$ok = $wpdb->query( $stmt ); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- replaying the site's own backup: each statement runs exactly as the backup recorded it.
 					if ( false === $ok && '' !== $wpdb->last_error ) {
 						$job['db_errors']++;
 						if ( $job['db_errors'] <= 10 && class_exists( 'DadsFam_Backups_Logger' ) ) {
@@ -743,7 +743,7 @@ class DadsFam_Backups_Restore {
 			if ( $migrate ) {
 				$stmt = $this->rewrite_prefix( $stmt, $job['prefix_from'], $job['prefix_to'] );
 			}
-			$wpdb->query( $stmt );
+			$wpdb->query( $stmt ); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- replaying the site's own backup: each statement runs exactly as the backup recorded it.
 			$wpdb->flush();
 			$buffer      = '';
 			$safe_offset = ftell( $fh );
@@ -839,8 +839,8 @@ class DadsFam_Backups_Restore {
 		global $wpdb;
 		$to   = isset( $job['prefix_to'] ) ? $job['prefix_to'] : $wpdb->prefix;
 		$from = isset( $job['prefix_from'] ) ? $job['prefix_from'] : '';
-		$opt  = $to . 'options';
-		$um   = $to . 'usermeta';
+		$opt  = esc_sql( $to . 'options' );
+		$um   = esc_sql( $to . 'usermeta' );
 
 		// 1) Remap prefix-keyed entries (e.g. {prefix}capabilities, {prefix}user_roles)
 		//    so users keep their roles after a prefix change.
@@ -1008,7 +1008,7 @@ class DadsFam_Backups_Restore {
 		$batch  = 200;
 
 		while ( $this->time_left() && $job['sr_ti'] < $count ) {
-			$table = $tables[ $job['sr_ti'] ];
+			$table = esc_sql( $tables[ $job['sr_ti'] ] );
 			$pk    = $this->primary_key( $table );
 			if ( '' === $pk ) {
 				// No single-column primary key (e.g. term_relationships) — its
@@ -1084,7 +1084,7 @@ class DadsFam_Backups_Restore {
 	 */
 	private function primary_key( $table ) {
 		global $wpdb;
-		$keys = $wpdb->get_results( "SHOW KEYS FROM `{$table}` WHERE Key_name = 'PRIMARY'", ARRAY_A );
+		$keys = $wpdb->get_results( 'SHOW KEYS FROM `' . esc_sql( $table ) . "` WHERE Key_name = 'PRIMARY'", ARRAY_A );
 		if ( is_array( $keys ) && 1 === count( $keys ) && isset( $keys[0]['Column_name'] ) ) {
 			return (string) $keys[0]['Column_name'];
 		}
@@ -1591,7 +1591,7 @@ class DadsFam_Backups_Restore {
 			return;
 		}
 		global $wpdb;
-		$opt = $wpdb->prefix . 'options';
+		$opt = esc_sql( $wpdb->prefix . 'options' );
 
 		if ( ! empty( $job['from_home'] ) && ! empty( $job['to_home'] ) && $job['from_home'] !== $job['to_home'] ) {
 			DadsFam_Backups_Logger::log(

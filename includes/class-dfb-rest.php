@@ -646,15 +646,15 @@ class DadsFam_Backups_REST {
 			);
 		}
 
+		if ( ! empty( $result['ok'] ) ) {
+			/* translators: 1: backup id, 2: username */
+			$message = __( 'Backup %1$s passed verification via the REST API (by %2$s).', 'dadsfam-backups' );
+		} else {
+			/* translators: 1: backup id, 2: username */
+			$message = __( 'Backup %1$s FAILED verification via the REST API (by %2$s).', 'dadsfam-backups' );
+		}
 		DadsFam_Backups_Logger::log(
-			sprintf(
-				/* translators: 1: backup id, 2: username */
-				! empty( $result['ok'] )
-					? __( 'Backup %1$s passed verification via the REST API (by %2$s).', 'dadsfam-backups' )
-					: __( 'Backup %1$s FAILED verification via the REST API (by %2$s).', 'dadsfam-backups' ),
-				$id,
-				$this->actor()
-			),
+			sprintf( $message, $id, $this->actor() ),
 			! empty( $result['ok'] ) ? 'success' : 'error'
 		);
 

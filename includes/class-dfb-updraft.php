@@ -255,7 +255,7 @@ class DadsFam_Backups_Updraft {
 			);
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 120 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- some hosts disable it; the budget below still holds.
+			@set_time_limit( 120 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged -- one conversion slice may need longer than the default; some hosts refuse, and the budget below still holds.
 		}
 		$wall     = (int) ini_get( 'max_execution_time' );
 		$deadline = microtime( true ) + ( $wall > 0 ? max( 8, min( 20, (int) floor( $wall * 0.45 ) ) ) : 20 );
@@ -269,7 +269,7 @@ class DadsFam_Backups_Updraft {
 				$file = $job['files'][ $job['fi'] ];
 				$src  = self::folder() . '/' . $file['name'];
 				if ( ! is_file( $src ) ) {
-					throw new Exception( sprintf( /* translators: %s: file name */ __( '%s has disappeared from wp-content/updraft.', 'dadsfam-backups' ), $file['name'] ) );
+					throw new Exception( esc_html( sprintf( /* translators: %s: file name */ __( '%s has disappeared from wp-content/updraft.', 'dadsfam-backups' ), $file['name'] ) ) );
 				}
 				$finished = 'db' === $file['entity'] ? self::step_db( $job, $src, $deadline ) : self::step_zip( $job, $src, $file['entity'], $deadline );
 				if ( $finished ) {
@@ -284,11 +284,14 @@ class DadsFam_Backups_Updraft {
 			}
 		} catch ( \Throwable $e ) {
 			self::cancel();
-			DadsFam_Backups_Logger::log( __( 'UpdraftPlus conversion stopped: ', 'dadsfam-backups' ) . $e->getMessage(), 'error' );
+			// Messages are escaped where they are thrown; the log and the screen
+			// both show plain text, so turn entities back into characters here.
+			$reason = wp_specialchars_decode( $e->getMessage(), ENT_QUOTES );
+			DadsFam_Backups_Logger::log( __( 'UpdraftPlus conversion stopped: ', 'dadsfam-backups' ) . $reason, 'error' );
 			return array(
 				'done'    => true,
 				'error'   => true,
-				'message' => $e->getMessage() . ' ' . __( 'Nothing was added, and the UpdraftPlus files are untouched.', 'dadsfam-backups' ),
+				'message' => $reason . ' ' . __( 'Nothing was added, and the UpdraftPlus files are untouched.', 'dadsfam-backups' ),
 			);
 		}
 		update_option( self::JOB, $job, false );
@@ -307,17 +310,17 @@ class DadsFam_Backups_Updraft {
 	private static function step_db( array &$job, $src, $deadline ) {
 		$gz = gzopen( $src, 'rb' );
 		if ( ! $gz ) {
-			throw new Exception( __( 'The UpdraftPlus database file could not be opened. It may be encrypted, which cannot be converted.', 'dadsfam-backups' ) );
+			throw new Exception( esc_html__( 'The UpdraftPlus database file could not be opened. It may be encrypted, which cannot be converted.', 'dadsfam-backups' ) );
 		}
 		if ( $job['db_off'] > 0 && 0 !== gzseek( $gz, (int) $job['db_off'] ) ) {
 			gzclose( $gz );
-			throw new Exception( __( 'The UpdraftPlus database file could not be read back to where the conversion stopped.', 'dadsfam-backups' ) );
+			throw new Exception( esc_html__( 'The UpdraftPlus database file could not be read back to where the conversion stopped.', 'dadsfam-backups' ) );
 		}
 		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streaming a large file in pieces.
 		$out = fopen( $job['sql'], 'cb' );
 		if ( ! $out ) {
 			gzclose( $gz );
-			throw new Exception( __( 'Could not write to the backups folder.', 'dadsfam-backups' ) );
+			throw new Exception( esc_html__( 'Could not write to the backups folder.', 'dadsfam-backups' ) );
 		}
 		// Drop anything written after the last saved point, then carry on.
 		ftruncate( $out, (int) $job['db_len'] );
@@ -349,7 +352,7 @@ class DadsFam_Backups_Updraft {
 			if ( false === fwrite( $out, $line ) ) {
 				fclose( $out );
 				gzclose( $gz );
-				throw new Exception( __( 'Could not write the database. The disk may be full.', 'dadsfam-backups' ) );
+				throw new Exception( esc_html__( 'Could not write the database. The disk may be full.', 'dadsfam-backups' ) );
 			}
 			$job['in_stmt'] = ';' !== substr( rtrim( $line ), -1 );
 			if ( 0 === ( ++$lines % 500 ) ) {
@@ -368,7 +371,7 @@ class DadsFam_Backups_Updraft {
 		// phpcs:enable
 
 		if ( ! empty( $job['header']['multisite'] ) ) {
-			throw new Exception( __( 'This is a multisite UpdraftPlus backup, which cannot be converted.', 'dadsfam-backups' ) );
+			throw new Exception( esc_html__( 'This is a multisite UpdraftPlus backup, which cannot be converted.', 'dadsfam-backups' ) );
 		}
 		if ( ! $done ) {
 			return false;
@@ -376,7 +379,7 @@ class DadsFam_Backups_Updraft {
 
 		$archiver = new DadsFam_Backups_Archiver();
 		if ( ! $archiver->add_file( DadsFam_Backups_Import::instance()->part_file( $job['uid'] ), $job['sql'], 'database/db.sql' ) ) {
-			throw new Exception( __( 'Could not add the database to the new backup.', 'dadsfam-backups' ) );
+			throw new Exception( esc_html__( 'Could not add the database to the new backup.', 'dadsfam-backups' ) );
 		}
 		wp_delete_file( $job['sql'] );
 		$job['comp']['database'] = true;
@@ -447,7 +450,7 @@ class DadsFam_Backups_Updraft {
 	private static function step_zip( array &$job, $src, $entity, $deadline ) {
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $src, defined( 'ZipArchive::RDONLY' ) ? ZipArchive::RDONLY : 0 ) ) {
-			throw new Exception( sprintf( /* translators: %s: file name */ __( '%s could not be opened. It may be damaged or encrypted.', 'dadsfam-backups' ), basename( $src ) ) );
+			throw new Exception( esc_html( sprintf( /* translators: %s: file name */ __( '%s could not be opened. It may be damaged or encrypted.', 'dadsfam-backups' ), basename( $src ) ) ) );
 		}
 		if ( '' === $job['map'] ) {
 			$job['map'] = self::prefix_for( $entity, $zip );
@@ -499,7 +502,7 @@ class DadsFam_Backups_Updraft {
 			if ( ! $out ) {
 				fclose( $in );
 				$zip->close();
-				throw new Exception( __( 'Could not write to the backups folder.', 'dadsfam-backups' ) );
+				throw new Exception( esc_html__( 'Could not write to the backups folder.', 'dadsfam-backups' ) );
 			}
 			$copied = stream_copy_to_stream( $in, $out );
 			fclose( $in );
@@ -549,7 +552,7 @@ class DadsFam_Backups_Updraft {
 			wp_delete_file( $f['real'] );
 		}
 		if ( empty( $result['ok'] ) ) {
-			throw new Exception( __( 'Could not write the new backup. The disk may be full.', 'dadsfam-backups' ) );
+			throw new Exception( esc_html__( 'Could not write the new backup. The disk may be full.', 'dadsfam-backups' ) );
 		}
 		$job['added']  += (int) $result['added'];
 		$job['skipped'] += count( (array) $result['skipped'] );

@@ -2,12 +2,12 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DadsFam Backups 1.15.3\n"
+"Project-Id-Version: DadsFam Backups 1.15.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dadsfam-backups\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-24 07:28+0000\n"
+"POT-Creation-Date: 2026-09-24 07:52+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1046,7 +1046,7 @@ msgstr ""
 msgid "Leftovers older than a day are cleared automatically every hour. This button clears anything abandoned for more than ten minutes, and it never touches a real backup — if it finds a finished backup that had dropped off your list, it puts it back instead of deleting it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1262 includes/class-dfb-housekeeping.php:136
+#: includes/class-dfb-admin.php:1262 includes/class-dfb-housekeeping.php:137
 msgid "Restore in progress"
 msgstr ""
 
@@ -2579,121 +2579,121 @@ msgstr ""
 msgid "[%1$s] Weekly backup report: %2$s"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:136
+#: includes/class-dfb-housekeeping.php:137
 msgid "a restore is using it right now"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:138
+#: includes/class-dfb-housekeeping.php:139
 msgid "Restore staging folder"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:138 includes/class-dfb-housekeeping.php:183 includes/class-dfb-housekeeping.php:196 includes/class-dfb-housekeeping.php:209 includes/class-dfb-housekeeping.php:226
+#: includes/class-dfb-housekeeping.php:139 includes/class-dfb-housekeeping.php:184 includes/class-dfb-housekeeping.php:197 includes/class-dfb-housekeeping.php:210 includes/class-dfb-housekeeping.php:227
 msgid "still being written to"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:140
+#: includes/class-dfb-housekeeping.php:141
 msgid "Abandoned restore staging folder"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:166 includes/class-dfb-housekeeping.php:222
+#: includes/class-dfb-housekeeping.php:167 includes/class-dfb-housekeeping.php:223
 msgid "Backup in progress"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:166
+#: includes/class-dfb-housekeeping.php:167
 msgid "the running backup is using it"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:178
+#: includes/class-dfb-housekeeping.php:179
 msgid "Off-site upload in progress"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:178
+#: includes/class-dfb-housekeeping.php:179
 msgid "still queued to upload"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:196
+#: includes/class-dfb-housekeeping.php:197
 msgid "Working folder"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:198
+#: includes/class-dfb-housekeeping.php:199
 msgid "Leftover working folder"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:207
+#: includes/class-dfb-housekeeping.php:208
 msgid "Cloud download in progress"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:207
+#: includes/class-dfb-housekeeping.php:208
 msgid "a cloud restore is downloading it"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:209 includes/class-dfb-housekeeping.php:514
+#: includes/class-dfb-housekeeping.php:210 includes/class-dfb-housekeeping.php:515
 msgid "Partial download"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:211 includes/class-dfb-housekeeping.php:514
+#: includes/class-dfb-housekeeping.php:212 includes/class-dfb-housekeeping.php:515
 msgid "Abandoned partial download"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:222
+#: includes/class-dfb-housekeeping.php:223
 msgid "the running backup is writing it"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:226
+#: includes/class-dfb-housekeeping.php:227
 msgid "Archive being written"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:234
+#: includes/class-dfb-housekeeping.php:235
 msgid "Complete backup missing from the list"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:234
+#: includes/class-dfb-housekeeping.php:235
 msgid "will be added back to your backups, not deleted"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:236
+#: includes/class-dfb-housekeeping.php:237
 msgid "Interrupted backup (unusable)"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:312
+#: includes/class-dfb-housekeeping.php:313
 msgid "Added back to your backups"
 msgstr ""
 
 #. translators: 1: file count, 2: human size, 3: recovered count
-#: includes/class-dfb-housekeeping.php:344
+#: includes/class-dfb-housekeeping.php:345
 #, php-format
 msgid "Housekeeping: removed %1$d leftover file(s), freeing %2$s; recovered %3$d archive(s)."
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:508
+#: includes/class-dfb-housekeeping.php:509
 msgid "Leftover backup working file"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:508
+#: includes/class-dfb-housekeeping.php:509
 msgid "Backup working file"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:510
+#: includes/class-dfb-housekeeping.php:511
 msgid "Leftover off-site staging copy"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:510
+#: includes/class-dfb-housekeeping.php:511
 msgid "Off-site staging copy"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:512
+#: includes/class-dfb-housekeeping.php:513
 msgid "Abandoned import upload"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:512
+#: includes/class-dfb-housekeeping.php:513
 msgid "Import upload"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:516
+#: includes/class-dfb-housekeeping.php:517
 msgid "Leftover temporary file"
 msgstr ""
 
-#: includes/class-dfb-housekeeping.php:516
+#: includes/class-dfb-housekeeping.php:517
 msgid "Temporary file"
 msgstr ""
 
@@ -2896,6 +2896,7 @@ msgstr ""
 msgid "Database rows"
 msgstr ""
 
+#. translators: 1: backup size, 2: number of files
 #: includes/class-dfb-notifications.php:50 includes/class-dfb-notifications.php:96
 msgid "Completed"
 msgstr ""
@@ -2916,9 +2917,10 @@ msgstr ""
 msgid "This private link works for %s, then stops working automatically. Anyone with the link can download the backup, so avoid forwarding this email."
 msgstr ""
 
+#. translators: 1: backup size, 2: number of files
 #: includes/class-dfb-notifications.php:95
 #, php-format
-msgid "Backup finished — %s, %s files."
+msgid "Backup finished — %1$s, %2$s files."
 msgstr ""
 
 #: includes/class-dfb-notifications.php:99
@@ -3018,19 +3020,23 @@ msgstr ""
 msgid "You are receiving this because backup emails are switched on in your settings."
 msgstr ""
 
+#. translators: %s: site address
 #: includes/class-dfb-notifications.php:341
 #, php-format
 msgid "A backup of %s completed successfully."
 msgstr ""
 
+#. translators: %s: site address
 #: includes/class-dfb-notifications.php:342
 msgid "Backup ID:"
 msgstr ""
 
+#. translators: %s: site address
 #: includes/class-dfb-notifications.php:343
 msgid "Size:"
 msgstr ""
 
+#. translators: %s: site address
 #: includes/class-dfb-notifications.php:344
 msgid "Files:"
 msgstr ""
@@ -3047,15 +3053,18 @@ msgstr ""
 msgid "Download this backup:"
 msgstr ""
 
+#. translators: %s: site address
 #: includes/class-dfb-notifications.php:363
 #, php-format
 msgid "A backup of %s failed."
 msgstr ""
 
+#. translators: %s: site address
 #: includes/class-dfb-notifications.php:364
 msgid "Reason:"
 msgstr ""
 
+#. translators: %s: site address
 #: includes/class-dfb-notifications.php:365
 msgid "Open your dashboard:"
 msgstr ""
@@ -4341,7 +4350,7 @@ msgid "That backup was verified moments ago. Verification hashes the whole archi
 msgstr ""
 
 #. translators: 1: backup id, 2: username
-#: includes/class-dfb-rest.php:653
+#: includes/class-dfb-rest.php:651
 #, php-format
 msgid "Backup %1$s passed verification via the REST API (by %2$s)."
 msgstr ""
@@ -5166,68 +5175,68 @@ msgstr ""
 msgid "%s has disappeared from wp-content/updraft."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:287
+#: includes/class-dfb-updraft.php:290
 msgid "UpdraftPlus conversion stopped: "
 msgstr ""
 
-#: includes/class-dfb-updraft.php:291
+#: includes/class-dfb-updraft.php:294
 msgid "Nothing was added, and the UpdraftPlus files are untouched."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:310
+#: includes/class-dfb-updraft.php:313
 msgid "The UpdraftPlus database file could not be opened. It may be encrypted, which cannot be converted."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:314
+#: includes/class-dfb-updraft.php:317
 msgid "The UpdraftPlus database file could not be read back to where the conversion stopped."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:320 includes/class-dfb-updraft.php:502
+#: includes/class-dfb-updraft.php:323 includes/class-dfb-updraft.php:505
 msgid "Could not write to the backups folder."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:352
+#: includes/class-dfb-updraft.php:355
 msgid "Could not write the database. The disk may be full."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:371
+#: includes/class-dfb-updraft.php:374
 msgid "This is a multisite UpdraftPlus backup, which cannot be converted."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:379
+#: includes/class-dfb-updraft.php:382
 msgid "Could not add the database to the new backup."
 msgstr ""
 
 #. translators: %s: file name
-#: includes/class-dfb-updraft.php:450
+#: includes/class-dfb-updraft.php:453
 #, php-format
 msgid "%s could not be opened. It may be damaged or encrypted."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:552
+#: includes/class-dfb-updraft.php:555
 msgid "Could not write the new backup. The disk may be full."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:587
+#: includes/class-dfb-updraft.php:590
 msgid "Nothing usable was found in that UpdraftPlus backup."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:618
+#: includes/class-dfb-updraft.php:621
 msgid "Could not finish the new backup."
 msgstr ""
 
 #. translators: 1: backup id, 2: number of files, 3: number skipped
-#: includes/class-dfb-updraft.php:634
+#: includes/class-dfb-updraft.php:637
 #, php-format
 msgid "UpdraftPlus backup converted into %1$s (%2$s files, %3$s skipped)."
 msgstr ""
 
-#: includes/class-dfb-updraft.php:646
+#: includes/class-dfb-updraft.php:649
 msgid "Converted. It is at the top of your backups list and restores like any other backup. The UpdraftPlus files have not been touched."
 msgstr ""
 
 #. translators: 1: part number, 2: number of parts, 3: files copied so far
-#: includes/class-dfb-updraft.php:667
+#: includes/class-dfb-updraft.php:670
 #, php-format
 msgid "Converting part %1$d of %2$d — %3$s files so far…"
 msgstr ""

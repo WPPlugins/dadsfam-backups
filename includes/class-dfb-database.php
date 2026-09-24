@@ -74,7 +74,7 @@ class DadsFam_Backups_Database {
 	 */
 	public function write_structure( $file, $table ) {
 		global $wpdb;
-		$create = $wpdb->get_row( 'SHOW CREATE TABLE `' . str_replace( '`', '', $table ) . '`', ARRAY_N );
+		$create = $wpdb->get_row( 'SHOW CREATE TABLE `' . esc_sql( str_replace( '`', '', $table ) ) . '`', ARRAY_N );
 		$ddl    = isset( $create[1] ) ? $create[1] : '';
 		$out    = "\n-- ----------------------------\n";
 		$out   .= '-- Table structure for ' . $table . "\n";
@@ -92,7 +92,7 @@ class DadsFam_Backups_Database {
 	 */
 	public function count_rows( $table ) {
 		global $wpdb;
-		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . str_replace( '`', '', $table ) . '`' );
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . esc_sql( str_replace( '`', '', $table ) ) . '`' );
 	}
 
 	/**
@@ -106,8 +106,8 @@ class DadsFam_Backups_Database {
 	 */
 	public function write_rows( $file, $table, $offset, $limit ) {
 		global $wpdb;
-		$safe_table = str_replace( '`', '', $table );
-		$rows       = $wpdb->get_results( "SELECT * FROM `{$safe_table}` LIMIT {$offset}, {$limit}", ARRAY_A );
+		$safe_table = esc_sql( str_replace( '`', '', $table ) );
+		$rows       = $wpdb->get_results( "SELECT * FROM `{$safe_table}` LIMIT " . (int) $offset . ', ' . (int) $limit, ARRAY_A );
 
 		if ( $wpdb->last_error ) {
 			if ( class_exists( 'DadsFam_Backups_Logger' ) ) {

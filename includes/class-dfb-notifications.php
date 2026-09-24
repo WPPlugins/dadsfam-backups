@@ -92,7 +92,7 @@ class DadsFam_Backups_Notifications {
 
 		$html = self::shell(
 			array(
-				'preheader' => sprintf( __( 'Backup finished — %s, %s files.', 'dadsfam-backups' ), $size_txt, number_format_i18n( isset( $meta['file_count'] ) ? $meta['file_count'] : 0 ) ),
+				'preheader' => sprintf( /* translators: 1: backup size, 2: number of files */ __( 'Backup finished — %1$s, %2$s files.', 'dadsfam-backups' ), $size_txt, number_format_i18n( isset( $meta['file_count'] ) ? $meta['file_count'] : 0 ) ),
 				'pill'      => __( 'Completed', 'dadsfam-backups' ),
 				'pill_bg'   => '#dcfce7',
 				'pill_fg'   => '#166534',
@@ -338,7 +338,7 @@ class DadsFam_Backups_Notifications {
 	 * @return string
 	 */
 	private static function plain_success( $meta, $site, $cta ) {
-		$out  = sprintf( __( 'A backup of %s completed successfully.', 'dadsfam-backups' ), home_url() ) . "\n\n";
+		$out  = sprintf( /* translators: %s: site address */ __( 'A backup of %s completed successfully.', 'dadsfam-backups' ), home_url() ) . "\n\n";
 		$out .= __( 'Backup ID:', 'dadsfam-backups' ) . ' ' . ( isset( $meta['id'] ) ? $meta['id'] : '—' ) . "\n";
 		$out .= __( 'Size:', 'dadsfam-backups' ) . ' ' . DadsFam_Backups_Filesystem::human_size( isset( $meta['size'] ) ? $meta['size'] : 0 ) . "\n";
 		$out .= __( 'Files:', 'dadsfam-backups' ) . ' ' . number_format_i18n( isset( $meta['file_count'] ) ? $meta['file_count'] : 0 ) . "\n";
@@ -360,7 +360,7 @@ class DadsFam_Backups_Notifications {
 	 * @return string
 	 */
 	private static function plain_failure( $error, $site ) {
-		$out  = sprintf( __( 'A backup of %s failed.', 'dadsfam-backups' ), home_url() ) . "\n\n";
+		$out  = sprintf( /* translators: %s: site address */ __( 'A backup of %s failed.', 'dadsfam-backups' ), home_url() ) . "\n\n";
 		$out .= __( 'Reason:', 'dadsfam-backups' ) . ' ' . $error . "\n\n";
 		$out .= __( 'Open your dashboard:', 'dadsfam-backups' ) . ' ' . admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG ) . "\n\n";
 		$out .= self::plain_footer();

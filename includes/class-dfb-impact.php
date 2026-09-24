@@ -157,7 +157,7 @@ class DadsFam_Backups_Impact {
 		// New content, by type. Drafts carry a zero GMT date until published.
 		$skip  = self::skipped_types();
 		$holes = implode( ',', array_fill( 0, count( $skip ), '%s' ) );
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- read-only counts; the placeholder list is built from a fixed array.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- read-only counts; the IN () placeholder list is built from a fixed array, so every value is still bound by prepare() and only its length varies.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT post_type, COUNT(*) AS n FROM {$wpdb->posts}
