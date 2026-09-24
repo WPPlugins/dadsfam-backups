@@ -87,14 +87,60 @@ class DadsFam_Backups_Operations {
 	 * @return array|WP_Error
 	 */
 	public static function list_backups( array $input = array() ) {
-		$params = array();
+		list( $per_page, $page ) = self::paging( $input, 20, 200 );
+		$result                  = self::unwrap( DadsFam_Backups_REST::instance()->route_backups( self::request( array( 'limit' => min( 200, $per_page * $page ) ) ) ) );
+		return self::page_of( $result, 'backups', $per_page, $page, count( DadsFam_Backups_Filesystem::instance()->list_backups() ) );
+	}
+
+	/**
+	 * Read per_page and page from an ability's input.
+	 *
+	 * The REST routes these abilities sit on take a single `limit` and rely
+	 * on the default declared with the route. WordPress only fills in those
+	 * defaults for a request that goes through the REST server; the abilities
+	 * call the handlers directly, so a missing or differently named argument
+	 * reached them as 0 and every list stopped after its first entry.
+	 *
+	 * @param array $input    Ability input (per_page, page; `limit` is accepted as per_page).
+	 * @param int   $fallback Page size when none is given.
+	 * @param int   $max      Largest page size allowed.
+	 * @return int[] array( per_page, page ).
+	 */
+	private static function paging( array $input, $fallback, $max ) {
+		$per_page = $fallback;
 		if ( isset( $input['per_page'] ) ) {
-			$params['per_page'] = min( 100, max( 1, absint( $input['per_page'] ) ) );
+			$per_page = absint( $input['per_page'] );
+		} elseif ( isset( $input['limit'] ) ) {
+			$per_page = absint( $input['limit'] );
 		}
-		if ( isset( $input['page'] ) ) {
-			$params['page'] = max( 1, absint( $input['page'] ) );
+		$per_page = min( (int) $max, max( 1, (int) $per_page ) );
+		$page     = isset( $input['page'] ) ? max( 1, absint( $input['page'] ) ) : 1;
+		return array( $per_page, $page );
+	}
+
+	/**
+	 * Cut one page out of a route's newest-first list, and say how many there
+	 * are in all so a caller knows whether to ask for the next page.
+	 *
+	 * @param array|WP_Error $result   Unwrapped route result.
+	 * @param string         $key      Key holding the list.
+	 * @param int            $per_page Page size.
+	 * @param int            $page     Page number, from 1.
+	 * @param int            $total    How many exist in all.
+	 * @return array|WP_Error
+	 */
+	private static function page_of( $result, $key, $per_page, $page, $total ) {
+		if ( is_wp_error( $result ) ) {
+			return $result;
 		}
-		return self::unwrap( DadsFam_Backups_REST::instance()->route_backups( self::request( $params ) ) );
+		$rows               = isset( $result[ $key ] ) ? array_values( (array) $result[ $key ] ) : array();
+		$rows               = array_slice( $rows, ( $page - 1 ) * $per_page, $per_page );
+		$result[ $key ]     = $rows;
+		$result['count']    = count( $rows );
+		$result['total']    = (int) $total;
+		$result['page']     = (int) $page;
+		$result['per_page'] = (int) $per_page;
+		return $result;
 	}
 
 	/**
@@ -165,14 +211,9 @@ class DadsFam_Backups_Operations {
 	 * @return array|WP_Error
 	 */
 	public static function get_history( array $input = array() ) {
-		$params = array();
-		if ( isset( $input['per_page'] ) ) {
-			$params['per_page'] = min( 100, max( 1, absint( $input['per_page'] ) ) );
-		}
-		if ( isset( $input['page'] ) ) {
-			$params['page'] = max( 1, absint( $input['page'] ) );
-		}
-		return self::unwrap( DadsFam_Backups_REST::instance()->route_history( self::request( $params ) ) );
+		list( $per_page, $page ) = self::paging( $input, 20, DadsFam_Backups_History::MAX );
+		$result                  = self::unwrap( DadsFam_Backups_REST::instance()->route_history( self::request( array( 'limit' => min( DadsFam_Backups_History::MAX, $per_page * $page ) ) ) ) );
+		return self::page_of( $result, 'entries', $per_page, $page, count( DadsFam_Backups_History::instance()->all() ) );
 	}
 
 	/**
@@ -182,11 +223,13 @@ class DadsFam_Backups_Operations {
 	 * @return array|WP_Error
 	 */
 	public static function get_log( array $input = array() ) {
-		$params = array();
-		if ( isset( $input['lines'] ) ) {
-			$params['lines'] = min( 500, max( 1, absint( $input['lines'] ) ) );
+		$lines  = isset( $input['lines'] ) ? $input['lines'] : ( isset( $input['limit'] ) ? $input['limit'] : 25 );
+		$lines  = min( DadsFam_Backups_Logger::MAX, max( 1, absint( $lines ) ) );
+		$result = self::unwrap( DadsFam_Backups_REST::instance()->route_log( self::request( array( 'limit' => $lines ) ) ) );
+		if ( ! is_wp_error( $result ) ) {
+			$result['total'] = count( DadsFam_Backups_Logger::get() );
 		}
-		return self::unwrap( DadsFam_Backups_REST::instance()->route_log( self::request( $params ) ) );
+		return $result;
 	}
 
 	/**
@@ -247,10 +290,15 @@ class DadsFam_Backups_Operations {
 		$s = get_option( DADSFAM_BACKUPS_OPT_SETTINGS, array() );
 		$s = is_array( $s ) ? wp_parse_args( $s, dadsfam_backups_default_settings() ) : dadsfam_backups_default_settings();
 
+		$rule = DadsFam_Backups_Retention::rule_note( 'local' );
+
 		return array(
-			'settings'   => $s,
-			'next_run'   => DadsFam_Backups_Scheduler::instance()->next_run_human(),
-			'components' => isset( $s['components'] ) ? array_map( 'intval', (array) $s['components'] ) : array(),
+			'settings'         => $s,
+			'next_run'         => DadsFam_Backups_Scheduler::instance()->next_run_human(),
+			'components'       => isset( $s['components'] ) ? array_map( 'intval', (array) $s['components'] ) : array(),
+			// 1.15.5: whether "retention" decides what this server keeps.
+			'retention_in_use' => '' === $rule,
+			'retention_rule'   => $rule,
 		);
 	}
 
@@ -350,13 +398,18 @@ class DadsFam_Backups_Operations {
 
 		foreach ( $offsite->drivers() as $key => $info ) {
 			$cfg         = isset( $settings['destinations'][ $key ] ) ? (array) $settings['destinations'][ $key ] : array();
+			$rule        = DadsFam_Backups_Retention::rule_note( $key );
 			$out[ $key ] = array(
-				'key'       => $key,
-				'label'     => isset( $info['label'] ) ? $info['label'] : $key,
-				'connected' => ! empty( $cfg['refresh_token'] ) || ! empty( $cfg['host'] ) || ! empty( $cfg['bucket'] ),
-				'enabled'   => ! empty( $cfg['enabled'] ),
-				'folder'    => isset( $cfg['folder'] ) ? (string) $cfg['folder'] : '',
-				'retention' => isset( $cfg['retention'] ) ? (int) $cfg['retention'] : 0,
+				'key'              => $key,
+				'label'            => isset( $info['label'] ) ? $info['label'] : $key,
+				'connected'        => ! empty( $cfg['refresh_token'] ) || ! empty( $cfg['host'] ) || ! empty( $cfg['bucket'] ),
+				'enabled'          => ! empty( $cfg['enabled'] ),
+				'folder'           => isset( $cfg['folder'] ) ? (string) $cfg['folder'] : '',
+				'retention'        => isset( $cfg['retention'] ) ? (int) $cfg['retention'] : 0,
+				// 1.15.5: false when another rule decides what is kept here,
+				// in which case retention_rule says what that rule is.
+				'retention_in_use' => '' === $rule,
+				'retention_rule'   => $rule,
 			);
 		}
 		return array(
@@ -972,7 +1025,7 @@ class DadsFam_Backups_Operations {
 		$after = dadsfam_backups_offsite_settings();
 		$now   = isset( $after['destinations'][ $key ] ) ? (array) $after['destinations'][ $key ] : array();
 
-		return array(
+		$out = array(
 			'destination' => $key,
 			'updated'     => array_keys( $changes ),
 			'settings'    => array(
@@ -983,6 +1036,18 @@ class DadsFam_Backups_Operations {
 				'path'      => isset( $now['path'] ) ? (string) $now['path'] : '',
 			),
 		);
+
+		// The number is saved either way, but say so plainly when it will not
+		// be used, rather than let it look as if it now decides what is kept.
+		$rule = DadsFam_Backups_Retention::rule_note( $key );
+		if ( array_key_exists( 'retention', $changes ) && '' !== $rule ) {
+			$out['note'] = sprintf(
+				/* translators: %s: the rule that decides what is kept, in plain words */
+				__( 'Saved, but this number is not used at the moment. %s', 'dadsfam-backups' ),
+				$rule
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -1011,13 +1076,36 @@ class DadsFam_Backups_Operations {
 		}
 
 		$keep = isset( $input['keep'] ) ? max( 1, min( 500, absint( $input['keep'] ) ) ) : ( isset( $dcfg['retention'] ) ? (int) $dcfg['retention'] : 0 );
-		if ( $keep <= 0 ) {
+
+		// When another rule decides what is kept here (1.15.5), that rule is
+		// what pruning applies, whatever the number says, so say so rather
+		// than claim "the newest N" were kept.
+		$rule = DadsFam_Backups_Retention::rule_note( $key );
+		if ( $keep <= 0 && '' === $rule ) {
 			return new WP_Error( 'dadsfam_backups_no_retention', __( 'This destination keeps everything (retention is 0), so there is nothing to prune. Set a retention first, or pass keep.', 'dadsfam-backups' ), array( 'status' => 400 ) );
 		}
 
 		$result = $dest->apply_retention( $keep );
 		if ( is_wp_error( $result ) ) {
 			return $result;
+		}
+
+		if ( '' !== $rule ) {
+			DadsFam_Backups_Logger::log(
+				sprintf(
+					/* translators: 1: destination key, 2: the rule that decided, in plain words */
+					__( 'Retention applied to %1$s on request. %2$s', 'dadsfam-backups' ),
+					$key,
+					$rule
+				),
+				'info'
+			);
+			return array(
+				'destination' => $key,
+				'kept'        => null,
+				'rule'        => $rule,
+				'pruned'      => true,
+			);
 		}
 
 		DadsFam_Backups_Logger::log(

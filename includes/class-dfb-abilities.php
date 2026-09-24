@@ -225,7 +225,7 @@ class DadsFam_Backups_Abilities {
 			'get-history',
 			array(
 				'label'            => __( 'Get backup history', 'dadsfam-backups' ),
-				'description'      => __( 'Return recent backup runs with their outcome, so you can see how often backups succeed or fail.', 'dadsfam-backups' ),
+				'description'      => __( 'Return recent backup runs with their outcome, so you can see how often backups succeed or fail. Newest first, 20 at a time unless per_page says otherwise; total says how many are on record.', 'dadsfam-backups' ),
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -327,6 +327,7 @@ class DadsFam_Backups_Abilities {
 				'execute_callback' => static fn() => DadsFam_Backups_Operations::list_destinations(),
 				'_readonly'        => true,
 				'_idempotent'      => true,
+				'_instructions'    => 'When retention_in_use is false, the retention number is saved but not used: retention_rule says, in plain words, what decides what is kept there. Report that rule, not the number.',
 			)
 		);
 
@@ -742,7 +743,7 @@ class DadsFam_Backups_Abilities {
 				),
 				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::update_destination( is_array( $input ) ? $input : array() ),
 				'_idempotent'      => true,
-				'_instructions'    => 'Read the current values with list-destinations first and say what is changing. Lowering retention means older copies are removed from that destination on the next upload.',
+				'_instructions'    => 'Read the current values with list-destinations first and say what is changing. Lowering retention means older copies are removed from that destination on the next upload, unless the result carries a note: then another rule decides what is kept there and the number is not used for now.',
 			)
 		);
 
@@ -791,7 +792,7 @@ class DadsFam_Backups_Abilities {
 				),
 				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::prune_destination( is_array( $input ) ? $input : array() ),
 				'_destructive'     => true,
-				'_instructions'    => 'Show what is stored there with list-remote-backups first and say how many would go, then ask before setting confirm.',
+				'_instructions'    => 'Show what is stored there with list-remote-backups first and say how many would go, then ask before setting confirm. If list-destinations shows retention_in_use false for this destination, pruning applies retention_rule instead of a number, and keep is ignored.',
 			)
 		);
 

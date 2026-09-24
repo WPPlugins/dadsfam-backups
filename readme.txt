@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.15.4
+Stable tag: 1.15.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -134,6 +134,13 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
 
+= 1.15.5 =
+* Fixed: an AI assistant asking for your backup history, the activity log or the list of backups was only ever given one entry, however many it asked for, so it could not tell how often your backups run. It now gets what it asks for (20 at a time unless it asks for more) and is told how many there are in all.
+* Fixed: the activity log said "an off-site upload looked stalled, restarting it" a second after a backup was queued to go off-site, when nothing was wrong. A backup that has only just been queued now gets a few minutes to start before anything calls it stalled. An upload that really does stall is still restarted, exactly as before.
+* Clearer: when another rule decides what is kept — such as the “Keep a history” option in the add-on — the “How many to keep here” box on Google Drive and OneDrive is greyed out with a note saying what is kept instead. The same goes for “Keep this many recent backups” when that rule covers this server too. Before, the box looked as if it was in charge when it was not. Your number is kept for when the rule is switched off.
+* For AI assistants: the destination list says when a destination's number is not being used and what decides instead, changing that number says so, and pruning a destination reports the rule it applied instead of claiming it kept "the newest N".
+* Fixed: the health check told AI assistants "there are no backups stored on this server" as if it were a problem, on sites set to delete each backup from the server once it is safely off-site. That empty folder is the plan, so it is no longer reported as a problem, as long as the newest backup did reach off-site storage.
+
 = 1.15.4 =
 * Code tidy-up from the WordPress.org Plugin Check, with no change to how the plugin works: notes for translators on every message that has a placeholder, error messages escaped where they are created, table names escaped in the database export and restore queries, and a few standard WordPress names marked as intentional.
 * The changelog on WordPress.org now shows the 1.15 releases. The complete history, back to 1.0, is in changelog.txt inside the plugin.
@@ -160,6 +167,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 The full history, back to 1.0, is in changelog.txt, which comes with the plugin.
 
 == Upgrade Notice ==
+
+= 1.15.5 =
+Fixes AI assistants only ever seeing one backup, log line or history entry, and a false "looked stalled" line in the log. Retention boxes that another rule overrides are now greyed out and say why. Nothing changes in how backups run.
 
 = 1.15.4 =
 A tidy-up for the WordPress.org Plugin Check. Nothing changes in how the plugin works. Includes all the fixes from 1.15.1 to 1.15.3.

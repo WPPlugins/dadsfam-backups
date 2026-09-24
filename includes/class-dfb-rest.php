@@ -427,11 +427,12 @@ class DadsFam_Backups_REST {
 		if ( false === $space_ok ) {
 			$issues[] = __( 'Free disk space is low relative to the size of your last backup.', 'dadsfam-backups' );
 		}
-		if ( empty( $backups ) ) {
+		$history      = DadsFam_Backups_History::instance()->all();
+		$offsite_only = empty( $backups ) && $this->kept_offsite_by_choice( $history );
+		if ( empty( $backups ) && ! $offsite_only ) {
 			$issues[] = __( 'There are no backups stored on this server.', 'dadsfam-backups' );
 		}
 
-		$history   = DadsFam_Backups_History::instance()->all();
 		$last_done = 0;
 		foreach ( $history as $entry ) {
 			$last_done = max( $last_done, isset( $entry['completed'] ) ? (int) $entry['completed'] : 0 );
@@ -461,6 +462,9 @@ class DadsFam_Backups_REST {
 				'disk_free_human'       => ( null === $free ) ? null : DadsFam_Backups_Filesystem::human_size( $free ),
 				'space_for_next'        => $space_ok,
 				'backup_count'          => count( $backups ),
+				// 1.15.5: true when the server holds none because each backup
+				// is removed once it is safely off-site, as set up to do.
+				'kept_offsite_only'     => $offsite_only,
 				'backups_total_size'    => DadsFam_Backups_Filesystem::human_size( $total ),
 				'history_count'         => count( $history ),
 				'last_backup_at'        => $last_done,
@@ -488,7 +492,7 @@ class DadsFam_Backups_REST {
 	 * @return WP_REST_Response
 	 */
 	public function route_backups( $request ) {
-		$limit = (int) $request->get_param( 'limit' );
+		$limit = self::limit( $request, 20, 200 );
 		$out   = array();
 
 		foreach ( DadsFam_Backups_Filesystem::instance()->list_backups() as $id => $meta ) {
@@ -674,7 +678,7 @@ class DadsFam_Backups_REST {
 	 * @return WP_REST_Response
 	 */
 	public function route_log( $request ) {
-		$limit = (int) $request->get_param( 'limit' );
+		$limit = self::limit( $request, 25, 300 );
 		$level = $request->get_param( 'level' );
 		$out   = array();
 
@@ -718,7 +722,7 @@ class DadsFam_Backups_REST {
 	 * @return WP_REST_Response
 	 */
 	public function route_history( $request ) {
-		$limit = (int) $request->get_param( 'limit' );
+		$limit = self::limit( $request, 20, 50 );
 		$fs    = DadsFam_Backups_Filesystem::instance();
 		$out   = array();
 
@@ -754,6 +758,50 @@ class DadsFam_Backups_REST {
 	/* ------------------------------------------------------------------ */
 	/* Helpers                                                            */
 	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Whether an empty backups folder is the plan rather than a problem.
+	 *
+	 * With "delete the local copy once it is safely off-site" switched on,
+	 * the folder empties after every upload; that is working as intended.
+	 * It only counts as intended while the newest backup did reach off-site
+	 * storage, so a site whose uploads have stopped is still flagged.
+	 *
+	 * @param array $history History entries, newest first.
+	 * @return bool
+	 */
+	private function kept_offsite_by_choice( array $history ) {
+		if ( ! function_exists( 'dadsfam_backups_offsite_settings' ) ) {
+			return false;
+		}
+		$settings = dadsfam_backups_offsite_settings();
+		if ( empty( $settings['delete_local_after_upload'] ) ) {
+			return false;
+		}
+		$newest = reset( $history );
+		return is_array( $newest ) && ! empty( $newest['uploads'] );
+	}
+
+	/**
+	 * The `limit` a list route should use.
+	 *
+	 * The default and maximum declared with each route are only applied by
+	 * the REST server. The AI abilities call these handlers directly, so the
+	 * handler has to apply them itself: a missing limit used to arrive as 0
+	 * and stop every list after its first entry.
+	 *
+	 * @param WP_REST_Request $request  Request.
+	 * @param int             $fallback The route's declared default.
+	 * @param int             $max      The route's declared maximum.
+	 * @return int
+	 */
+	private static function limit( $request, $fallback, $max ) {
+		$limit = (int) $request->get_param( 'limit' );
+		if ( $limit < 1 ) {
+			$limit = (int) $fallback;
+		}
+		return min( (int) $max, $limit );
+	}
 
 	/**
 	 * Shape a backup's stored metadata into a stable, safe API response.

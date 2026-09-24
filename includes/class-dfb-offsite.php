@@ -916,14 +916,24 @@ class DadsFam_Backups_Offsite {
 		 */
 		$stall_after = (int) apply_filters( 'dadsfam_backups_offsite_stall_after', 3 * MINUTE_IN_SECONDS );
 
-		// If we have a progress record and it's recent, the worker is alive.
-		if ( $updated > 0 && ( time() - $updated ) < $stall_after ) {
+		// A backup that has only just joined the queue has made no progress
+		// because it has not started yet, not because anything is stuck. Count
+		// the moment an item was queued as a sign of life too; otherwise every
+		// fresh upload was reported as stalled (and kicked again) a second or
+		// two after it was queued, before the first slice had a chance to run.
+		$queue     = $this->queue();
+		$last_seen = $updated;
+		foreach ( (array) $queue as $item ) {
+			$last_seen = max( $last_seen, isset( $item['queued'] ) ? (int) $item['queued'] : 0 );
+		}
+
+		// If the worker moved recently, or the work is brand new, leave it be.
+		if ( $last_seen > 0 && ( time() - $last_seen ) < $stall_after ) {
 			return;
 		}
 
 		// Also respect per-item retry backoff: if every queued item is waiting on
 		// a future next_try, let it wait rather than hammering.
-		$queue = $this->queue();
 		$now   = time();
 		$ready = false;
 		foreach ( (array) $queue as $item ) {

@@ -912,6 +912,7 @@ class DadsFam_Backups_Offsite_Admin {
 	 */
 	private function render_provider_card( $key, $title, $icon, $cfg ) {
 		$connected = ! empty( $cfg['refresh_token'] );
+		$rule      = DadsFam_Backups_Retention::rule_note( $key );
 
 		$connect_url    = wp_nonce_url(
 			admin_url( 'admin-post.php?action=dadsfam_backups_cloud_connect&provider=' . rawurlencode( $key ) ),
@@ -948,8 +949,12 @@ class DadsFam_Backups_Offsite_Admin {
 					</div>
 					<div class="dfb-field dfb-field-narrow">
 						<label for="dfb-<?php echo esc_attr( $key ); ?>-retention"><?php esc_html_e( 'How many to keep here', 'dadsfam-backups' ); ?></label>
-						<input type="number" min="0" id="dfb-<?php echo esc_attr( $key ); ?>-retention" class="dfb-input dfb-offsite-retention" value="<?php echo esc_attr( (int) $cfg['retention'] ); ?>" />
-						<p class="dfb-help"><?php esc_html_e( '0 keeps everything.', 'dadsfam-backups' ); ?></p>
+						<input type="number" min="0" id="dfb-<?php echo esc_attr( $key ); ?>-retention" class="dfb-input dfb-offsite-retention" value="<?php echo esc_attr( (int) $cfg['retention'] ); ?>" <?php disabled( '' !== $rule ); ?> />
+						<?php if ( '' !== $rule ) : ?>
+							<p class="dfb-help dfb-help-rule"><span class="dashicons dashicons-info-outline" aria-hidden="true"></span> <?php echo esc_html( $rule ); ?></p>
+						<?php else : ?>
+							<p class="dfb-help"><?php esc_html_e( '0 keeps everything.', 'dadsfam-backups' ); ?></p>
+						<?php endif; ?>
 					</div>
 				</div>
 

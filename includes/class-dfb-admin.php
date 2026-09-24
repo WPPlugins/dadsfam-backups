@@ -1512,10 +1512,15 @@ class DadsFam_Backups_Admin {
 				</p>
 			</div>
 
+			<?php $local_rule = DadsFam_Backups_Retention::rule_note( 'local' ); ?>
 			<div class="dfb-field">
 				<label for="dfb-retention"><?php esc_html_e( 'Keep this many recent backups', 'dadsfam-backups' ); ?></label>
-				<input type="number" id="dfb-retention" min="0" step="1" value="<?php echo esc_attr( (int) $settings['retention'] ); ?>" />
-				<p class="dfb-help"><?php esc_html_e( 'Older backups beyond this number are deleted automatically. Set to 0 to keep everything.', 'dadsfam-backups' ); ?></p>
+				<input type="number" id="dfb-retention" min="0" step="1" value="<?php echo esc_attr( (int) $settings['retention'] ); ?>" <?php disabled( '' !== $local_rule ); ?> />
+				<?php if ( '' !== $local_rule ) : ?>
+					<p class="dfb-help dfb-help-rule"><span class="dashicons dashicons-info-outline" aria-hidden="true"></span> <?php echo esc_html( $local_rule ); ?></p>
+				<?php else : ?>
+					<p class="dfb-help"><?php esc_html_e( 'Older backups beyond this number are deleted automatically. Set to 0 to keep everything.', 'dadsfam-backups' ); ?></p>
+				<?php endif; ?>
 			</div>
 
 			<div class="dfb-next-run">

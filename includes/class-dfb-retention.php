@@ -141,6 +141,36 @@ class DadsFam_Backups_Retention {
 	}
 
 	/**
+	 * What decides retention at $where when it is not the "how many" number.
+	 *
+	 * An add-on that replaces the plain count through the
+	 * dadsfam_backups_retention_plan filter says so here, in words a person
+	 * can act on. The screens show it beside the number (and set the number
+	 * aside) and the AI abilities report it, so nobody is left believing a
+	 * number that is not being used.
+	 *
+	 * @since 1.15.5
+	 *
+	 * @param string $where 'local', or the off-site destination key.
+	 * @return string The explanation, or '' when the number decides.
+	 */
+	public static function rule_note( $where ) {
+		/**
+		 * Filters the explanation shown where a retention rule, rather than
+		 * the "how many to keep" number, decides what is kept.
+		 *
+		 * Return '' (the default) when the number is in charge at $where.
+		 *
+		 * @since 1.15.5
+		 *
+		 * @param string $note  Plain-text explanation, or ''.
+		 * @param string $where 'local', or the off-site destination key.
+		 */
+		$note = apply_filters( 'dadsfam_backups_retention_rule_note', '', (string) $where );
+		return is_string( $note ) ? trim( wp_strip_all_tags( $note ) ) : '';
+	}
+
+	/**
 	 * Decide what to remove.
 	 *
 	 * @param array  $items Newest first. Each: ref (what to delete), id (backup ID or ''), time (Unix time or 0), kind (site|database).
