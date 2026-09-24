@@ -588,6 +588,12 @@ class DadsFam_Backups_Ajax {
 			'tick_files'       => max( 25, min( 5000, (int) ( $raw['tick_files'] ?? 250 ) ) ),
 			'tick_bytes'       => max( 1048576, (int) ( $raw['tick_bytes'] ?? 26214400 ) ),
 			'db_batch'         => max( 50, min( 20000, (int) ( $raw['db_batch'] ?? 500 ) ) ),
+			// 1.14.0.
+			'schedule_db_enabled' => ! empty( $raw['schedule_db_enabled'] ) ? 1 : 0,
+			'schedule_db_freq'    => in_array( ( $raw['schedule_db_freq'] ?? '' ), array( 'daily', 'weekly' ), true ) ? $raw['schedule_db_freq'] : 'daily',
+			'schedule_db_time'    => preg_match( '/^\d{1,2}:\d{2}$/', ( $raw['schedule_db_time'] ?? '' ) ) ? $raw['schedule_db_time'] : '12:00',
+			'admin_bar'           => ! empty( $raw['admin_bar'] ) ? 1 : 0,
+			'email_weekly'        => ! empty( $raw['email_weekly'] ) ? 1 : 0,
 		);
 		return $out;
 	}

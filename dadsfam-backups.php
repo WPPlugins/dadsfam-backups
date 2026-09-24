@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore and free off-site copies to Google Drive or OneDrive.
- * Version:           1.13.1
+ * Version:           1.15.2
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -11,6 +11,7 @@
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       dadsfam-backups
+ * Domain Path:       /languages
  *
  * @package DadsFam_Backups
  */
@@ -22,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '1.13.1' );
+define( 'DADSFAM_BACKUPS_VERSION', '1.15.2' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );
@@ -81,6 +82,21 @@ require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-offsite-ajax.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-offsite-admin.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-support.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-console.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-pins.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-safety.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-impact.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-privacy.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-foreign.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-db-schedule.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-health.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-protect-ajax.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-protect-admin.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-transfer.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-updraft.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-browse.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-tools-ajax.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-tools-admin.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-retention.php';
 
 /**
  * Default settings.
@@ -112,6 +128,12 @@ function dadsfam_backups_default_settings() {
 		'tick_files'        => 250,     // max files added per tick.
 		'tick_bytes'        => 26214400, // ~25MB per tick.
 		'db_batch'          => 200,     // rows per DB read batch.
+		// 1.14.0.
+		'schedule_db_enabled' => 0,       // extra database-only backups on their own schedule.
+		'schedule_db_freq'  => 'daily',   // daily | weekly.
+		'schedule_db_time'  => '12:00',   // 24h HH:MM in site timezone.
+		'admin_bar'         => 1,         // status dot in the admin bar (upgrades start with it off).
+		'email_weekly'      => 0,         // weekly "all good / needs attention" email.
 	);
 }
 
@@ -325,6 +347,19 @@ function dadsfam_backups_boot() {
 	DadsFam_Backups_History::instance();
 	DadsFam_Backups_Download::instance();
 
+	// 1.14.0: safety copies + undo, the extra database schedule, Site Health,
+	// the admin bar status and the weekly report.
+	DadsFam_Backups_Safety::hooks();
+	DadsFam_Backups_DB_Schedule::hooks();
+	DadsFam_Backups_Health::hooks();
+	DadsFam_Backups_Protect_Ajax::hooks();
+
+	// 1.15.0: move a site by link, convert UpdraftPlus backups, browse and put back files.
+	DadsFam_Backups_Tools_Ajax::hooks();
+
+	// 1.15.1: one retention planner for local and off-site copies.
+	DadsFam_Backups_Retention::hooks();
+
 	// Off-site storage: Google Drive and OneDrive, plus anything an add-on
 	// registers. Left alone while an older Pro is running its own copy.
 	if ( dadsfam_backups_offsite_active() ) {
@@ -340,6 +375,8 @@ function dadsfam_backups_boot() {
 		DadsFam_Backups_Offsite_Admin::instance();
 		DadsFam_Backups_Support::instance();
 		DadsFam_Backups_Console::instance();
+		DadsFam_Backups_Protect_Admin::hooks();
+		DadsFam_Backups_Tools_Admin::hooks();
 	}
 
 	/**

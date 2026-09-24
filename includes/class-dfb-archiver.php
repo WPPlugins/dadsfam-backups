@@ -25,6 +25,39 @@ class DadsFam_Backups_Archiver {
 	}
 
 	/**
+	 * Store already-compressed files (photos, video, audio, archives, fonts)
+	 * as they are instead of squeezing them again. Deflating a JPEG or MP4
+	 * gains nothing but costs CPU time on every backup; skipping it makes
+	 * media-heavy backups noticeably faster on shared hosting. The archive is
+	 * still an ordinary zip, so every restore path reads it unchanged.
+	 *
+	 * @since 1.14.0
+	 *
+	 * @param ZipArchive $zip   Open archive.
+	 * @param string     $local Entry just added.
+	 */
+	private static function maybe_store( $zip, $local ) {
+		static $exts = null;
+		if ( null === $exts ) {
+			$exts = array();
+			if ( method_exists( $zip, 'setCompressionName' ) && defined( 'ZipArchive::CM_STORE' ) && apply_filters( 'dadsfam_backups_store_compressed', true ) ) {
+				$list = (array) apply_filters(
+					'dadsfam_backups_store_extensions',
+					array( 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'heif', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'woff', 'woff2', 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'epub', 'wpress' )
+				);
+				$exts = array_flip( array_map( 'strtolower', $list ) );
+			}
+		}
+		if ( empty( $exts ) ) {
+			return;
+		}
+		$ext = strtolower( (string) pathinfo( $local, PATHINFO_EXTENSION ) );
+		if ( '' !== $ext && isset( $exts[ $ext ] ) ) {
+			$zip->setCompressionName( $local, ZipArchive::CM_STORE );
+		}
+	}
+
+	/**
 	 * Add a single file to an archive (open/close around the operation).
 	 *
 	 * @param string $archive   Archive path.
@@ -39,6 +72,9 @@ class DadsFam_Backups_Archiver {
 			return false;
 		}
 		$added = $zip->addFile( $real_path, $local );
+		if ( $added ) {
+			self::maybe_store( $zip, $local );
+		}
 		$zip->close();
 		return $added;
 	}
@@ -75,6 +111,7 @@ class DadsFam_Backups_Archiver {
 		$skipped = array();
 		foreach ( $files as $f ) {
 			if ( is_readable( $f['real'] ) && is_file( $f['real'] ) && $zip->addFile( $f['real'], $f['local'] ) ) {
+				self::maybe_store( $zip, $f['local'] );
 				$count++;
 			} else {
 				$skipped[] = $f['real'];

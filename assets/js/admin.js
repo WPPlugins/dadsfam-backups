@@ -456,21 +456,33 @@
 		$('#dfb-restore-status').text(i18n.starting);
 		$('html, body').animate({ scrollTop: 0 }, 200);
 
-		post('dadsfam_backups_start_restore', $.extend({
+		var payload = $.extend({
 			id: id,
 			overwrite_config: cfg ? 1 : 0,
 			rewrite_urls: rewrite ? 1 : 0
-		}, parts))
-			.done(function (res) {
-				if (res && res.success) {
-					pollRestore();
-				} else {
-					failRestore(res && res.data ? res.data.message : i18n.genericError);
-				}
-			})
-			.fail(function () {
-				failRestore(i18n.genericError);
-			});
+		}, parts);
+
+		var go = function () {
+			post('dadsfam_backups_start_restore', payload)
+				.done(function (res) {
+					if (res && res.success) {
+						pollRestore();
+					} else {
+						failRestore(res && res.data ? res.data.message : i18n.genericError);
+					}
+				})
+				.fail(function () {
+					failRestore(i18n.genericError);
+				});
+		};
+
+		// 1.14.0: protect.js can take a safety copy (or mark an undo) first.
+		var protect = window.DadsFamBackupsProtectApi;
+		if (protect && typeof protect.beforeRestore === 'function') {
+			protect.beforeRestore(payload, go, failRestore);
+		} else {
+			go();
+		}
 	}
 
 	function pollRestore() {
@@ -619,6 +631,13 @@
 		if ($('#dfb-db-batch').length) {
 			s.db_batch = $('#dfb-db-batch').val();
 		}
+
+		// Any other field that names its setting (1.14.0 onwards).
+		$('[data-dfb-setting]').each(function () {
+			var key = String($(this).data('dfb-setting'));
+			if (!key) { return; }
+			s[key] = this.type === 'checkbox' ? (this.checked ? 1 : 0) : $(this).val();
+		});
 
 		return s;
 	}

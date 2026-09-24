@@ -57,6 +57,20 @@ class DadsFam_Backups_Import {
 	}
 
 	/**
+	 * Where an import in progress is being assembled. Used by the 1.15.0
+	 * transfer and UpdraftPlus tools, which build an archive here and then
+	 * hand it to finalize() like any upload.
+	 *
+	 * @since 1.15.0
+	 *
+	 * @param string $upload_id Import reference.
+	 * @return string
+	 */
+	public function part_file( $upload_id ) {
+		return $this->part_path( $this->sanitize_uid( $upload_id ) );
+	}
+
+	/**
 	 * Convert a php.ini size string (8M, 512K, 1G) into bytes.
 	 *
 	 * @param string $val Raw ini value.

@@ -1164,7 +1164,7 @@ class DadsFam_Backups_Restore {
 	 * @param string $rel Path relative to the WordPress root.
 	 * @return string|false Reason it was skipped, or false to allow the copy.
 	 */
-	private function risky_rel( $rel ) {
+	public function risky_rel( $rel ) {
 		$rel  = ltrim( str_replace( '\\', '/', (string) $rel ), '/' );
 		$base = basename( $rel );
 

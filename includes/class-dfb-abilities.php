@@ -299,6 +299,17 @@ class DadsFam_Backups_Abilities {
 						'tick_files'          => array( 'type' => 'integer' ),
 						'tick_bytes'          => array( 'type' => 'integer' ),
 						'db_batch'            => array( 'type' => 'integer' ),
+						'schedule_db_enabled' => array( 'type' => 'boolean' ),
+						'schedule_db_freq'    => array(
+							'type' => 'string',
+							'enum' => array( 'daily', 'weekly' ),
+						),
+						'schedule_db_time'    => array(
+							'type'        => 'string',
+							'description' => '24-hour HH:MM in the site timezone.',
+						),
+						'admin_bar'           => array( 'type' => 'boolean' ),
+						'email_weekly'        => array( 'type' => 'boolean' ),
 						'components'          => array( 'type' => 'object' ),
 					),
 				),
@@ -471,10 +482,115 @@ class DadsFam_Backups_Abilities {
 			'get-storage-usage',
 			array(
 				'label'            => __( 'Check backup storage use', 'dadsfam-backups' ),
-				'description'      => __( 'How many backups are stored, how much room they take, how much disk space is left, and how many copies are off-site. Use this when someone asks whether backups are filling up their hosting.', 'dadsfam-backups' ),
-				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_storage_usage(),
+				'description'      => __( 'How many backups are stored, how much room they take, how much disk space is left, and how many copies are off-site. Use this when someone asks whether backups are filling up their hosting, or how many backups are held off-site.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'refresh' => array(
+							'type'        => 'boolean',
+							'description' => 'When the off-site list has not been read in the last fifteen minutes, ask the destinations for it. On by default. Set false for a quick answer that never touches the network.',
+						),
+					),
+				),
+				'execute_callback' => static fn( $input = null ) => DadsFam_Backups_Operations::get_storage_usage( is_array( $input ) ? $input : array() ),
+				'_instructions'    => 'offsite_copies is null when the count could not be read; say it is unknown and give offsite_note, never report it as zero.',
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'preview-restore',
+			array(
+				'label'            => __( 'Preview what a restore would change', 'dadsfam-backups' ),
+				'description'      => __( 'Before restoring, find out what would be lost or changed: orders, posts, comments and accounts added since the backup was made, and plugin or WordPress versions that would change. Nothing is changed.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'       => array(
+							'type'        => 'string',
+							'description' => 'The backup ID, exactly as list-backups reports it.',
+						),
+						'database' => array( 'type' => 'boolean' ),
+						'plugins'  => array( 'type' => 'boolean' ),
+						'themes'   => array( 'type' => 'boolean' ),
+						'uploads'  => array( 'type' => 'boolean' ),
+						'content'  => array( 'type' => 'boolean' ),
+						'core'     => array( 'type' => 'boolean' ),
+					),
+					'required'   => array( 'id' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::preview_restore( is_array( $input ) ? $input : array() ),
 				'_readonly'        => true,
 				'_idempotent'      => true,
+				'_instructions'    => 'Give the person the lines verbatim; they are written for non-technical readers. Parts left out default to everything the backup contains.',
+			)
+		);
+
+		self::add(
+			'browse-backup',
+			array(
+				'label'            => __( 'Look inside a backup', 'dadsfam-backups' ),
+				'description'      => __( 'List the files and folders in one folder of a backup, with sizes, to check whether a file is in it. Nothing is changed.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'   => array(
+							'type'        => 'string',
+							'description' => 'The backup ID, exactly as list-backups reports it.',
+						),
+						'path' => array(
+							'type'        => 'string',
+							'description' => 'Folder relative to the WordPress root, e.g. "wp-content/uploads/2026". Empty for the top.',
+						),
+					),
+					'required'   => array( 'id' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::browse_backup( is_array( $input ) ? $input : array() ),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+				'_instructions'    => 'To put a file back, the person uses the Browse button on the Backups tab; putting files back is not available to assistants.',
+			)
+		);
+
+		self::add(
+			'update-backup',
+			array(
+				'label'            => __( 'Pin a backup or add a note', 'dadsfam-backups' ),
+				'description'      => __( 'Pin a backup so it is kept on this server until unpinned (retention and clean-up skip it), and/or give it a short note such as "Before the redesign".', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'     => array(
+							'type'        => 'string',
+							'description' => 'The backup ID, exactly as list-backups reports it.',
+						),
+						'pinned' => array( 'type' => 'boolean' ),
+						'note'   => array(
+							'type'        => 'string',
+							'description' => 'Up to 120 characters. An empty string removes the note.',
+						),
+					),
+					'required'   => array( 'id' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::update_backup( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'check-privacy',
+			array(
+				'label'            => __( 'Check the backups folder is private', 'dadsfam-backups' ),
+				'description'      => __( 'Whether the backups folder can be downloaded from the internet. Uses the last result unless refresh is true, which places a harmless test file, tries to fetch it over the web and deletes it.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'refresh' => array( 'type' => 'boolean' ),
+					),
+				),
+				'execute_callback' => static fn( $input = null ) => DadsFam_Backups_Operations::check_privacy( is_array( $input ) ? $input : array() ),
+				'_idempotent'      => true,
+				'_instructions'    => 'If status is exposed, give the person fix.text and fix.snippet so they can send it to their host.',
 			)
 		);
 

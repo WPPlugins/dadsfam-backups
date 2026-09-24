@@ -1,0 +1,213 @@
+/**
+ * DadsFam Backups 1.14.0 — restore preview, safety copies, undo, pins, notes,
+ * other plugins' backups and the privacy check. Uses the design tokens from
+ * admin.css so everything matches.
+ */
+
+/* Restore preview ---------------------------------------------------- */
+.dfb-impact {
+	margin: 14px 0 16px;
+	padding: 14px 16px;
+	border-radius: 14px;
+	border: 1px solid var(--dfb-line, #e5e7eb);
+	background: var(--dfb-busy-soft, #e9f0fb);
+	color: var(--dfb-text, #1f2937);
+	font-size: 13.5px;
+	line-height: 1.55;
+	transition: background-color .2s ease, border-color .2s ease;
+}
+.dfb-impact p { margin: 0 0 6px; }
+.dfb-impact p:last-child { margin-bottom: 0; }
+.dfb-impact-warn { background: var(--dfb-warn-soft, #fdf3e2); border-color: rgba(164, 98, 10, .25); }
+.dfb-impact-risk { background: var(--dfb-risk-soft, #fdeceb); border-color: rgba(179, 38, 30, .25); }
+.dfb-impact-loading { opacity: .75; }
+.dfb-impact-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0 0 10px;
+}
+.dfb-impact-chip {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 5px;
+	padding: 6px 12px;
+	border-radius: 999px;
+	background: #fff;
+	border: 1px solid rgba(179, 38, 30, .22);
+	color: var(--dfb-risk, #b3261e);
+	font-size: 13px;
+}
+.dfb-impact-chip b { font-size: 15px; font-weight: 700; }
+.dfb-impact-space {
+	margin-top: 8px !important;
+	padding-top: 8px;
+	border-top: 1px dashed rgba(0, 0, 0, .12);
+	color: var(--dfb-warn, #a4620a);
+	font-weight: 600;
+}
+
+/* Safety copy option -------------------------------------------------- */
+.dfb-safety-row {
+	margin: 14px 0 4px;
+	padding: 12px 14px;
+	border-radius: 12px;
+	background: var(--dfb-safe-soft, #e7f6ef);
+	border: 1px solid rgba(18, 128, 92, .22);
+}
+.dfb-safety-row .dfb-check { font-weight: 600; color: var(--dfb-text, #1f2937); }
+.dfb-safety-row .dfb-help { margin: 6px 0 0 26px; }
+
+/* Undo banner --------------------------------------------------------- */
+.dfb-undo-banner {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	flex-wrap: wrap;
+	background: linear-gradient(135deg, #eef4ff 0%, #f7faff 100%);
+	border: 1px solid rgba(26, 79, 160, .22);
+}
+.dfb-undo-icon.dashicons {
+	flex: 0 0 auto;
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	background: var(--dfb-blue, #1a4fa0);
+	color: #fff;
+	font-size: 24px;
+	line-height: 44px;
+	text-align: center;
+}
+.dfb-undo-text { flex: 1 1 280px; display: flex; flex-direction: column; gap: 3px; }
+.dfb-undo-text strong { font-size: 15px; color: var(--dfb-ink, #0a0f1a); }
+.dfb-undo-text span { color: var(--dfb-muted, #6b7280); }
+.dfb-undo-banner .dfb-btn .dashicons { margin-right: 6px; }
+
+/* Safety copies card ------------------------------------------------- */
+.dfb-safety-card .dfb-muted { margin-top: 0; }
+.dfb-table-compact td { padding-top: 10px; padding-bottom: 10px; }
+
+/* Pins and notes ----------------------------------------------------- */
+.dfb-pin .dashicons,
+.dfb-note-edit .dashicons { color: var(--dfb-muted, #6b7280); transition: color .15s ease, transform .15s ease; }
+.dfb-pin:hover .dashicons,
+.dfb-note-edit:hover .dashicons { color: var(--dfb-blue, #1a4fa0); }
+.dfb-pin.is-pinned .dashicons { color: var(--dfb-gold-dk, #d97706); transform: rotate(-35deg); }
+.dfb-note {
+	display: inline-block;
+	margin: 5px 0 0;
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: #fff7e6;
+	border: 1px solid rgba(217, 119, 6, .25);
+	color: #7c4a03;
+	font-size: 12px;
+	font-weight: 600;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: middle;
+}
+.dfb-note-editor {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
+}
+.dfb-note-editor input {
+	flex: 1 1 auto;
+	min-width: 140px;
+	max-width: 280px;
+	border-radius: 8px;
+}
+
+/* Other plugins' backups -------------------------------------------- */
+.dfb-foreign-card {
+	border-left: 4px solid var(--dfb-gold, #f59e0b);
+}
+.dfb-foreign-card h2 { display: flex; align-items: center; gap: 8px; }
+.dfb-foreign-card h2 .dashicons { color: var(--dfb-gold-dk, #d97706); }
+.dfb-foreign-list { margin: 10px 0 14px; padding: 0; list-style: none; }
+.dfb-foreign-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 8px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--dfb-line, #e5e7eb);
+}
+.dfb-foreign-list li:last-child { border-bottom: 0; }
+.dfb-foreign-list code { font-size: 12px; }
+.dfb-foreign-size { margin-left: auto; font-weight: 700; color: var(--dfb-warn, #a4620a); }
+.dfb-foreign-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.dfb-foreign-card.is-done { border-left-color: var(--dfb-safe, #12805c); }
+.dfb-foreign-done { margin: 0; color: var(--dfb-safe, #12805c); font-weight: 600; }
+.dfb-foreign-done .dashicons { vertical-align: middle; }
+
+/* Privacy ------------------------------------------------------------ */
+.dfb-privacy-alert {
+	border: 1px solid rgba(179, 38, 30, .3);
+	border-left: 4px solid var(--dfb-risk, #b3261e);
+	background: var(--dfb-risk-soft, #fdeceb);
+}
+.dfb-privacy-alert h2 { color: var(--dfb-risk, #b3261e); display: flex; align-items: center; gap: 8px; }
+.dfb-privacy-ok { border-left: 4px solid var(--dfb-safe, #12805c); color: var(--dfb-safe, #12805c); font-weight: 600; }
+.dfb-privacy-line { position: relative; padding-left: 18px; }
+.dfb-privacy-line::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: .45em;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--dfb-line, #e5e7eb);
+}
+.dfb-privacy-private::before { background: var(--dfb-safe, #12805c); }
+.dfb-privacy-exposed::before { background: var(--dfb-risk, #b3261e); }
+.dfb-privacy-unknown::before { background: var(--dfb-gold, #f59e0b); }
+.dfb-snippet {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin: 8px 0 12px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: var(--dfb-ink, #0a0f1a);
+}
+.dfb-snippet code {
+	flex: 1 1 260px;
+	background: transparent;
+	color: #e5e7eb;
+	font-size: 12.5px;
+	word-break: break-all;
+}
+
+/* Small helpers ------------------------------------------------------ */
+.dfb-subhead { margin: 22px 0 6px; font-size: 14px; }
+.dfb-linkish {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--dfb-blue, #1a4fa0);
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.dfb-linkish:hover,
+.dfb-linkish:focus { color: var(--dfb-blue-dk, #123a78); }
+.dfb-weekly-status { margin-left: 6px; font-weight: 600; }
+
+@media (max-width: 782px) {
+	.dfb-undo-banner { align-items: flex-start; }
+	.dfb-undo-banner .dfb-btn { width: 100%; justify-content: center; }
+	.dfb-foreign-size { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dfb-impact,
+	.dfb-pin .dashicons,
+	.dfb-note-edit .dashicons { transition: none; }
+}

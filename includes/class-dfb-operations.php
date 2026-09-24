@@ -223,6 +223,18 @@ class DadsFam_Backups_Operations {
 			'tick_files'          => static fn( $v ) => max( 10, min( 5000, absint( $v ) ) ),
 			'tick_bytes'          => static fn( $v ) => max( 1048576, absint( $v ) ),
 			'db_batch'            => static fn( $v ) => max( 10, min( 5000, absint( $v ) ) ),
+			// 1.14.0.
+			'schedule_db_enabled' => static fn( $v ) => $v ? 1 : 0,
+			'schedule_db_freq'    => static function ( $v ) {
+				$v = sanitize_key( (string) $v );
+				return in_array( $v, array( 'daily', 'weekly' ), true ) ? $v : 'daily';
+			},
+			'schedule_db_time'    => static function ( $v ) {
+				$v = trim( (string) $v );
+				return preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $v ) ? $v : '12:00';
+			},
+			'admin_bar'           => static fn( $v ) => $v ? 1 : 0,
+			'email_weekly'        => static fn( $v ) => $v ? 1 : 0,
 		);
 	}
 
@@ -497,11 +509,14 @@ class DadsFam_Backups_Operations {
 			return new WP_Error( 'dadsfam_backups_not_found', __( 'No backup with that ID is stored on this site.', 'dadsfam-backups' ), array( 'status' => 404 ) );
 		}
 
+		// Read the off-site count before deleting, from the destinations if the
+		// cache is cold: this figure is what reassures someone that deleting
+		// the local copy is safe, so a cold cache must not read as zero.
 		$offsite = self::offsite();
 		$copies  = 0;
 		if ( $offsite ) {
-			$summary = $offsite->summary();
-			$copies  = (int) $summary['copies'];
+			$summary = $offsite->summary( true );
+			$copies  = $summary['known'] ? (int) $summary['copies'] : null;
 		}
 
 		$fs->delete_backup( $id );
@@ -569,11 +584,18 @@ class DadsFam_Backups_Operations {
 	}
 
 	/**
-	 * How much room the backups are taking up.
+	 * How much room the backups are taking up, here and off-site.
 	 *
+	 * @param array $input refresh (default true): when the off-site inventory
+	 *                     cache has expired, ask the destinations rather than
+	 *                     report no copies. Pass false for a network-free read.
 	 * @return array
 	 */
-	public static function get_storage_usage(): array {
+	public static function get_storage_usage( array $input = array() ): array {
+		// wp_validate_boolean() so a "false" arriving as a query-string value
+		// switches it off rather than reading as a non-empty string.
+		$refresh = ! array_key_exists( 'refresh', $input ) || wp_validate_boolean( $input['refresh'] );
+
 		$fs      = DadsFam_Backups_Filesystem::instance();
 		$backups = $fs->list_backups();
 		$bytes   = 0;
@@ -594,9 +616,25 @@ class DadsFam_Backups_Operations {
 
 		$offsite = self::offsite();
 		if ( $offsite ) {
-			$summary                = $offsite->summary();
-			$out['offsite_copies']  = (int) $summary['copies'];
+			$summary = $offsite->summary( $refresh );
+
+			// Null, never zero, when the count could not be read: zero would
+			// tell someone with good off-site backups that they have none.
+			$out['offsite_copies']  = $summary['known'] ? (int) $summary['copies'] : null;
 			$out['offsite_pending'] = (int) $summary['pending'];
+			$out['offsite_checked'] = $summary['checked'] ? gmdate( 'c', (int) $summary['checked'] ) : null;
+			if ( ! empty( $summary['errors'] ) ) {
+				$out['offsite_errors'] = $summary['errors'];
+			}
+			if ( ! $summary['known'] ) {
+				if ( ! $summary['configured'] ) {
+					$out['offsite_note'] = __( 'No off-site destination is switched on.', 'dadsfam-backups' );
+				} elseif ( ! empty( $summary['errors'] ) ) {
+					$out['offsite_note'] = __( 'The off-site destinations could not be reached just now, so the number of copies there is unknown. See offsite_errors.', 'dadsfam-backups' );
+				} else {
+					$out['offsite_note'] = __( 'The off-site destinations have not been checked recently. Ask again with refresh set to true to count the copies there.', 'dadsfam-backups' );
+				}
+			}
 		}
 		return $out;
 	}
@@ -1179,11 +1217,17 @@ class DadsFam_Backups_Operations {
 			);
 		}
 
-		$i       = 0;
+		// Same rules as automatic retention (1.14.0): pinned backups are kept
+		// and not counted, database-only backups are counted separately.
+		$counts  = array();
 		$deleted = array();
 		foreach ( $backups as $id => $meta ) {
-			++$i;
-			if ( $i > $keep ) {
+			if ( ! empty( $meta['pinned'] ) ) {
+				continue;
+			}
+			$group            = DadsFam_Backups_Engine::retention_group( $meta );
+			$counts[ $group ] = isset( $counts[ $group ] ) ? $counts[ $group ] + 1 : 1;
+			if ( $counts[ $group ] > $keep ) {
 				$fs->delete_backup( $id );
 				$deleted[] = (string) $id;
 			}
@@ -1326,7 +1370,7 @@ class DadsFam_Backups_Operations {
 			'abilities_api' => function_exists( 'wp_register_ability' ),
 			'health'        => self::get_health(),
 			'schedule'      => self::get_schedule(),
-			'storage'       => self::get_storage_usage(),
+			'storage'       => self::get_storage_usage( array( 'refresh' => false ) ),
 		);
 
 		if ( defined( 'DFBP_VERSION' ) && defined( 'DFBP_REQUIRES_FREE' ) ) {
@@ -1334,5 +1378,83 @@ class DadsFam_Backups_Operations {
 		}
 
 		return $report;
+	}
+
+	/* --------------------------------------------------------------------- */
+	/* 1.14.0: restore preview, pins and notes, privacy                      */
+	/* --------------------------------------------------------------------- */
+
+	/**
+	 * What a restore would remove or change, in plain English. Read-only.
+	 *
+	 * @param array $input id, and optionally database/plugins/themes/uploads/content/core.
+	 * @return array|WP_Error
+	 */
+	public static function preview_restore( array $input ) {
+		$id   = isset( $input['id'] ) ? (string) $input['id'] : '';
+		$opts = array();
+		foreach ( array( 'database', 'plugins', 'themes', 'uploads', 'content', 'core' ) as $c ) {
+			if ( array_key_exists( $c, $input ) ) {
+				$opts[ $c ] = wp_validate_boolean( $input[ $c ] );
+			}
+		}
+		$out = DadsFam_Backups_Impact::preview( $id, $opts );
+		if ( is_wp_error( $out ) ) {
+			return $out;
+		}
+		unset( $out['safety'] );
+		return $out;
+	}
+
+	/**
+	 * Pin/unpin a backup or change its note.
+	 *
+	 * @param array $input id, pinned, note.
+	 * @return array|WP_Error
+	 */
+	public static function update_backup( array $input ) {
+		if ( ! current_user_can( self::capability() ) ) {
+			return new WP_Error( 'dadsfam_backups_forbidden', __( 'You do not have permission to change backups.', 'dadsfam-backups' ), array( 'status' => 403 ) );
+		}
+		$changes = array();
+		if ( array_key_exists( 'pinned', $input ) ) {
+			$changes['pinned'] = $input['pinned'];
+		}
+		if ( array_key_exists( 'note', $input ) ) {
+			$changes['note'] = $input['note'];
+		}
+		return DadsFam_Backups_Pins::update( isset( $input['id'] ) ? (string) $input['id'] : '', $changes );
+	}
+
+	/**
+	 * Whether the backups folder can be reached from the internet.
+	 *
+	 * @param array $input refresh (bool): test now instead of using the last result.
+	 * @return array
+	 */
+	public static function check_privacy( array $input = array() ) {
+		$fresh  = ! empty( $input['refresh'] ) && wp_validate_boolean( $input['refresh'] );
+		$result = $fresh ? DadsFam_Backups_Privacy::check() : DadsFam_Backups_Privacy::status( true );
+		if ( isset( $result['status'] ) && 'exposed' === $result['status'] ) {
+			$result['fix'] = DadsFam_Backups_Privacy::fix( $result );
+		}
+		if ( ! empty( $result['checked'] ) ) {
+			$result['checked'] = gmdate( 'c', (int) $result['checked'] );
+		}
+		return $result;
+	}
+
+	/**
+	 * What is in one folder of a backup. Read-only (1.15.0).
+	 *
+	 * @param array $input id, path.
+	 * @return array|WP_Error
+	 */
+	public static function browse_backup( array $input ) {
+		$path = DadsFam_Backups_Browse::clean_path( isset( $input['path'] ) ? (string) $input['path'] : '' );
+		if ( false === $path ) {
+			return new WP_Error( 'dadsfam_backups_path', __( 'That is not a valid folder.', 'dadsfam-backups' ), array( 'status' => 400 ) );
+		}
+		return DadsFam_Backups_Browse::listing( isset( $input['id'] ) ? (string) $input['id'] : '', $path );
 	}
 }

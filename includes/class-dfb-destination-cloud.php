@@ -512,20 +512,31 @@ abstract class DadsFam_Backups_Destination_Cloud {
 	 */
 	public function apply_retention( $keep ) {
 		$keep = (int) $keep;
-		if ( $keep <= 0 ) {
+		if ( ! DadsFam_Backups_Retention::active( $keep ) ) {
 			return;
 		}
 		$list = $this->list_remote();
 		if ( is_wp_error( $list ) || empty( $list ) ) {
 			return;
 		}
-		// list_remote() returns newest-first.
-		$i = 0;
+		// list_remote() returns newest-first. Database-only and full backups
+		// are counted apart, as they are on this server (1.15.1).
+		$items = array();
 		foreach ( $list as $item ) {
-			$i++;
-			if ( $i > $keep && ! empty( $item['id'] ) ) {
-				$this->delete_remote( $item['id'] );
+			if ( empty( $item['id'] ) ) {
+				continue;
 			}
+			$bid     = DadsFam_Backups_Retention::id_from_name( isset( $item['name'] ) ? $item['name'] : '' );
+			$items[] = array(
+				'ref'  => (string) $item['id'],
+				'id'   => $bid,
+				'time' => '' !== $bid ? DadsFam_Backups_Retention::time_of( $bid ) : ( isset( $item['mtime'] ) ? (int) $item['mtime'] : 0 ),
+				'kind' => DadsFam_Backups_Retention::kind_of( $bid ),
+			);
+		}
+		$where = strtolower( str_replace( 'DadsFam_Backups_Destination_', '', get_class( $this ) ) );
+		foreach ( DadsFam_Backups_Retention::plan( $items, $keep, $where ) as $ref ) {
+			$this->delete_remote( $ref );
 		}
 	}
 

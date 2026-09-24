@@ -224,9 +224,14 @@ class DadsFam_Backups_Filesystem {
 	/**
 	 * Return all backups, newest first. Rebuilds the index from disk if needed.
 	 *
+	 * Safety copies (taken just before a restore) are left out unless asked
+	 * for: they are not backups of the site in their own right, and nothing
+	 * that counts, rotates or uploads backups should see them (1.14.0).
+	 *
+	 * @param bool $include_safety Include safety copies.
 	 * @return array
 	 */
-	public function list_backups() {
+	public function list_backups( $include_safety = false ) {
 		$index = get_option( DADSFAM_BACKUPS_OPT_INDEX, array() );
 		if ( ! is_array( $index ) ) {
 			$index = array();
@@ -239,7 +244,7 @@ class DadsFam_Backups_Filesystem {
 			if ( file_exists( $archive ) ) {
 				$meta['size']      = filesize( $archive );
 				$meta['exists']    = true;
-				$reconciled[ $id ] = $meta;
+				$reconciled[ $id ] = $this->with_sidecar_flags( $id, (array) $meta );
 			}
 		}
 
@@ -270,7 +275,59 @@ class DadsFam_Backups_Filesystem {
 				return $bt <=> $at;
 			}
 		);
+		if ( ! $include_safety ) {
+			$reconciled = array_filter(
+				$reconciled,
+				static function ( $m ) {
+					return ! ( isset( $m['type'] ) && 'safety' === $m['type'] );
+				}
+			);
+		}
 		return $reconciled;
+	}
+
+	/**
+	 * A backup's sidecar, read straight from disk.
+	 *
+	 * @since 1.14.0
+	 *
+	 * @param string $id Backup ID.
+	 * @return array Empty when there is none.
+	 */
+	public function read_sidecar( $id ) {
+		$json = $this->dir . '/' . $this->sanitize_id( $id ) . '.json';
+		if ( ! is_file( $json ) ) {
+			return array();
+		}
+		$meta = json_decode( (string) file_get_contents( $json ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local sidecar file.
+		return is_array( $meta ) ? $meta : array();
+	}
+
+	/**
+	 * Take the pin, note and undo state from the sidecar rather than the index.
+	 *
+	 * Restoring a database puts back an old copy of the index option, which
+	 * knows nothing of a pin or note added since. The sidecar sits next to
+	 * the archive and is never touched by a restore, so it is the record that
+	 * counts (1.14.0).
+	 *
+	 * @param string $id   Backup ID.
+	 * @param array  $meta Metadata from the index.
+	 * @return array
+	 */
+	private function with_sidecar_flags( $id, array $meta ) {
+		$side = $this->read_sidecar( $id );
+		if ( empty( $side ) ) {
+			return $meta;
+		}
+		foreach ( array( 'pinned', 'note', 'safety_used' ) as $key ) {
+			if ( array_key_exists( $key, $side ) ) {
+				$meta[ $key ] = $side[ $key ];
+			} else {
+				unset( $meta[ $key ] );
+			}
+		}
+		return $meta;
 	}
 
 	/**

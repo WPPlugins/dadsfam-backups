@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.13.1
+Stable tag: 1.15.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,12 +21,20 @@ It's built for real-world hosting. Big sites usually choke other backup plugins 
 * **Full backups** — database + plugins, themes, uploads, and the rest of `wp-content`. Pick exactly what to include.
 * **Resumable engine** — large sites back up in bounded chunks and never time out.
 * **One-click restore** — restore the database, files, or both, right from the dashboard.
+* **"What will I lose?" before every restore** — before you press the button, see in plain English what the restore removes: the orders, posts, pages, comments and customer accounts added since the backup was made, and any plugin, theme or WordPress versions it would change.
+* **Safety copy and one-click undo** — just before a restore, the parts about to be replaced are backed up automatically. If the restore was not what you wanted, one click puts everything back as it was a moment before.
+* **Move or clone a site by link** — create a transfer link on the old site and paste it on the new one: the backup is copied straight across, server to server, with no downloading, uploading or size limits. Click "Clone here" and the web address throughout your content and the database table prefix are adjusted for you.
+* **Look inside any backup** — browse a backup folder by folder, download a single file, or put back just one file or folder instead of restoring everything. Only missing files are put back unless you choose to replace, and it can be undone for 24 hours.
+* **Switching from UpdraftPlus?** — UpdraftPlus backups already on your site can be turned into DadsFam backups in one click, so your history comes with you. The UpdraftPlus files are not changed.
 * **Scheduled backups** — daily, weekly or monthly at a time you choose. No server cron setup needed; it runs through WordPress and heals its own schedule.
-* **Smart retention** — automatically keep only the most recent N backups.
-* **Exclusions** — skip caches, `node_modules`, logs and anything else with simple patterns.
+* **Smart retention** — automatically keep only the most recent N backups. Pin the ones you want to keep for good, and give any backup a short note such as "Before the redesign".
+* **Extra database backups** — back up just the database daily in between weekly full backups, ideal for shops whose orders change all day.
+* **Exclusions** — skip caches, `node_modules`, logs and anything else with simple patterns. Backups left behind by other backup plugins are spotted for you, so your archives do not fill up with old copies of other archives.
+* **Faster with photos and video** — media that is already compressed is stored as it is instead of being squeezed again, which saves time on every backup.
 * **Email notifications** — get told when a backup finishes or fails.
 * **Activity log** — a clear history of every backup, restore and scheduled run.
-* **Secure storage** — backups live in a protected folder (no public web access) and downloads are nonce + capability protected.
+* **Secure storage** — backups live in a protected folder (no public web access) and downloads are nonce + capability protected. A built-in test checks the folder really is private on your server, and tells you exactly what to send your host if it is not.
+* **Status where you already look** — WordPress Site Health warns when a backup is overdue, an optional dot in the admin bar shows green, amber or red, and an optional weekly email says "All good" or exactly what needs attention.
 * **Off-site copies to Google Drive or OneDrive** — connect an account in one click and every backup gets a second home. Uploads are resumable and continue in the background, so a big archive finishes even on a slow shared host.
 * **Restore from the cloud** — lost the server, or deleted the local copy? Pick an off-site backup and it is pulled back onto your site, resuming by itself if the connection drops. Then restore it normally.
 
@@ -36,15 +44,7 @@ No nag screens, no crippled free version, no surprise server configuration. The 
 
 = Going further with Pro =
 
-An optional commercial add-on, DadsFam Backups Pro, adds more off-site destinations (Amazon S3 and S3-compatible, FTP/FTPS, SFTP), encrypted off-site copies and advanced schedules. It is a separate plugin and is not required — Google Drive, OneDrive and cloud restore are all part of this plugin. Pro is at [plugins.dadsfam.co.za](https://plugins.dadsfam.co.za/).
-
-= External services =
-
-Connecting Google Drive or OneDrive is optional and nothing is sent anywhere until you connect an account.
-
-When you do, this plugin uses the DadsFam connection service at `https://connect.dadsfam.co.za` to handle the sign-in. You are sent there to approve access, and it returns a one-time code that this site swaps for an access token server-to-server, so the token never travels through your browser. The service receives the provider you chose and the address to send you back to. Terms of use and privacy policy: [dadsfam.co.za/privacy-policy](https://www.dadsfam.co.za/privacy-policy/) and [plugins.dadsfam.co.za/privacy-policy](https://plugins.dadsfam.co.za/privacy-policy/).
-
-Once connected, your site talks directly to Google (`googleapis.com`) or Microsoft (`graph.microsoft.com`) to upload and download your backups. Nothing passes through DadsFam.
+An optional commercial add-on, DadsFam Backups Pro, adds more off-site destinations (Amazon S3 and S3-compatible, FTP/FTPS, SFTP), encrypted off-site copies, advanced schedules, a backup before every update with one-click undo, a Rescue Kit for when you cannot log in, and a long-term history of off-site backups. It is a separate plugin and is not required — Google Drive, OneDrive and cloud restore are all part of this plugin. Pro is at [plugins.dadsfam.co.za](https://plugins.dadsfam.co.za/).
 
 = A word about PRO =
 
@@ -54,7 +54,7 @@ Everything above is free and it stays free. Backing your site up on a schedule, 
 
 There is a PRO add-on. It exists because I am a dad in Cape Town, and this is one of the things that puts food on the table at my house. That is the honest reason. Not "unlock your potential", not "supercharge your workflow". Just: if this plugin saved your site and you can spare it, PRO helps me keep building.
 
-What PRO adds is the stuff you only want once your backups need to live somewhere other than the same server as your site — sending each one off to Amazon S3, an FTP or SFTP box, Google Drive or OneDrive, encrypting those off-site copies, keeping a set number of them out there, and running on a tighter schedule. That is convenience and peace of mind. It is not the plugin working properly, because the plugin already works properly.
+What PRO adds is for when your backups need to go further than Google Drive or OneDrive, which are free here — sending each one off to Amazon S3 or an FTP or SFTP box, encrypting those off-site copies, keeping a history of them out there, and running on a tighter schedule. It also keeps the old version before every update so a bad one can be undone in a click, and gives you a Rescue Kit for the day you cannot even log in. That is convenience and peace of mind. It is not the plugin working properly, because the plugin already works properly.
 
 So if the free one does everything you need, brilliant. Genuinely. Use it, and I hope it saves you the afternoon nobody wants — the one where the site is gone and there is no backup. If you get to the point where off-site copies would let you sleep easier, PRO is at plugins.dadsfam.co.za.
 
@@ -64,10 +64,23 @@ PRO adds:
 
 - Off-site backups to Amazon S3 and S3-compatible storage (Wasabi, Backblaze B2, DigitalOcean Spaces, MinIO)
 - FTP, FTPS and SFTP destinations
-- Google Drive and OneDrive
 - Encrypted off-site copies
-- Remote retention — keep a set number of backups off-site
+- Remote retention — keep a set number of backups off-site, or a history: 7 daily, 4 weekly and 12 monthly
 - More frequent, advanced backup schedules
+- A copy of the old version before every plugin, theme and WordPress update, with "Undo last update"
+- A Rescue Kit: a single file you upload when WordPress will not load, to restore a backup without logging in
+
+== External services ==
+
+Connecting Google Drive or OneDrive is optional and nothing is sent anywhere until you connect an account.
+
+When you do, this plugin uses the DadsFam connection service at `https://connect.dadsfam.co.za` to handle the sign-in. You are sent there to approve access, and it returns a one-time code that this site swaps for an access token server-to-server, so the token never travels through your browser. The service receives the provider you chose and the address to send you back to. Terms of use and privacy policy: [dadsfam.co.za/privacy-policy](https://www.dadsfam.co.za/privacy-policy/) and [plugins.dadsfam.co.za/privacy-policy](https://plugins.dadsfam.co.za/privacy-policy/).
+
+Once connected, your site talks directly to Google (`googleapis.com`) or Microsoft (`graph.microsoft.com`) to upload and download your backups. Nothing passes through DadsFam.
+
+When you paste a transfer link under "Copy a backup from another site", this site downloads that backup from the site address in the link — your other site. Nothing is sent anywhere else, and nothing happens until you paste a link.
+
+The "Are my backups private?" test on the Settings tab (also run weekly by Site Health) requests a harmless test file from your own site's address, to see whether the backups folder can be reached from the web. It contacts no other server.
 
 == Installation ==
 
@@ -90,7 +103,19 @@ No. The backup runs as a series of small steps and resumes itself, so size isn't
 Yes. Manual backups continue while the tab is open; scheduled backups run entirely in the background.
 
 = Can I restore to a different domain or different table prefix? =
-The free version restores to the **same** site it was taken from. Cross-site migration (changing the domain or database prefix) is a Pro feature.
+Yes. The easiest way is a transfer link: on the old site, go to Backups → "Move this site" and create a link; on the new site, paste it under "Copy a backup from another site". You can also upload the .zip under Import, or drop it into the backups folder and click Scan. Then click **Clone here**. The old web address is changed to the new one throughout your content, and a different database table prefix is handled for you. This is part of the free plugin.
+
+= What happens if a restore goes wrong, or is not what I wanted? =
+Unless you untick it, a safety copy of everything the restore is about to replace is taken first. Afterwards, a "Put things back" button restores that safety copy, returning the site to how it was just before. The newest two safety copies are kept; they are not uploaded off-site and do not count towards your retention number.
+
+= Can I get back just one file or folder? =
+Yes. Click the folder icon next to a backup on the Backups tab to look inside it. Download any single file, or click "Put back" on a file or folder. By default only files that are missing are put back; you can choose to replace the current versions too. Either way there is an Undo button for 24 hours. Server settings files, wp-config.php and this plugin itself are never overwritten this way — download them instead.
+
+= I used UpdraftPlus before. Can I use those backups? =
+Yes. If UpdraftPlus backups are in wp-content/updraft, the Backups tab lists them with a Convert button. Each one becomes a normal DadsFam backup you can restore, browse or move to another site. Encrypted UpdraftPlus backups and multisite backups cannot be converted. To bring in UpdraftPlus backups from another server, upload their files into wp-content/updraft first.
+
+= Are my backups private? =
+The backups folder is protected on Apache, LiteSpeed and IIS servers. Nginx ignores that protection, so the plugin tests it for real: Settings → "Are my backups private?" places a harmless test file, tries to download it the way a stranger would, and deletes it. If it can be downloaded, you get the exact rule to send your host.
 
 = Does restore overwrite my site? =
 Yes — that's the point of a restore. Always take a fresh backup first, and ideally test restores on a staging copy before running them on a live site. By default `wp-config.php` is never overwritten.
@@ -108,6 +133,38 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 6. Google Drive and OneDrive built in and free. One click to connect, every backup gets a second home, and you can pull one straight back down even if the original server is gone.
 
 == Changelog ==
+
+= 1.15.2 =
+* Fixed: on a laptop-height screen the restore window could run off the top and bottom of the screen, hiding its title and the Restore and Cancel buttons. Windows now scroll when they are taller than the screen, and their buttons stay in view while you scroll. The same applies to the window for looking inside a backup.
+
+= 1.15.1 =
+* Fixed: off-site copies now count database-only backups separately from full backups, as this server already does. With a database-only schedule running more often than full backups, the off-site "keep this many" setting could remove the only full backup from Google Drive or OneDrive.
+* The readme now lists the outside services this plugin talks to in its own "External services" section.
+* For developers: one retention planner now decides what to remove, here and off-site, and exposes the `dadsfam_backups_retention_plan` filter.
+
+= 1.15.0 =
+* **New: move a site by link.** On the old site, Backups → "Move this site" creates a transfer link for any backup (it works for 6 hours to 7 days, and can be switched off at any time). On the new site, paste it under "Copy a backup from another site" and the backup is copied straight across, server to server, in pieces that carry on if the page is closed or the connection drops. Then click "Clone here" as usual. No downloading to your computer, no uploading, no upload size limits.
+* **New: look inside a backup.** The folder icon next to each backup opens it folder by folder. Download any single file, or put back just one file or folder instead of restoring the whole site. By default only missing files are put back; you can choose to replace the current versions too, and either way it can be undone for 24 hours. The same files a full restore protects (server settings files, wp-config.php and this plugin) are never overwritten this way.
+* **New: convert UpdraftPlus backups.** UpdraftPlus backups in wp-content/updraft are listed on the Backups tab with a Convert button that turns each one into a normal DadsFam backup — restore it, browse it, or move it to another site. The UpdraftPlus files are never changed or deleted.
+* For AI assistants: a new ability to look inside a backup. Putting files back and restoring stay with the person.
+
+= 1.14.0 =
+* **New: "What will I lose?" before every restore.** Restoring the database puts it back exactly as it was when the backup was made, so anything added since — orders, posts, comments, customer accounts, uploads — disappears. Nothing warned you. The restore window now counts them before you press the button ("Since this backup was made (3 days ago): 12 orders, 2 pages and 40 comments. Restoring the database removes them."), and for backups made from this version on it also says which plugins, theme or WordPress version would change.
+* **New: a safety copy before every restore, and one-click undo.** Unless you untick it, whatever the restore is about to replace is backed up first. If the restore turns out not to be what you wanted, a "Put things back" button on the Dashboard and Backups tab restores that safety copy. If there is not enough room on the server for the safety copy as well as the restore, it tells you before touching anything.
+* **New: pin a backup and give it a note.** A pinned backup stays on your server until you unpin it: the "keep this many" limit skips it, and it is kept even when local copies are set to be deleted after uploading. A note labels it in the list, for example "Before the redesign".
+* **New: extra database-only backups on their own schedule.** Back up just the database daily (or weekly) at a different time from your full backups. Off until you switch it on in the Schedule tab.
+* **New: backups made by other backup plugins are spotted.** If an old UpdraftPlus, All-in-One WP Migration, Duplicator or similar folder is sitting in your site, the Dashboard shows how big it is and offers to skip it, because otherwise every backup includes a copy of those backups. Nothing is deleted.
+* **New: "Are my backups private?" test.** Nginx servers ignore the protection file in the backups folder. The plugin now checks for real and, if the folder can be reached from the internet, shows the exact rule to send your host.
+* **New: backup status in Site Health, the admin bar and a weekly email.** Site Health warns when a backup is overdue, when backups are only on this server, or when the folder is not private. The admin bar dot (green, amber, red) is on for new installs and off for sites updating from an earlier version; switch it in Settings. The weekly "All good / Needs attention" email is off until you switch it on, and has a "Send me one now" button.
+* **Faster backups of photos and video.** Files that are already compressed (JPEG, PNG, WebP, MP4, MP3, ZIP, PDF and similar) are stored as they are instead of being compressed again. The backup is still an ordinary zip and restores exactly as before.
+* **Changed: "keep this many backups" now counts database-only backups separately from full backups**, so frequent database backups can never push your last full backup out. Pinned backups do not use up a place. This only ever keeps more backups than before, never fewer.
+* **Readme corrections.** The FAQ said moving a site to a new domain or table prefix was a Pro feature; it has been part of this plugin all along. The Pro list no longer claims Google Drive and OneDrive, which have been free since 1.9.0.
+* For AI assistants: new abilities to preview a restore, pin or note a backup, and check the backups folder is private. The settings ability accepts the new schedule and reminder settings.
+* The plugin now ships a translation template in `/languages`.
+
+= 1.13.2 =
+* **Fixed: asking an AI assistant how many backups were off-site could get the answer "none" when there were plenty.** The Dashboard always showed the right number, because it checks your Google Drive or OneDrive when the page opens. The assistant's storage check instead read a remembered list that is kept for fifteen minutes and cleared after every upload, and when that list had lapsed it answered zero. It now fetches the list from your destinations when the remembered one has lapsed, and if a destination cannot be reached it says the count is unknown and why, instead of saying zero.
+* The same fix applies to the note shown after a backup is deleted from the server, which tells you how many copies are still safe off-site.
 
 = 1.13.1 =
 * Faster: the "Space on your server" figures are remembered for two minutes instead of being rebuilt on every Dashboard load, and cleared the moment a backup finishes, a clean-up runs, a backup is cancelled or deleted, or a restore or import completes — so they are never stale. "Check again" always reads the disk. Checking whether an unlisted archive is complete now reads only the archive's central directory rather than validating every entry, which on a multi-gigabyte file was seconds of work for a yes/no answer.
@@ -393,6 +450,21 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Initial release: resumable full backups (database + files), one-click same-site restore, scheduling with retention, exclusions, email notifications, activity log, and a secure backup store.
 
 == Upgrade Notice ==
+
+= 1.15.2 =
+Fixes the restore window running off the screen on smaller displays, which could hide its buttons. Includes the off-site retention fix from 1.15.1.
+
+= 1.15.1 =
+Off-site copies now keep full backups and database-only backups separately, so frequent database backups can never push the last full backup out of your cloud storage. Recommended.
+
+= 1.15.0 =
+Move a site by pasting a link, look inside a backup to download or put back a single file, and convert UpdraftPlus backups. Nothing runs until you use it. Pro 1.8.0 pairs with this.
+
+= 1.14.0 =
+See what a restore will remove before running it, a safety copy with one-click undo, pinned and labelled backups, extra database-only backups and a backups-folder privacy test. Existing sites keep their settings. Pro 1.8.0 pairs with this.
+
+= 1.13.2 =
+Fixes the storage check that AI assistants use reporting zero off-site backups when the remembered list had lapsed. The Dashboard was always right. Pro 1.8.0 pairs with this.
 
 = 1.13.1 =
 Same as 1.13.0 (the clean-up fix, interrupted-backup detection and the Space on your server card) with the Dashboard figures memoised so the card costs nothing to draw. Pro 1.8.0 pairs with either.

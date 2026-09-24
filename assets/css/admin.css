@@ -1064,18 +1064,26 @@ to scan, and the actions visibly belong to the row they sit on. */
 }
 
 /* ---------- Modal ---------- */
+/*
+ * A window taller than the screen scrolls instead of running off the top and
+ * bottom, which hid its title and buttons on laptop-height screens (1.15.2).
+ * The box's auto margins centre it when it fits and start it at the top when
+ * it does not; centring with align-items alone pushes the top out of reach.
+ */
 .dfb-modal {
 	position: fixed;
 	inset: 0;
 	z-index: 100000;
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: center;
 	padding: 20px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }
 
 .dfb-modal-backdrop {
-	position: absolute;
+	position: fixed;
 	inset: 0;
 	background: rgba(10, 15, 26, 0.55);
 	backdrop-filter: blur(2px);
@@ -1083,6 +1091,7 @@ to scan, and the actions visibly belong to the row they sit on. */
 
 .dfb-modal-box {
 	position: relative;
+	margin: auto;
 	background: #fff;
 	border-radius: 14px;
 	padding: 26px 28px;
@@ -1102,6 +1111,19 @@ to scan, and the actions visibly belong to the row they sit on. */
 	justify-content: flex-end;
 	gap: 10px;
 	margin-top: 20px;
+}
+
+/* The window's own buttons stay on screen while a tall window scrolls. The
+   negative margin and matching padding cover the box's bottom padding, so the
+   layout is unchanged once the window is scrolled to its end. */
+.dfb-modal-box > .dfb-modal-actions:last-child {
+	position: sticky;
+	bottom: -21px; /* past the modal's 20px padding to the screen's edge, so nothing shows below the buttons */
+	z-index: 1;
+	margin-bottom: -26px;
+	padding: 14px 0 26px;
+	background: #fff;
+	border-top: 1px solid var(--dfb-line);
 }
 
 /* ---------- Restore progress card ---------- */

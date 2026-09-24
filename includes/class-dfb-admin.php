@@ -1035,6 +1035,7 @@ class DadsFam_Backups_Admin {
 		<?php endif; ?>
 
 		<?php
+		DadsFam_Backups_Protect_Admin::undo_banner( 'dashboard' );
 		$this->protection_hero( $data_stats, $sched_stat, $zip_ok, $running );
 		$this->safety_steps( $data_stats, $sched_stat );
 		$this->nav_tiles( $data_stats, $sched_stat );
@@ -1114,6 +1115,7 @@ class DadsFam_Backups_Admin {
 		do_action( 'dadsfam_backups_dashboard_after_backup_card' );
 		$this->recovery_plan();
 		$this->server_space_card();
+		DadsFam_Backups_Protect_Admin::dashboard_extras();
 		?>
 
 		<?php $this->upsell_banner( 'dashboard' ); ?>
@@ -1253,6 +1255,8 @@ class DadsFam_Backups_Admin {
 		$fs      = DadsFam_Backups_Filesystem::instance();
 		$backups = $fs->list_backups();
 		$restore_running = DadsFam_Backups_Restore::instance()->is_running();
+		DadsFam_Backups_Protect_Admin::undo_banner( 'backups' );
+		DadsFam_Backups_Tools_Admin::putback_banner();
 		?>
 		<div id="dfb-restore-progress" class="dfb-card dfb-restore-card <?php echo $restore_running ? '' : 'dfb-hidden'; ?>">
 			<h2><?php esc_html_e( 'Restore in progress', 'dadsfam-backups' ); ?></h2>
@@ -1306,6 +1310,8 @@ class DadsFam_Backups_Admin {
 			</div>
 		</div>
 
+		<?php DadsFam_Backups_Tools_Admin::import_cards(); ?>
+
 		<div class="dfb-card">
 			<div class="dfb-card-head">
 				<h2><?php esc_html_e( 'Your backups', 'dadsfam-backups' ); ?></h2>
@@ -1345,6 +1351,7 @@ class DadsFam_Backups_Admin {
 							<tr data-id="<?php echo esc_attr( $id ); ?>">
 								<td>
 									<strong><?php echo esc_html( $date ); ?></strong>
+									<?php DadsFam_Backups_Protect_Admin::row_note( $id, $meta ); ?>
 									<span class="dfb-row-sub">
 										<?php
 										echo esc_html(
@@ -1378,6 +1385,8 @@ class DadsFam_Backups_Admin {
 								</td>
 								<td><?php echo esc_html( isset( $meta['size'] ) ? DadsFam_Backups_Filesystem::human_size( $meta['size'] ) : '—' ); ?></td>
 								<td class="dfb-col-actions">
+									<?php DadsFam_Backups_Protect_Admin::row_buttons( $id, $meta ); ?>
+									<?php DadsFam_Backups_Tools_Admin::row_buttons( $id, $meta ); ?>
 									<a class="dfb-btn dfb-btn-secondary dfb-btn-small" href="<?php echo esc_url( $download_url ); ?>">
 										<span class="dashicons dashicons-download"></span><?php esc_html_e( 'Download', 'dadsfam-backups' ); ?>
 									</a>
@@ -1400,6 +1409,10 @@ class DadsFam_Backups_Admin {
 			<?php endif; ?>
 		</div>
 
+		<?php DadsFam_Backups_Protect_Admin::safety_card(); ?>
+
+		<?php DadsFam_Backups_Tools_Admin::move_card(); ?>
+
 		<?php $this->upsell_banner( 'backups' ); ?>
 
 		<!-- Restore modal -->
@@ -1411,6 +1424,7 @@ class DadsFam_Backups_Admin {
 				<div class="dfb-notice dfb-notice-warn">
 					<?php esc_html_e( 'Restoring overwrites your current site. We strongly recommend testing restores on a staging copy first, and taking a fresh backup before you begin.', 'dadsfam-backups' ); ?>
 				</div>
+				<?php DadsFam_Backups_Protect_Admin::restore_preview_slot(); ?>
 				<input type="hidden" id="dfb-restore-id" value="" />
 				<p class="dfb-restore-parts-label"><?php esc_html_e( 'Choose what to restore:', 'dadsfam-backups' ); ?></p>
 				<div class="dfb-restore-parts">
@@ -1431,12 +1445,14 @@ class DadsFam_Backups_Admin {
 				<p class="dfb-help"><?php esc_html_e( 'Either way, the site address itself is always set to this install — otherwise WordPress would send you off to the old site and you would not be able to reach this copy at all.', 'dadsfam-backups' ); ?></p>
 				<label class="dfb-check dfb-check-advanced"><input type="checkbox" id="dfb-restore-config" /> <?php esc_html_e( 'Also overwrite wp-config.php (advanced — usually leave off)', 'dadsfam-backups' ); ?></label>
 				<p class="dfb-help" id="dfb-restore-help"><?php esc_html_e( 'Tip: to copy a whole site, leave everything ticked — that brings your content, theme and plugins across and points the addresses at this site for you. Or untick parts to restore just what you need (e.g. only Uploads, or only Plugins).', 'dadsfam-backups' ); ?></p>
+				<?php DadsFam_Backups_Protect_Admin::restore_safety_option(); ?>
 				<div class="dfb-modal-actions">
 					<button type="button" class="dfb-btn dfb-btn-ghost" id="dfb-restore-close"><?php esc_html_e( 'Cancel', 'dadsfam-backups' ); ?></button>
 					<button type="button" class="dfb-btn dfb-btn-danger" id="dfb-restore-go"><?php esc_html_e( 'Restore now', 'dadsfam-backups' ); ?></button>
 				</div>
 			</div>
 		</div>
+		<?php DadsFam_Backups_Tools_Admin::modals(); ?>
 		<?php
 	}
 
@@ -1505,6 +1521,8 @@ class DadsFam_Backups_Admin {
 				<span class="dfb-save-status" aria-live="polite"></span>
 			</div>
 		</div>
+
+		<?php DadsFam_Backups_Protect_Admin::schedule_card(); ?>
 
 		<?php $this->upsell_banner( 'schedule' ); ?>
 		<?php
@@ -1614,6 +1632,8 @@ class DadsFam_Backups_Admin {
 				</div>
 			</div>
 		</details>
+
+		<?php DadsFam_Backups_Protect_Admin::settings_card(); ?>
 
 		<div class="dfb-card dfb-save-bar" id="dfb-save-bar">
 			<span class="dfb-save-hint" id="dfb-save-hint"><?php esc_html_e( 'Changes are only applied when you save.', 'dadsfam-backups' ); ?></span>

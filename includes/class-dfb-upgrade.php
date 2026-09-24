@@ -26,7 +26,7 @@ class DadsFam_Backups_Upgrade {
 	/**
 	 * Current data version.
 	 */
-	const VERSION = 3;
+	const VERSION = 5;
 
 	/**
 	 * Old option key => new option key.
@@ -65,6 +65,12 @@ class DadsFam_Backups_Upgrade {
 		}
 		if ( $done < 3 ) {
 			self::to_3();
+		}
+		if ( $done < 4 ) {
+			self::to_4();
+		}
+		if ( $done < 5 ) {
+			self::to_5();
 		}
 
 		update_option( self::OPTION, self::VERSION );
@@ -186,5 +192,27 @@ class DadsFam_Backups_Upgrade {
 				'info'
 			);
 		}
+	}
+
+	/**
+	 * v4 (1.14.0) — sites updating from an earlier version keep looking the
+	 * same: the new admin bar status starts switched off for them (new
+	 * installs get it on). Nothing else changes on update.
+	 */
+	private static function to_4() {
+		$settings = get_option( DADSFAM_BACKUPS_OPT_SETTINGS, null );
+		if ( ! is_array( $settings ) || array_key_exists( 'admin_bar', $settings ) ) {
+			return; // A fresh install, or already decided.
+		}
+		$settings['admin_bar'] = 0;
+		update_option( DADSFAM_BACKUPS_OPT_SETTINGS, $settings, false );
+	}
+
+	/**
+	 * v5 (1.15.1) — remember which backups already here are database-only, so
+	 * off-site retention can count them apart from full backups.
+	 */
+	private static function to_5() {
+		DadsFam_Backups_Retention::seed();
 	}
 }

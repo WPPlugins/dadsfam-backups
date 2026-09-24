@@ -162,7 +162,7 @@ class DadsFam_Backups_Engine {
 	 * @param array|null $components Optional component override.
 	 * @return array|WP_Error
 	 */
-	public function start( $type = 'manual', $components = null ) {
+	public function start( $type = 'manual', $components = null, $extra = array() ) {
 		if ( $this->is_running() ) {
 			return new WP_Error( 'dadsfam_backups_busy', __( 'A backup is already in progress.', 'dadsfam-backups' ) );
 		}
@@ -203,6 +203,8 @@ class DadsFam_Backups_Engine {
 			'db'         => array(),
 			'files'      => array(),
 			'error'      => '',
+			// Extra fields recorded in the backup's metadata (1.14.0: safety_for, schedule).
+			'extra'      => is_array( $extra ) ? $extra : array(),
 		);
 
 		// At least one component must be selected.
@@ -212,7 +214,7 @@ class DadsFam_Backups_Engine {
 		}
 
 		$this->save_job( $job );
-		$start_label = ( 'scheduled' === $type ) ? __( 'Scheduled backup', 'dadsfam-backups' ) : __( 'Manual backup', 'dadsfam-backups' );
+		$start_label = self::type_label( $type );
 		DadsFam_Backups_Logger::log(
 			sprintf(
 				/* translators: 1: run type label, 2: backup id */
@@ -338,7 +340,11 @@ class DadsFam_Backups_Engine {
 			$job['error']   = $e->getMessage();
 			$job['message'] = __( 'Backup failed: ', 'dadsfam-backups' ) . $e->getMessage();
 			DadsFam_Backups_Logger::log( $job['message'], 'error' );
-			DadsFam_Backups_Notifications::backup_failed( $e->getMessage() );
+			// A failed safety copy is reported on screen, where the restore
+			// that needed it was stopped; it is not a failed site backup.
+			if ( ! ( isset( $job['type'] ) && 'safety' === $job['type'] ) ) {
+				DadsFam_Backups_Notifications::backup_failed( $e->getMessage() );
+			}
 		}
 
 		$this->save_job( $job );
@@ -1018,7 +1024,13 @@ class DadsFam_Backups_Engine {
 					'multisite'   => is_multisite() ? 1 : 0,
 					'db_rows'     => isset( $job['db']['rows_total'] ) ? (int) $job['db']['rows_total'] : 0,
 					'file_count'  => isset( $job['files']['added'] ) ? (int) $job['files']['added'] : 0,
+					// 1.14.0: what software the site ran, so a later restore can say what it changes.
+					'manifest'    => DadsFam_Backups_Impact::manifest(),
 				);
+				// Extra fields never override the ones above.
+				if ( ! empty( $job['extra'] ) && is_array( $job['extra'] ) ) {
+					$meta += $job['extra'];
+				}
 				$archiver->add_string( $job['archive'], 'dadsfam-backup.json', wp_json_encode( $meta ) );
 				$job['fin']['meta'] = $meta;
 				$job['fin']['step'] = 'verify';
@@ -1213,8 +1225,9 @@ class DadsFam_Backups_Engine {
 				 * complete" email is the owner's inbox filling up with the
 				 * same message, which is how this was noticed.
 				 */
-				$claim = 'dadsfam_backups_finished_' . $job['id'];
-				if ( false !== add_option( $claim, time(), '', 'no' ) ) {
+				$claim     = 'dadsfam_backups_finished_' . $job['id'];
+				$is_safety = ( isset( $job['type'] ) && DadsFam_Backups_Safety::TYPE === $job['type'] );
+				if ( false !== add_option( $claim, time(), '', 'no' ) && ! $is_safety ) {
 					// Retention.
 					$this->apply_retention( (int) $settings['retention'], $job['id'] );
 
@@ -1229,8 +1242,12 @@ class DadsFam_Backups_Engine {
 					__( 'Backup complete (%s).', 'dadsfam-backups' ),
 					DadsFam_Backups_Filesystem::human_size( $meta['size'] )
 				);
-				update_option( 'dadsfam_backups_last_result', $meta, false );
-				$done_label = ( isset( $job['type'] ) && 'scheduled' === $job['type'] ) ? __( 'Scheduled backup', 'dadsfam-backups' ) : __( 'Manual backup', 'dadsfam-backups' );
+				// A safety copy is not "the last backup": it may hold only part
+				// of the site, and exists only to undo a restore.
+				if ( ! $is_safety ) {
+					update_option( 'dadsfam_backups_last_result', $meta, false );
+				}
+				$done_label = self::type_label( isset( $job['type'] ) ? $job['type'] : 'manual' );
 				$skipped    = isset( $job['files']['skipped'] ) ? (int) $job['files']['skipped'] : 0;
 				$extra      = $skipped > 0 ? sprintf(
 					/* translators: number of skipped files */
@@ -1248,6 +1265,21 @@ class DadsFam_Backups_Engine {
 					),
 					'success'
 				);
+
+				if ( $is_safety ) {
+					/**
+					 * Fires when a safety copy (taken just before a restore) is
+					 * finished. Deliberately not dadsfam_backups_backup_complete:
+					 * a safety copy is not uploaded off-site, recorded in the
+					 * history or emailed about.
+					 *
+					 * @since 1.14.0
+					 *
+					 * @param array $meta Backup metadata (includes 'id').
+					 */
+					do_action( 'dadsfam_backups_safety_complete', $meta );
+					return $job;
+				}
 
 				/**
 				 * Fires when a backup finishes successfully.
@@ -1269,18 +1301,67 @@ class DadsFam_Backups_Engine {
 	 * @param string $keepid ID that must never be deleted (the new one).
 	 */
 	private function apply_retention( $keep, $keepid ) {
-		if ( $keep <= 0 ) {
+		if ( ! DadsFam_Backups_Retention::active( $keep ) ) {
 			return;
 		}
-		$fs       = DadsFam_Backups_Filesystem::instance();
-		$backups  = $fs->list_backups(); // newest first.
-		$i        = 0;
-		foreach ( $backups as $id => $meta ) {
-			$i++;
-			if ( $i > $keep && $id !== $fs->sanitize_id( $keepid ) ) {
-				$fs->delete_backup( $id );
-				DadsFam_Backups_Logger::log( sprintf( /* translators: backup id */ __( 'Retention: removed old backup %s.', 'dadsfam-backups' ), $id ), 'info' );
+		$fs     = DadsFam_Backups_Filesystem::instance();
+		$keepid = $fs->sanitize_id( $keepid );
+		$items  = array();
+		// Newest first. Safety copies are not listed, pinned backups are kept
+		// and do not take a place, and database-only backups are counted
+		// separately from full ones so frequent database backups can never
+		// push the last full backup out (1.14.0). The count itself is decided
+		// by DadsFam_Backups_Retention, shared with off-site copies (1.15.1).
+		foreach ( $fs->list_backups() as $id => $meta ) {
+			if ( ! empty( $meta['pinned'] ) ) {
+				continue;
 			}
+			$items[] = array(
+				'ref'  => (string) $id,
+				'id'   => (string) $id,
+				'time' => ! empty( $meta['created'] ) ? (int) $meta['created'] : DadsFam_Backups_Retention::time_of( $id ),
+				'kind' => self::retention_group( $meta ),
+			);
+		}
+		foreach ( DadsFam_Backups_Retention::plan( $items, $keep, 'local' ) as $id ) {
+			if ( $id === $keepid ) {
+				continue;
+			}
+			$fs->delete_backup( $id );
+			DadsFam_Backups_Logger::log( sprintf( /* translators: backup id */ __( 'Retention: removed old backup %s.', 'dadsfam-backups' ), $id ), 'info' );
+		}
+	}
+
+	/**
+	 * Which retention count a backup belongs to: database-only backups are
+	 * counted apart from everything else.
+	 *
+	 * @since 1.14.0
+	 *
+	 * @param array $meta Backup metadata.
+	 * @return string database|site
+	 */
+	public static function retention_group( $meta ) {
+		$on = ( isset( $meta['components'] ) && is_array( $meta['components'] ) ) ? array_keys( array_filter( $meta['components'] ) ) : array();
+		return ( array( 'database' ) === array_values( $on ) ) ? 'database' : 'site';
+	}
+
+	/**
+	 * Log label for a backup type.
+	 *
+	 * @since 1.14.0
+	 *
+	 * @param string $type Backup type.
+	 * @return string
+	 */
+	public static function type_label( $type ) {
+		switch ( $type ) {
+			case 'scheduled':
+				return __( 'Scheduled backup', 'dadsfam-backups' );
+			case 'safety':
+				return __( 'Safety copy', 'dadsfam-backups' );
+			default:
+				return __( 'Manual backup', 'dadsfam-backups' );
 		}
 	}
 

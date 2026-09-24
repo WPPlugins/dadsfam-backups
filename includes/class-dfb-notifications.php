@@ -422,4 +422,27 @@ class DadsFam_Backups_Notifications {
 	private static function plain_footer() {
 		return "—\n" . __( 'Sent by DadsFam Backups', 'dadsfam-backups' ) . "\n" . home_url();
 	}
+
+	/**
+	 * Send an email in this plugin's standard layout from elsewhere in the
+	 * plugin (1.14.0: the weekly report).
+	 *
+	 * @param array|string $to         Recipients.
+	 * @param string       $subject    Subject.
+	 * @param array        $shell_args Layout arguments, as for shell().
+	 * @param string       $text       Plain-text alternative.
+	 * @return bool
+	 */
+	public static function send_custom( $to, $subject, array $shell_args, $text ) {
+		return self::send_html( $to, $subject, self::shell( $shell_args ), $text );
+	}
+
+	/**
+	 * The site's name, as the emails show it.
+	 *
+	 * @return string
+	 */
+	public static function site_label() {
+		return self::site_name();
+	}
 }

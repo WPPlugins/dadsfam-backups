@@ -128,6 +128,28 @@ class DadsFam_Backups_Download {
 	}
 
 	/**
+	 * Switch a link off before it expires (1.15.0: "Switch this link off now").
+	 *
+	 * @since 1.15.0
+	 *
+	 * @param string $token Raw token from the link.
+	 * @return bool Whether a live link was found and removed.
+	 */
+	public static function revoke( $token ) {
+		$token = preg_replace( '/[^a-f0-9]/', '', (string) $token );
+		if ( 64 !== strlen( $token ) ) {
+			return false;
+		}
+		$hash  = hash( 'sha256', $token );
+		$store = self::all();
+		if ( ! isset( $store[ $hash ] ) ) {
+			return false;
+		}
+		self::consume( $hash );
+		return true;
+	}
+
+	/**
 	 * Human sentence describing how long a link lasts (for email copy).
 	 *
 	 * @param int|null $ttl Seconds, or null for the configured lifetime.

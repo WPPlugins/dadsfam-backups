@@ -247,20 +247,33 @@ class DadsFam_Backups_Offsite {
 	/**
 	 * A cheap picture of off-site state, for the dashboard widget.
 	 *
-	 * Reads only what is already stored — the cached inventory and the record
-	 * of the last upload — so a dashboard load never waits on the network.
+	 * By default this reads only what is already stored — the cached inventory
+	 * and the record of the last upload — so a dashboard load never waits on
+	 * the network.
 	 *
+	 * The inventory cache lives for fifteen minutes and is cleared whenever an
+	 * upload succeeds, so it is often cold. A cold cache is not the same as
+	 * "nothing off-site": `known` says whether the copy count was actually
+	 * read. Callers that answer a direct question (an assistant asking how many
+	 * copies are off-site, or the note after a backup is deleted) pass
+	 * $refresh so a cold cache is filled from the destinations instead of
+	 * being reported as zero.
+	 *
+	 * @param bool $refresh Ask the destinations when the cache is cold.
 	 * @return array {
-	 *     @type bool $configured  A destination is switched on and usable.
-	 *     @type int  $newest      Unix time of the newest backup known off-site (0 if none).
-	 *     @type int  $last_upload Unix time of the last upload attempt (0 if never).
-	 *     @type int  $uploaded    Destinations the last upload reached.
-	 *     @type int  $failed      Destinations the last upload could not reach.
-	 *     @type int  $pending     Backups still queued to go off-site.
-	 *     @type int  $copies      Distinct backups currently held off-site.
+	 *     @type bool  $configured  A destination is switched on and usable.
+	 *     @type int   $newest      Unix time of the newest backup known off-site (0 if none).
+	 *     @type int   $last_upload Unix time of the last upload attempt (0 if never).
+	 *     @type int   $uploaded    Destinations the last upload reached.
+	 *     @type int   $failed      Destinations the last upload could not reach.
+	 *     @type int   $pending     Backups still queued to go off-site.
+	 *     @type int   $copies      Distinct backups currently held off-site.
+	 *     @type bool  $known       The copy count was read from an inventory at least one destination answered.
+	 *     @type int   $checked     Unix time the inventory was last read from the destinations (0 if never).
+	 *     @type array $errors      Destination label => error, for destinations that could not be read.
 	 * }
 	 */
-	public function summary() {
+	public function summary( $refresh = false ) {
 		$out = array(
 			'configured'  => $this->has_enabled_destinations(),
 			'newest'      => 0,
@@ -269,6 +282,9 @@ class DadsFam_Backups_Offsite {
 			'failed'      => 0,
 			'pending'     => $this->pending_count(),
 			'copies'      => 0,
+			'known'       => false,
+			'checked'     => 0,
+			'errors'      => array(),
 		);
 
 		$last = get_option( 'dadsfam_backups_offsite_last_upload', array() );
@@ -281,9 +297,19 @@ class DadsFam_Backups_Offsite {
 		// The cached inventory tells us what is actually sitting off-site,
 		// which is the honest answer to "is this site protected".
 		$inventory = $this->remote_inventory_cached();
+		if ( null === $inventory && $refresh && $out['configured'] ) {
+			$inventory = $this->remote_inventory( true );
+		}
 		if ( is_array( $inventory ) ) {
-			$seen = array();
-			foreach ( $inventory as $info ) {
+			$seen     = array();
+			$answered = 0;
+			foreach ( $inventory as $key => $info ) {
+				if ( ! empty( $info['error'] ) ) {
+					$label                   = ! empty( $info['label'] ) ? (string) $info['label'] : (string) $key;
+					$out['errors'][ $label ] = (string) $info['error'];
+					continue;
+				}
+				++$answered;
 				foreach ( (array) ( $info['files'] ?? array() ) as $file ) {
 					$name = isset( $file['name'] ) ? (string) $file['name'] : '';
 					if ( '' === $name ) {
@@ -296,7 +322,9 @@ class DadsFam_Backups_Offsite {
 					}
 				}
 			}
-			$out['copies'] = count( $seen );
+			$out['copies']  = count( $seen );
+			$out['known']   = $answered > 0;
+			$out['checked'] = $this->inventory_time();
 		}
 
 		// No inventory cached yet? A successful upload still proves a copy
@@ -1927,7 +1955,7 @@ class DadsFam_Backups_Offsite {
 
 				// Remote retention for this destination.
 				$keep = isset( $dcfg['retention'] ) ? (int) $dcfg['retention'] : 0;
-				if ( $keep > 0 ) {
+				if ( DadsFam_Backups_Retention::active( $keep ) ) {
 					$ret = $dest->apply_retention( $keep );
 					if ( is_wp_error( $ret ) ) {
 						DadsFam_Backups_Logger::log( sprintf( /* translators: dest */ __( 'Remote retention on %s could not run.', 'dadsfam-backups' ), $label ), 'warning' );
@@ -1968,7 +1996,10 @@ class DadsFam_Backups_Offsite {
 					break;
 				}
 			}
-			if ( $all_done ) {
+			if ( $all_done && class_exists( 'DadsFam_Backups_Pins' ) && DadsFam_Backups_Pins::is_pinned( $id ) ) {
+				// Pinned (1.14.0): someone asked for this one to stay on the server.
+				DadsFam_Backups_Logger::log( sprintf( /* translators: id */ __( 'Local copy of %s kept after upload because it is pinned.', 'dadsfam-backups' ), $id ), 'info' );
+			} elseif ( $all_done ) {
 				$fs->delete_backup( $id );
 				DadsFam_Backups_Logger::log( sprintf( /* translators: id */ __( 'Local copy of %s removed after successful off-site upload.', 'dadsfam-backups' ), $id ), 'info' );
 			}

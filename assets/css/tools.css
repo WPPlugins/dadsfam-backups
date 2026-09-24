@@ -1,0 +1,119 @@
+/**
+ * DadsFam Backups 1.15.0 — move by link, UpdraftPlus conversion, browse and
+ * put back. Uses the design tokens from admin.css.
+ */
+
+.dfb-fetch-card h2,
+.dfb-updraft-card h2,
+.dfb-move-card h2 { display: flex; align-items: center; gap: 8px; }
+.dfb-fetch-card h2 .dashicons,
+.dfb-updraft-card h2 .dashicons,
+.dfb-move-card h2 .dashicons { color: var(--dfb-blue, #1a4fa0); }
+
+.dfb-fetch-row,
+.dfb-move-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin: 12px 0;
+}
+.dfb-fetch-row .dfb-input { flex: 1 1 320px; min-width: 0; }
+.dfb-move-row label { font-weight: 600; }
+.dfb-move-row select { max-width: 100%; }
+.dfb-fetch-row .dfb-btn .dashicons,
+.dfb-move-row .dfb-btn .dashicons,
+.dfb-putback-banner .dfb-btn .dashicons { margin-right: 6px; }
+
+.dfb-tool-status { margin: 8px 0 0; font-weight: 600; color: var(--dfb-text, #1f2937); min-height: 1.2em; }
+.dfb-tool-actions { display: flex; gap: 8px; margin: 10px 0 0; }
+
+.dfb-steps { margin: 6px 0 12px 20px; padding: 0; color: var(--dfb-muted, #6b7280); }
+.dfb-steps li { margin: 4px 0; }
+.dfb-move-result { margin-top: 6px; }
+.dfb-move-result .dfb-snippet code { font-size: 12px; }
+
+.dfb-updraft-card { border-left: 4px solid var(--dfb-blue, #1a4fa0); }
+
+/* Put-back undo banner ----------------------------------------------- */
+.dfb-putback-banner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	background: var(--dfb-safe-soft, #e7f6ef);
+	border: 1px solid rgba(18, 128, 92, .25);
+}
+.dfb-putback-banner > .dashicons { color: var(--dfb-safe, #12805c); font-size: 24px; width: 24px; height: 24px; }
+.dfb-putback-banner p { flex: 1 1 260px; margin: 0; }
+.dfb-putback-undo-status { font-weight: 600; }
+
+/* Browse window ------------------------------------------------------ */
+.dfb-browse-box { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.dfb-crumbs {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	margin: 6px 0 10px;
+	font-size: 13px;
+	color: var(--dfb-muted, #6b7280);
+}
+.dfb-browse-list {
+	max-height: min(52vh, 480px);
+	overflow: auto;
+	border: 1px solid var(--dfb-line, #e5e7eb);
+	border-radius: 12px;
+	background: #fff;
+}
+.dfb-browse-list > p { margin: 14px 16px; }
+.dfb-entries { margin: 0; padding: 0; list-style: none; }
+.dfb-entry {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--dfb-line, #e5e7eb);
+}
+.dfb-entry:last-child { border-bottom: 0; }
+.dfb-entry:hover { background: #f8fafc; }
+.dfb-entry-name {
+	flex: 1 1 220px;
+	min-width: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	overflow-wrap: anywhere;
+	font-size: 13px;
+}
+button.dfb-entry-name {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--dfb-blue, #1a4fa0);
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+}
+button.dfb-entry-name:hover,
+button.dfb-entry-name:focus { text-decoration: underline; }
+.dfb-entry.is-dir .dashicons { color: var(--dfb-gold-dk, #d97706); }
+.dfb-entry-meta { color: var(--dfb-muted, #6b7280); font-size: 12px; white-space: nowrap; }
+.dfb-entry-actions { display: inline-flex; gap: 4px; }
+
+.dfb-putback {
+	margin-top: 14px;
+	padding: 14px 16px;
+	border-radius: 12px;
+	background: var(--dfb-busy-soft, #e9f0fb);
+	border: 1px solid rgba(26, 79, 160, .2);
+}
+.dfb-putback h3 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.dfb-putback .dfb-check { display: block; margin: 6px 0; }
+
+@media (max-width: 782px) {
+	.dfb-fetch-row .dfb-btn,
+	.dfb-move-row .dfb-btn { width: 100%; justify-content: center; }
+	.dfb-entry-meta { white-space: normal; }
+}
