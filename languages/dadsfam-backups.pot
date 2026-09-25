@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DadsFam Backups 1.15.5\n"
+"Project-Id-Version: DadsFam Backups 1.15.6\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dadsfam-backups\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-24T13:23:53+00:00\n"
+"POT-Creation-Date: 2026-09-24T18:39:05+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dadsfam-backups\n"
@@ -44,7 +44,7 @@ msgstr ""
 msgid "https://www.dadsfam.co.za/"
 msgstr ""
 
-#: dadsfam-backups.php:323
+#: dadsfam-backups.php:324
 msgid "DadsFam Backups now handles off-site storage itself, including Google Drive and OneDrive. Your installed DadsFam Backups Pro is an older version that still does this too, so off-site storage is being left to Pro for now. Update Pro to switch over — nothing is lost in the meantime and your connections stay exactly as they are."
 msgstr ""
 
@@ -2046,8 +2046,8 @@ msgstr ""
 
 #: includes/class-dfb-destination-gdrive.php:56
 #: includes/class-dfb-offsite-admin.php:807
-#: includes/class-dfb-offsite.php:151
-#: includes/class-dfb-offsite.php:799
+#: includes/class-dfb-offsite.php:158
+#: includes/class-dfb-offsite.php:798
 msgid "Google Drive"
 msgstr ""
 
@@ -2110,8 +2110,8 @@ msgstr ""
 
 #: includes/class-dfb-destination-onedrive.php:55
 #: includes/class-dfb-offsite-admin.php:811
-#: includes/class-dfb-offsite.php:155
-#: includes/class-dfb-offsite.php:802
+#: includes/class-dfb-offsite.php:162
+#: includes/class-dfb-offsite.php:801
 msgid "OneDrive"
 msgstr ""
 
@@ -2234,155 +2234,171 @@ msgstr ""
 msgid "Download unavailable"
 msgstr ""
 
-#: includes/class-dfb-engine.php:115
+#: includes/class-dfb-engine.php:166
 msgid "Heartbeat tick failed: "
 msgstr ""
 
-#: includes/class-dfb-engine.php:167
+#: includes/class-dfb-engine.php:224
 msgid "A backup is already in progress."
 msgstr ""
 
-#: includes/class-dfb-engine.php:170
+#: includes/class-dfb-engine.php:227
 msgid "PHP ZipArchive is not available on this server. Please ask your host to enable the PHP zip extension."
 msgstr ""
 
-#: includes/class-dfb-engine.php:192
+#: includes/class-dfb-engine.php:249
 msgid "Preparing backup…"
 msgstr ""
 
-#: includes/class-dfb-engine.php:213
+#: includes/class-dfb-engine.php:270
 msgid "Select at least one thing to back up (database or files)."
 msgstr ""
 
 #. translators: 1: run type label, 2: backup id
-#: includes/class-dfb-engine.php:221
+#: includes/class-dfb-engine.php:278
 #, php-format
 msgid "%1$s started (%2$s)."
 msgstr ""
 
-#: includes/class-dfb-engine.php:241
-#: includes/class-dfb-engine.php:294
+#: includes/class-dfb-engine.php:298
+#: includes/class-dfb-engine.php:342
 msgid "No active backup."
 msgstr ""
 
-#: includes/class-dfb-engine.php:341
+#: includes/class-dfb-engine.php:403
 msgid "Backup failed: "
 msgstr ""
 
-#: includes/class-dfb-engine.php:510
+#: includes/class-dfb-engine.php:530
+msgid "Backup complete."
+msgstr ""
+
+#. translators: %s: backup id
+#: includes/class-dfb-engine.php:534
+#, php-format
+msgid "An out-of-date copy of backup %s tried to finish it a second time. That backup had already finished, so nothing was done again and no email was sent."
+msgstr ""
+
+#. translators: 1: backup id, 2: error message
+#: includes/class-dfb-engine.php:634
+#, php-format
+msgid "Backup %1$s is complete and saved, but a step after it stopped with an error: %2$s"
+msgstr ""
+
+#: includes/class-dfb-engine.php:797
 msgid "the server ran out of memory on this step. Open Settings and lower “Rows per DB batch” and the “per step” limits, or ask your host to raise PHP memory_limit — then try again."
 msgstr ""
 
-#: includes/class-dfb-engine.php:512
+#: includes/class-dfb-engine.php:799
 msgid "a step keeps hitting the server time limit. Open Settings and lower “Seconds per step”, “Files per step” and “Rows per DB batch” so each step is smaller — then try again."
 msgstr ""
 
-#: includes/class-dfb-engine.php:519
+#: includes/class-dfb-engine.php:806
 msgid "Backup stopped: "
 msgstr ""
 
-#: includes/class-dfb-engine.php:522
+#: includes/class-dfb-engine.php:809
 msgid "Backup stopped by a server limit: "
 msgstr ""
 
-#: includes/class-dfb-engine.php:600
+#: includes/class-dfb-engine.php:887
 msgid "Backup plan ready. Working…"
 msgstr ""
 
 #. translators: 1: rows done, 2: rows total
-#: includes/class-dfb-engine.php:741
+#: includes/class-dfb-engine.php:1028
 #, php-format
 msgid "Backing up database… %1$s / %2$s rows"
 msgstr ""
 
 #. translators: manifest path
-#: includes/class-dfb-engine.php:760
+#: includes/class-dfb-engine.php:1047
 #, php-format
 msgid "Could not create the backup working folder for writing (%s). Please check that wp-content/uploads is writable by the server."
 msgstr ""
 
 #. translators: %s: folder name
-#: includes/class-dfb-engine.php:830
+#: includes/class-dfb-engine.php:1117
 #, php-format
 msgid "Skipped a nested WordPress installation inside this site (%s) — it backs itself up with its own copy of DadsFam Backups."
 msgstr ""
 
 #. translators: file count
-#: includes/class-dfb-engine.php:855
+#: includes/class-dfb-engine.php:1142
 #, php-format
 msgid "Scanning files… %s found"
 msgstr ""
 
 #. translators: file path
-#: includes/class-dfb-engine.php:927
+#: includes/class-dfb-engine.php:1214
 #, php-format
 msgid "Backup: a file could not be read and was skipped (%s)."
 msgstr ""
 
-#: includes/class-dfb-engine.php:937
+#: includes/class-dfb-engine.php:1224
 msgid "Could not write to the backup archive — the disk may be full or the backups folder is not writable."
 msgstr ""
 
 #. translators: 1: files added, 2: files total, 3: data done
-#: includes/class-dfb-engine.php:959
+#: includes/class-dfb-engine.php:1246
 #, php-format
 msgid "Archiving files… %1$s / %2$s files (%3$s)"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1000
+#: includes/class-dfb-engine.php:1294
 msgid "Finalising archive — folding the database in…"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1001
+#: includes/class-dfb-engine.php:1295
 msgid "Finalising: folding the database into the archive…"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1040
+#: includes/class-dfb-engine.php:1334
 msgid "Finalising archive — verifying integrity…"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1041
+#: includes/class-dfb-engine.php:1335
 msgid "Finalising: verifying archive integrity…"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1050
+#: includes/class-dfb-engine.php:1344
 msgid "The finished backup could not be opened for verification — it may be corrupted. Please try again."
 msgstr ""
 
-#: includes/class-dfb-engine.php:1058
+#: includes/class-dfb-engine.php:1352
 msgid "The finished backup failed its integrity check (expected contents were missing). Please try again."
 msgstr ""
 
-#: includes/class-dfb-engine.php:1066
+#: includes/class-dfb-engine.php:1360
 msgid "Finalising: fingerprinting the archive (SHA-256)…"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1083
+#: includes/class-dfb-engine.php:1377
 msgid "The finished backup went missing before it could be fingerprinted. Please try again."
 msgstr ""
 
-#: includes/class-dfb-engine.php:1098
+#: includes/class-dfb-engine.php:1392
 msgid "Fingerprinting kept being interrupted by the server and was skipped — the backup itself is complete, verified and fully restorable; only the optional integrity fingerprint is unavailable."
 msgstr ""
 
-#: includes/class-dfb-engine.php:1122
+#: includes/class-dfb-engine.php:1416
 msgid "The finished backup could not be read for fingerprinting. Please try again."
 msgstr ""
 
 #. translators: %d: percent hashed
-#: includes/class-dfb-engine.php:1184
+#: includes/class-dfb-engine.php:1482
 #, php-format
 msgid "Finalising archive — fingerprinting (SHA-256)… %d%%"
 msgstr ""
 
 #. translators: archive size
-#: includes/class-dfb-engine.php:1242
+#: includes/class-dfb-engine.php:1520
 #, php-format
 msgid "Backup complete (%s)."
 msgstr ""
 
 #. translators: number of skipped files
-#: includes/class-dfb-engine.php:1254
+#: includes/class-dfb-engine.php:1527
 #, php-format
 msgid ", %s file skipped"
 msgid_plural ", %s files skipped"
@@ -2390,30 +2406,30 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: run type, 2: size, 3: file count, 4: skipped suffix
-#: includes/class-dfb-engine.php:1260
+#: includes/class-dfb-engine.php:1533
 #, php-format
 msgid "%1$s complete (%2$s, %3$s files%4$s)."
 msgstr ""
 
 #. translators: backup id
-#: includes/class-dfb-engine.php:1331
+#: includes/class-dfb-engine.php:1596
 #, php-format
 msgid "Retention: removed old backup %s."
 msgstr ""
 
-#: includes/class-dfb-engine.php:1360
+#: includes/class-dfb-engine.php:1625
 msgid "Scheduled backup"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1362
+#: includes/class-dfb-engine.php:1627
 msgid "Safety copy"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1364
+#: includes/class-dfb-engine.php:1629
 msgid "Manual backup"
 msgstr ""
 
-#: includes/class-dfb-engine.php:1381
+#: includes/class-dfb-engine.php:1646
 msgid "Backup cancelled by user."
 msgstr ""
 
@@ -3637,30 +3653,30 @@ msgstr ""
 msgid "The download could not start: %1$s (%2$s line %3$d)"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:392
+#: includes/class-dfb-offsite.php:402
 msgid "No backup was selected."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:395
+#: includes/class-dfb-offsite.php:405
 msgid "The free DadsFam Backups plugin is not available."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:398
+#: includes/class-dfb-offsite.php:408
 msgid "No off-site destinations are enabled. Add one in Settings first."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:403
+#: includes/class-dfb-offsite.php:413
 msgid "That backup file could not be found on the server."
 msgstr ""
 
 #. translators: backup id
-#: includes/class-dfb-offsite.php:427
+#: includes/class-dfb-offsite.php:437
 #, php-format
 msgid "Backup %s queued for off-site upload (manual)."
 msgstr ""
 
 #. translators: %d: number of backups
-#: includes/class-dfb-offsite.php:521
+#: includes/class-dfb-offsite.php:531
 #, php-format
 msgid "Off-site upload cancelled — %d queued backup was cleared."
 msgid_plural "Off-site upload cancelled — %d queued backups were cleared."
@@ -3668,199 +3684,199 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: backup id
-#: includes/class-dfb-offsite.php:695
+#: includes/class-dfb-offsite.php:694
 #, php-format
 msgid "Backup %s queued for off-site upload."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:790
+#: includes/class-dfb-offsite.php:789
 msgid "Amazon S3"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:793
+#: includes/class-dfb-offsite.php:792
 msgid "FTP"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:796
+#: includes/class-dfb-offsite.php:795
 msgid "SFTP"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:808
+#: includes/class-dfb-offsite.php:807
 msgid "your off-site storage"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:813
+#: includes/class-dfb-offsite.php:812
 msgid "and"
 msgstr ""
 
 #. translators: %s: destination name(s), e.g. "OneDrive"
-#: includes/class-dfb-offsite.php:819
+#: includes/class-dfb-offsite.php:818
 #, php-format
 msgid "Saved to %s. The local copy on the server is removed automatically to save space, so no download link is included — retrieve this backup from your off-site storage when needed."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:952
+#: includes/class-dfb-offsite.php:951
 msgid "Watchdog: an off-site upload looked stalled, restarting it."
 msgstr ""
 
 #. translators: %s: error
-#: includes/class-dfb-offsite.php:1054
+#: includes/class-dfb-offsite.php:1053
 #, php-format
 msgid "Heartbeat upload slice error: %s"
 msgstr ""
 
 #. translators: %s: error
-#: includes/class-dfb-offsite.php:1103
+#: includes/class-dfb-offsite.php:1102
 #, php-format
 msgid "Background upload worker error: %s"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1252
+#: includes/class-dfb-offsite.php:1251
 msgid "Off-site uploads are unavailable right now."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1260
+#: includes/class-dfb-offsite.php:1259
 msgid "Upload cancelled."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1267
+#: includes/class-dfb-offsite.php:1266
 msgid "No off-site destinations are enabled."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1300
+#: includes/class-dfb-offsite.php:1299
 msgid "Waiting to retry after a temporary failure…"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1382
+#: includes/class-dfb-offsite.php:1381
 msgid "The upload failed."
 msgstr ""
 
 #. translators: 1: id 2: attempts
-#: includes/class-dfb-offsite.php:1383
+#: includes/class-dfb-offsite.php:1382
 #, php-format
 msgid "Off-site upload of %1$s failed %2$d times — giving up."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1389
+#: includes/class-dfb-offsite.php:1388
 msgid "A destination hiccupped — retrying shortly…"
 msgstr ""
 
 #. translators: 1: backup id, 2: attempts
-#: includes/class-dfb-offsite.php:1476
+#: includes/class-dfb-offsite.php:1475
 #, php-format
 msgid "Off-site upload of %1$s failed %2$d times — giving up. Fix the destination, then use “Upload a backup off-site now” on the Pro Tools tab."
 msgstr ""
 
 #. translators: 1: backup id, 2: attempt, 3: max
-#: includes/class-dfb-offsite.php:1482
+#: includes/class-dfb-offsite.php:1481
 #, php-format
 msgid "Off-site upload of %1$s will be retried automatically (attempt %2$d of %3$d used)."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1522
+#: includes/class-dfb-offsite.php:1521
 msgid "Off-site upload skipped: the free DadsFam Backups plugin is not available."
 msgstr ""
 
 #. translators: id
-#: includes/class-dfb-offsite.php:1530
+#: includes/class-dfb-offsite.php:1529
 #, php-format
 msgid "Off-site upload skipped: backup %s not found."
 msgstr ""
 
 #. translators: 1: file 2: destination
-#: includes/class-dfb-offsite.php:1643
+#: includes/class-dfb-offsite.php:1642
 #, php-format
 msgid "%1$s is already at %2$s — nothing to upload."
 msgstr ""
 
 #. translators: 1: filename 2: size
-#: includes/class-dfb-offsite.php:1654
+#: includes/class-dfb-offsite.php:1653
 #, php-format
 msgid "Starting off-site upload of %1$s (%2$s)…"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1668
+#: includes/class-dfb-offsite.php:1667
 msgid "Off-site encryption is on but PHP libsodium is missing — uploading unencrypted."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1670
+#: includes/class-dfb-offsite.php:1669
 msgid "Off-site encryption is on but no passphrase is set — uploading unencrypted."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1700
+#: includes/class-dfb-offsite.php:1699
 msgid "Discarding a partial encrypted file from the slow fallback engine — re-encrypting fresh with OpenSSL AES-256-GCM."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1707
+#: includes/class-dfb-offsite.php:1706
 msgid "Encrypting with OpenSSL AES-256-GCM (native libsodium is not enabled on this server — OpenSSL is just as fast)."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1709
+#: includes/class-dfb-offsite.php:1708
 msgid "Warning: native libsodium AND OpenSSL AES-GCM are unavailable — encryption will use a very slow PHP fallback. Ask your host to enable the sodium or openssl PHP extension."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1748
+#: includes/class-dfb-offsite.php:1747
 msgid "encrypting…"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1772
+#: includes/class-dfb-offsite.php:1771
 msgid "Encryption failed, uploading unencrypted: "
 msgstr ""
 
 #. translators: 1: encrypted size 2: source size
-#: includes/class-dfb-offsite.php:1807
+#: includes/class-dfb-offsite.php:1806
 #, php-format
 msgid "Encrypted file looked corrupt (%1$s from a %2$s backup) — discarding and re-encrypting."
 msgstr ""
 
 #. translators: 1: file 2: dest 3: done 4: total
-#: includes/class-dfb-offsite.php:1885
+#: includes/class-dfb-offsite.php:1884
 #, php-format
 msgid "Resuming off-site upload of %1$s to %2$s from %3$s of %4$s."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1914
+#: includes/class-dfb-offsite.php:1913
 msgid "upload could not make progress"
 msgstr ""
 
 #. translators: 1: file 2: dest
-#: includes/class-dfb-offsite.php:1915
+#: includes/class-dfb-offsite.php:1914
 #, php-format
 msgid "Off-site upload of %1$s to %2$s is not making progress and was stopped. Try “wp dadsfam-backups offsite upload” from the server, or check the destination’s resume/append support."
 msgstr ""
 
 #. translators: 1: dest 2: error
-#: includes/class-dfb-offsite.php:1959
+#: includes/class-dfb-offsite.php:1958
 #, php-format
 msgid "Off-site upload to %1$s failed: %2$s"
 msgstr ""
 
 #. translators: 1: dest 2: file
-#: includes/class-dfb-offsite.php:1964
+#: includes/class-dfb-offsite.php:1963
 #, php-format
 msgid "Backup uploaded to %1$s (%2$s)."
 msgstr ""
 
 #. translators: dest
-#: includes/class-dfb-offsite.php:1971
+#: includes/class-dfb-offsite.php:1970
 #, php-format
 msgid "Remote retention on %s could not run."
 msgstr ""
 
 #. translators: id
-#: includes/class-dfb-offsite.php:2011
+#: includes/class-dfb-offsite.php:2010
 #, php-format
 msgid "Local copy of %s kept after upload because it is pinned."
 msgstr ""
 
 #. translators: id
-#: includes/class-dfb-offsite.php:2014
+#: includes/class-dfb-offsite.php:2013
 #, php-format
 msgid "Local copy of %s removed after successful off-site upload."
 msgstr ""
 
 #. translators: backup id
-#: includes/class-dfb-offsite.php:2150
+#: includes/class-dfb-offsite.php:2149
 #, php-format
 msgid "Backup %s is already at every off-site destination — removed from the upload queue."
 msgstr ""

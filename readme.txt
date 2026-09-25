@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.15.5
+Stable tag: 1.15.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -134,6 +134,15 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
 
+= 1.15.6 =
+* Fixed: a backup that had worked, and had already gone off-site, could be reported as failed a few minutes later — with a "Backup FAILED" email to match. A request that had been running for a while was still holding an out-of-date copy of the backup's progress and tried to finish it a second time; by then the copy on this server had been removed as planned, so the check failed. Every step now reads the backup's progress from the database at the moment it acts, and a backup that has finished can never be finished twice.
+* Fixed: the safeguard that lets only one request work on a backup at a time could let a second one in, because the standard WordPress call it was built on does not actually turn a second caller away. The database now decides who goes, so two requests can never work on the same backup at once. The same fix applies to the safeguard that stops two uploads of the same backup running together.
+* Fixed: while a finished backup was being sent off-site, the plugin still showed it as "Finalising archive — verifying integrity… 97%", and a problem during the upload could mark the finished backup as failed and send both the "completed" and the "FAILED" email. The backup is now saved as complete before the upload starts. A problem after that is written to the activity log and never changes the backup's result.
+* Fixed: the activity log could lose lines, sometimes most of a backup's, when a long request wrote to it at the same time as another. That is why the log could appear to start in the middle of a backup.
+* Fixed: a backup that finished while another request was working through the off-site queue could drop out of that queue and never be uploaded.
+* Nothing to set up, and nothing changes in how or when backups run.
+* For developers: dadsfam_backups_backup_complete and dadsfam_backups_safety_complete now fire after the backup has been saved as complete, and once per backup, however many requests reach the end of it.
+
 = 1.15.5 =
 * Fixed: an AI assistant asking for your backup history, the activity log or the list of backups was only ever given one entry, however many it asked for, so it could not tell how often your backups run. It now gets what it asks for (20 at a time unless it asks for more) and is told how many there are in all.
 * Fixed: the activity log said "an off-site upload looked stalled, restarting it" a second after a backup was queued to go off-site, when nothing was wrong. A backup that has only just been queued now gets a few minutes to start before anything calls it stalled. An upload that really does stall is still restarted, exactly as before.
@@ -167,6 +176,9 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 The full history, back to 1.0, is in changelog.txt, which comes with the plugin.
 
 == Upgrade Notice ==
+
+= 1.15.6 =
+Stops false "Backup FAILED" emails for backups that worked, stops the activity log losing lines, and makes sure only one request ever works on a backup, or on an upload, at a time. Nothing changes in how or when backups run.
 
 = 1.15.5 =
 Fixes AI assistants only ever seeing one backup, log line or history entry, and a false "looked stalled" line in the log. Retention boxes that another rule overrides are now greyed out and say why. Nothing changes in how backups run.

@@ -29,6 +29,7 @@ $dadsfam_backups_options = array(
 	'dadsfam_backups_dl_tokens',
 	'dadsfam_backups_tick_lock',
 	'dadsfam_backups_hb_lock',
+	'dadsfam_backups_finished_ids',
 	'dadsfam_backups_data_version',
 	'dadsfam_backups_privacy',
 	'dadsfam_backups_foreign_dismissed',

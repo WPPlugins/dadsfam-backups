@@ -21,7 +21,11 @@ class DadsFam_Backups_Logger {
 	 * @param string $level   info|success|warning|error.
 	 */
 	public static function log( $message, $level = 'info' ) {
-		$log = get_option( self::OPTION, array() );
+		// Add to the log as the database has it NOW. A long request used to
+		// add its line to the copy it loaded when it started and write that
+		// back, wiping every line other requests had logged in the meantime —
+		// which is why the log could suddenly start mid-backup (1.15.6).
+		$log = DadsFam_Backups_Mutex::fresh_option( self::OPTION, array() );
 		if ( ! is_array( $log ) ) {
 			$log = array();
 		}

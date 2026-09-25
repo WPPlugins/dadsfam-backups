@@ -52,6 +52,13 @@ class DadsFam_Backups_Offsite {
 	private static $ran_slice_this_request = false;
 	const MAX_ATTEMPTS                     = 3;
 
+	/**
+	 * Token for the upload lock this request holds, or '' when it holds none.
+	 *
+	 * @var string
+	 */
+	private $upload_lock_token = '';
+
 	// Self-chaining background worker (uploads continue after the browser closes).
 	const T_WORKER_LOCK       = 'dadsfam_backups_offsite_worker_lock';
 	const T_WORKER_SPAWN_LOCK = 'dadsfam_backups_offsite_worker_spawn';
@@ -342,7 +349,10 @@ class DadsFam_Backups_Offsite {
 	 * @return array id => array( 'queued' => ts, 'attempts' => int, 'next_try' => ts ).
 	 */
 	public function queue() {
-		$q = get_option( self::OPT_QUEUE, array() );
+		// As the database has it now. Several requests add to and take from
+		// this queue; one working from the copy it loaded when it started
+		// could write back a queue that had lost a newer backup (1.15.6).
+		$q = DadsFam_Backups_Mutex::fresh_option( self::OPT_QUEUE, array() );
 		return is_array( $q ) ? $q : array();
 	}
 
@@ -548,14 +558,25 @@ class DadsFam_Backups_Offsite {
 		// LIVE worker is never mistaken for a dead one, while a worker the host
 		// hard-killed stops refreshing and frees quickly.
 		static $bumped = 0;
-		if ( time() - $bumped >= 15 ) {
+		if ( '' !== $this->upload_lock_token && time() - $bumped >= 15 ) {
 			$bumped = time();
-			$cur    = get_option( self::OPT_RUN_LOCK, null );
-			if ( is_array( $cur ) && isset( $cur['ts'] ) ) {
-				$cur['ts'] = time();
-				update_option( self::OPT_RUN_LOCK, $cur, 'no' );
-			}
+			DadsFam_Backups_Mutex::refresh( self::OPT_RUN_LOCK, $this->upload_lock_token, $this->upload_lock_ttl() );
 		}
+	}
+
+	/**
+	 * Seconds without a refresh after which the upload lock counts as
+	 * abandoned.
+	 *
+	 * @return int
+	 */
+	private function upload_lock_ttl() {
+		// A LIVE worker refreshes the lock at least every ~15s (see
+		// refresh_lock), so 90s without a refresh means the process is dead —
+		// typically hard-killed by the host mid-request, where no cleanup runs.
+		// Healing in 90s (instead of minutes) keeps uploads moving instead of
+		// leaving everything locked out after every kill.
+		return max( 1, (int) apply_filters( 'dadsfam_backups_offsite_lock_ttl', 90 ) );
 	}
 
 	/**
@@ -565,73 +586,51 @@ class DadsFam_Backups_Offsite {
 	 * A plain get_transient()+set_transient() check is NOT atomic — two requests
 	 * arriving together (e.g. a browser tick and the background worker) can both
 	 * pass the check before either writes, then run the same upload at once and
-	 * corrupt the shared encrypted temp file. We instead claim the lock with
-	 * add_option(), which maps to an INSERT that succeeds for exactly one caller
-	 * (the option name is UNIQUE in the DB), giving us a real mutex on every
-	 * host regardless of object-cache backend. A stale lock (from a killed
-	 * process) is auto-expired after LOCK_TTL seconds.
+	 * corrupt the shared encrypted temp file. Nor, it turned out, is add_option():
+	 * WordPress runs it as INSERT … ON DUPLICATE KEY UPDATE, and skips its
+	 * "does it exist?" check once the request has deleted the option — so a cron
+	 * run that had uploaded once took the lock again while a worker it had just
+	 * started held it. Until 1.15.6 this relied on add_option(); the database
+	 * now decides (see DadsFam_Backups_Mutex). A stale lock (from a killed
+	 * process) is taken over after upload_lock_ttl() seconds.
 	 *
 	 * @return bool True if this process acquired the lock.
 	 */
 	private function acquire_upload_lock() {
-		$now = time();
-		// A LIVE worker refreshes the lock at least every ~15s (see
-		// refresh_lock), so 90s without a refresh means the process is dead —
-		// typically hard-killed by the host mid-request, where no cleanup runs.
-		// Healing in 90s (instead of minutes) keeps uploads moving instead of
-		// leaving everything locked out after every kill.
-		$ttl = (int) apply_filters( 'dadsfam_backups_offsite_lock_ttl', 90 );
+		$ttl = $this->upload_lock_ttl();
 
 		// Fast path: honour a live transient lock (cheap, covers the common case).
 		$t = get_transient( 'dadsfam_backups_offsite_upload_lock' );
-		if ( $t && ( $now - (int) $t ) < $ttl ) {
+		if ( $t && ( time() - (int) $t ) < $ttl ) {
 			return false;
 		}
 
-		// Atomic claim via add_option (INSERT-or-fail). autoload = 'no'.
-		$token   = wp_generate_password( 20, false, false );
-		$claimed = add_option(
-			self::OPT_RUN_LOCK,
-			array(
-				'token' => $token,
-				'ts'    => $now,
-			),
-			'',
-			'no'
-		);
-
-		if ( ! $claimed ) {
-			// Option already exists — someone holds it, unless it's stale.
-			$cur = get_option( self::OPT_RUN_LOCK, null );
-			if ( is_array( $cur ) && isset( $cur['ts'] ) && ( $now - (int) $cur['ts'] ) < $ttl ) {
-				return false; // Held by a live worker.
-			}
-			// Stale — steal it by overwriting, then re-verify we own it.
-			update_option(
-				self::OPT_RUN_LOCK,
-				array(
-					'token' => $token,
-					'ts'    => $now,
-				),
-				'no'
-			);
-			$check = get_option( self::OPT_RUN_LOCK, null );
-			if ( ! is_array( $check ) || ! isset( $check['token'] ) || $check['token'] !== $token ) {
-				return false; // Lost a race to steal it.
-			}
+		$token = DadsFam_Backups_Mutex::acquire( self::OPT_RUN_LOCK, $ttl );
+		if ( '' === $token ) {
+			return false; // Held by a live worker, or another request won the takeover.
 		}
 
 		// We own it — mirror to the transient the rest of the code refreshes.
+		$this->upload_lock_token = $token;
 		$this->refresh_lock();
 		return true;
 	}
 
 	/**
-	 * Release the atomic upload lock (both the option claim and the transient).
+	 * Release the upload lock (both the lock itself and the transient).
+	 *
+	 * @param bool $force Clear it whoever holds it — only for a cancel. Otherwise
+	 *                    only a lock this request holds is released, so a worker
+	 *                    that was taken over can never free the new owner's lock.
 	 */
-	private function release_upload_lock() {
-		delete_option( self::OPT_RUN_LOCK );
-		delete_transient( 'dadsfam_backups_offsite_upload_lock' );
+	private function release_upload_lock( $force = false ) {
+		if ( $force ) {
+			delete_option( self::OPT_RUN_LOCK );
+			delete_transient( 'dadsfam_backups_offsite_upload_lock' );
+		} elseif ( '' !== $this->upload_lock_token && DadsFam_Backups_Mutex::release( self::OPT_RUN_LOCK, $this->upload_lock_token ) ) {
+			delete_transient( 'dadsfam_backups_offsite_upload_lock' );
+		}
+		$this->upload_lock_token = '';
 	}
 
 	/**
@@ -1414,7 +1413,7 @@ class DadsFam_Backups_Offsite {
 			$this->clear_cancel();
 			update_option( self::OPT_QUEUE, array(), false );
 			$this->clear_progress();
-			$this->release_upload_lock();
+			$this->release_upload_lock( true );
 			return;
 		}
 		if ( ! $this->has_enabled_destinations() ) {

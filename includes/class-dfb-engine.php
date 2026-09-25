@@ -30,6 +30,54 @@ class DadsFam_Backups_Engine {
 	const STALE_AFTER = 1800;
 
 	/**
+	 * The lock that lets only one request work on the backup at a time.
+	 */
+	const LOCK = 'dadsfam_backups_tick_lock';
+
+	/**
+	 * Seconds a hold on the lock lasts without a sign of life. A working
+	 * slice renews it at least every 10 seconds (see time_left()); a request
+	 * the host killed stops renewing, and the next driver takes over after
+	 * this long.
+	 */
+	const LOCK_TTL = 45;
+
+	/**
+	 * The ids of the most recently finished backups (see already_finished()).
+	 */
+	const OPT_FINISHED = 'dadsfam_backups_finished_ids';
+
+	/**
+	 * How many finished ids to remember.
+	 */
+	const FINISHED_KEEP = 20;
+
+	/**
+	 * Token for the lock this request holds, or '' when it holds none.
+	 *
+	 * @var string
+	 */
+	private $lock_token = '';
+
+	/**
+	 * Set when another request took the job over (or a cancel cleared the
+	 * lock) while this one was still working. This request must then stop
+	 * and save nothing.
+	 *
+	 * @var bool
+	 */
+	private $lock_lost = false;
+
+	/**
+	 * Work that may only run once the tick's result is saved and the lock
+	 * released: the finishing work for a completed backup, or the failure
+	 * report for a failed one. See run_after_commit().
+	 *
+	 * @var array|null
+	 */
+	private $after_commit = null;
+
+	/**
 	 * Singleton.
 	 *
 	 * @var DadsFam_Backups_Engine
@@ -86,13 +134,16 @@ class DadsFam_Backups_Engine {
 	 * of ANY request notices a stalled job (no tick for 20s+) and runs one
 	 * tick after detaching from the visitor's request, guarded by an atomic
 	 * lock so overlapping page views can never run two ticks at once. A lock
-	 * left behind by a host-killed tick self-heals in 90 seconds.
+	 * left behind by a host-killed tick is taken over after LOCK_TTL seconds.
 	 */
 	public function heartbeat() {
 		if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
 			return; // AJAX polls (live console, ticks) must never be drivers.
 		}
-		$job = get_option( DADSFAM_BACKUPS_OPT_JOB, false );
+		// This runs at the END of a request, which may have taken minutes:
+		// judge the job by what the database says now, not by what this
+		// request saw when it started.
+		$job = $this->get_job();
 		if ( ! is_array( $job ) || empty( $job['id'] ) || in_array( $job['stage'], array( 'complete', 'error' ), true ) ) {
 			return;
 		}
@@ -122,7 +173,13 @@ class DadsFam_Backups_Engine {
 	 * @return array|false
 	 */
 	public function get_job() {
-		$job = get_option( DADSFAM_BACKUPS_OPT_JOB, false );
+		// What the database says NOW. get_option() on its own answers from
+		// this request's first look, so a long request — the cron run that
+		// also does the off-site upload, or a slow page's shutdown heartbeat —
+		// went on acting on the job as it was then. That is how a backup that
+		// had already finished and gone off-site was "finalised" a second
+		// time and reported as failed (fixed in 1.15.6).
+		$job = DadsFam_Backups_Mutex::fresh_option( DADSFAM_BACKUPS_OPT_JOB, false );
 		return is_array( $job ) ? $job : false;
 	}
 
@@ -250,27 +307,16 @@ class DadsFam_Backups_Engine {
 		// dashboard poller, so its stages assume a single writer. The page-view
 		// heartbeat added a second driver, and two concurrent ticks on the same
 		// job archive the same files twice into one zip — the backup grows
-		// forever ("N / N files" climbing). This atomic mutex makes ticks
-		// mutually exclusive no matter who calls: a caller that cannot acquire
-		// just reports current status. A lock left by a host-killed request
-		// self-heals in 90 seconds.
-		if ( false === add_option( 'dadsfam_backups_tick_lock', time(), '', 'no' ) ) {
-			$ts = (int) get_option( 'dadsfam_backups_tick_lock', 0 );
-			// A LIVE slice keeps this timestamp fresh (see time_left()), so a
-			// 45s-old lock belongs to a host-killed request.
-			if ( ( time() - $ts ) < 45 ) {
-				return $this->status( $job ); // Another driver is mid-slice.
-			}
-			// ATOMIC steal: several waiting requests may all see the dead lock
-			// in the same second. delete + re-add makes the takeover an INSERT
-			// race that exactly ONE request can win — the losers report status.
-			// (The old non-atomic steal let multiple winners run concurrent
-			// slices, which archived the same files twice and made the backup
-			// grow forever.)
-			delete_option( 'dadsfam_backups_tick_lock' );
-			if ( false === add_option( 'dadsfam_backups_tick_lock', time(), '', 'no' ) ) {
-				return $this->status( $job ); // Someone else won the steal.
-			}
+		// forever ("N / N files" climbing). A caller that cannot take the lock
+		// just reports current status.
+		//
+		// Until 1.15.6 this lock was add_option(), which is NOT exclusive:
+		// WordPress runs it as INSERT … ON DUPLICATE KEY UPDATE and skips its
+		// "does it exist?" check once the request has deleted the option — so
+		// after its first step, a run driving several steps took the lock every
+		// time, even while another request held it. The database now decides.
+		if ( ! $this->take_lock() ) {
+			return $this->status( $job ); // Another driver is mid-slice.
 		}
 
 		// Re-read the job now that we hold the lock.
@@ -284,10 +330,12 @@ class DadsFam_Backups_Engine {
 		//
 		// Checking the stage before taking the lock is still worth doing — it
 		// saves the lock round-trip in the common case — but the check that
-		// decides whether to work has to happen on state read INSIDE the lock.
+		// decides whether to work has to happen on state read INSIDE the lock,
+		// and read from the database (get_job() does), not from this request's
+		// memory.
 		$fresh = $this->get_job();
 		if ( ! $fresh ) {
-			delete_option( 'dadsfam_backups_tick_lock' );
+			$this->drop_lock();
 			return array(
 				'done'     => true,
 				'error'    => true,
@@ -297,8 +345,22 @@ class DadsFam_Backups_Engine {
 		}
 		$job = $fresh;
 		if ( 'complete' === $job['stage'] || 'error' === $job['stage'] ) {
-			delete_option( 'dadsfam_backups_tick_lock' );
+			$this->drop_lock();
 			return $this->status( $job ); // Finished while we waited.
+		}
+
+		// A backup that has finished can never be finished again. If an old
+		// copy of its job ever comes back — written by a request that was
+		// still running the previous version while this one went in, say —
+		// running the final steps on it would rebuild an empty archive where
+		// the real one was (it has usually gone off-site and been removed from
+		// this server by now), fail the check on it and email "Backup FAILED"
+		// about a backup that worked. Put it back to complete, quietly.
+		if ( $this->already_finished( $job['id'] ) ) {
+			$job = $this->settle_finished( $job );
+			$this->save_job( $job );
+			$this->drop_lock();
+			return $this->status( $job );
 		}
 
 		$settings     = dadsfam_backups_get_settings();
@@ -339,18 +401,243 @@ class DadsFam_Backups_Engine {
 			$job['stage']   = 'error';
 			$job['error']   = $e->getMessage();
 			$job['message'] = __( 'Backup failed: ', 'dadsfam-backups' ) . $e->getMessage();
-			DadsFam_Backups_Logger::log( $job['message'], 'error' );
-			// A failed safety copy is reported on screen, where the restore
-			// that needed it was stopped; it is not a failed site backup.
-			if ( ! ( isset( $job['type'] ) && 'safety' === $job['type'] ) ) {
-				DadsFam_Backups_Notifications::backup_failed( $e->getMessage() );
-			}
+			// Logged and emailed only once this result is saved (see
+			// run_after_commit()): a request that lost the job to another one
+			// must not report on a backup that is still going.
+			$this->after_commit = array(
+				'failed' => $e->getMessage(),
+				'log'    => $job['message'],
+				// A failed safety copy is reported on screen, where the restore
+				// that needed it was stopped; it is not a failed site backup.
+				'safety' => ( isset( $job['type'] ) && 'safety' === $job['type'] ),
+			);
+		}
+
+		// Still ours? A cancel clears the lock, and a slice that went quiet for
+		// too long can be taken over. Either way another request now decides
+		// what this backup looks like, and writing our copy would undo it.
+		if ( ! $this->hold_lock() ) {
+			$this->disarm_watchdog();
+			$this->lock_token   = '';
+			$this->after_commit = null;
+			return $this->status( $job );
 		}
 
 		$this->save_job( $job );
 		$this->disarm_watchdog();
-		delete_option( 'dadsfam_backups_tick_lock' );
+		$this->drop_lock();
+
+		// Only now — saved, and the lock free — the work that follows a
+		// finished (or failed) backup: retention, the email, the off-site
+		// upload and the other completion hooks. The off-site upload can take
+		// minutes; it used to run with the job still showing "Finalising 97%"
+		// and the lock held, and an error in it could turn a finished backup
+		// into a failed one.
+		$this->run_after_commit();
 		return $this->status( $job );
+	}
+
+	/* ----------------------------------------------------------------- */
+	/* The lock, and the finishing work                                  */
+	/* ----------------------------------------------------------------- */
+
+	/**
+	 * Take the lock for one tick.
+	 *
+	 * @return bool
+	 */
+	private function take_lock() {
+		$this->lock_lost    = false;
+		$this->after_commit = null;
+		$this->lock_token   = DadsFam_Backups_Mutex::acquire( self::LOCK, self::LOCK_TTL );
+		return '' !== $this->lock_token;
+	}
+
+	/**
+	 * Let go of the lock (only if it is still ours).
+	 */
+	private function drop_lock() {
+		if ( '' !== $this->lock_token ) {
+			DadsFam_Backups_Mutex::release( self::LOCK, $this->lock_token );
+		}
+		$this->lock_token = '';
+	}
+
+	/**
+	 * Tell other drivers this slice is alive for at least $seconds more.
+	 *
+	 * @param int $seconds How long to hold the lock from now.
+	 * @return bool False once another request has the job (or a cancel
+	 *              cleared the lock): the caller must stop and save nothing.
+	 */
+	private function hold_lock( $seconds = self::LOCK_TTL ) {
+		if ( '' === $this->lock_token || $this->lock_lost ) {
+			return false;
+		}
+		if ( ! DadsFam_Backups_Mutex::refresh( self::LOCK, $this->lock_token, max( self::LOCK_TTL, (int) $seconds ) ) ) {
+			$this->lock_lost = true;
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Has this backup already finished? Checked against a short record of
+	 * finished ids that — unlike the backup's own files and marker — is still
+	 * there after the local copy has been removed once it is safely off-site.
+	 *
+	 * @param string $id Backup id.
+	 * @return bool
+	 */
+	private function already_finished( $id ) {
+		$id   = (string) $id;
+		$done = DadsFam_Backups_Mutex::fresh_option( self::OPT_FINISHED, array() );
+		if ( is_array( $done ) && in_array( $id, $done, true ) ) {
+			return true;
+		}
+		// The last backup 1.15.5 or earlier finished is not in that record
+		// yet; the last result names it.
+		$last = DadsFam_Backups_Mutex::fresh_option( 'dadsfam_backups_last_result', array() );
+		return is_array( $last ) && isset( $last['id'] ) && $id === (string) $last['id'];
+	}
+
+	/**
+	 * Add a backup to the record of finished ids.
+	 *
+	 * @param string $id Backup id.
+	 */
+	private function remember_finished( $id ) {
+		$done = DadsFam_Backups_Mutex::fresh_option( self::OPT_FINISHED, array() );
+		$done = is_array( $done ) ? $done : array();
+		if ( in_array( (string) $id, $done, true ) ) {
+			return;
+		}
+		$done[] = (string) $id;
+		update_option( self::OPT_FINISHED, array_values( array_slice( $done, -self::FINISHED_KEEP ) ), false );
+	}
+
+	/**
+	 * Put a stale copy of a finished backup's job back to "complete" without
+	 * doing any of the finishing work again.
+	 *
+	 * @param array $job Job.
+	 * @return array
+	 */
+	private function settle_finished( $job ) {
+		$job['stage']    = 'complete';
+		$job['progress'] = 100;
+		$job['error']    = '';
+		$job['message']  = __( 'Backup complete.', 'dadsfam-backups' );
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: %s: backup id */
+				__( 'An out-of-date copy of backup %s tried to finish it a second time. That backup had already finished, so nothing was done again and no email was sent.', 'dadsfam-backups' ),
+				$job['id']
+			),
+			'info'
+		);
+		return $job;
+	}
+
+	/**
+	 * The work that follows a tick's saved result: retention, the email, the
+	 * off-site upload and the other completion hooks for a finished backup,
+	 * or the log line and email for a failed one.
+	 *
+	 * It runs once per backup however many requests get here (the claim is
+	 * decided by the database), and nothing in it can change the result: a
+	 * backup that finished stays finished even if the upload after it fails.
+	 */
+	private function run_after_commit() {
+		$work               = $this->after_commit;
+		$this->after_commit = null;
+		if ( ! is_array( $work ) ) {
+			return;
+		}
+
+		if ( isset( $work['failed'] ) ) {
+			DadsFam_Backups_Logger::log( $work['log'], 'error' );
+			if ( empty( $work['safety'] ) ) {
+				DadsFam_Backups_Notifications::backup_failed( $work['failed'] );
+			}
+			return;
+		}
+
+		$meta = $work['meta'];
+		// Recorded only now, once it is saved: already_finished() goes by
+		// these, and a request that died between finishing and saving must
+		// leave the next driver free to finish the backup properly — upload
+		// and all — rather than wave it through as done.
+		// A safety copy is not "the last backup": it may hold only part of the
+		// site, and exists only to undo a restore.
+		if ( empty( $work['safety'] ) ) {
+			update_option( 'dadsfam_backups_last_result', $meta, false );
+		}
+		$this->remember_finished( $meta['id'] );
+		if ( ! DadsFam_Backups_Mutex::claim_once( 'dadsfam_backups_finished_' . $meta['id'] ) ) {
+			return; // This backup's finishing work has already been done.
+		}
+
+		if ( ! empty( $work['safety'] ) ) {
+			/**
+			 * Fires when a safety copy (taken just before a restore) is
+			 * finished. Deliberately not dadsfam_backups_backup_complete:
+			 * a safety copy is not uploaded off-site, recorded in the
+			 * history or emailed about.
+			 *
+			 * @since 1.14.0
+			 *
+			 * @param array $meta Backup metadata (includes 'id').
+			 */
+			$this->after_finish( 'dadsfam_backups_safety_complete', $meta );
+			return;
+		}
+
+		$retention = (int) $work['retention'];
+		$this->after_finish(
+			function () use ( $retention, $meta ) {
+				$this->apply_retention( $retention, $meta['id'] );
+			},
+			$meta
+		);
+		$this->after_finish( array( 'DadsFam_Backups_Notifications', 'backup_complete' ), $meta );
+
+		/**
+		 * Fires when a backup finishes successfully.
+		 *
+		 * Pro hooks here to upload the finished archive to remote storage.
+		 *
+		 * @param array $meta Backup metadata (includes 'id').
+		 */
+		$this->after_finish( 'dadsfam_backups_backup_complete', $meta );
+	}
+
+	/**
+	 * Run one piece of finishing work. An error in it is logged, never
+	 * allowed to stop the pieces after it, and never turns the finished
+	 * backup into a failed one.
+	 *
+	 * @param callable|string $work A callable, or the name of an action to fire with $meta.
+	 * @param array           $meta Backup metadata.
+	 */
+	private function after_finish( $work, $meta ) {
+		try {
+			if ( is_string( $work ) ) {
+				do_action( $work, $meta ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Only ever this plugin's own two completion hooks, named in run_after_commit().
+			} else {
+				call_user_func( $work, $meta );
+			}
+		} catch ( \Throwable $e ) {
+			DadsFam_Backups_Logger::log(
+				sprintf(
+					/* translators: 1: backup id, 2: error message */
+					__( 'Backup %1$s is complete and saved, but a step after it stopped with an error: %2$s', 'dadsfam-backups' ),
+					isset( $meta['id'] ) ? $meta['id'] : '',
+					$e->getMessage()
+				),
+				'warning'
+			);
+		}
 	}
 
 	/* ----------------------------------------------------------------- */
@@ -997,6 +1284,13 @@ class DadsFam_Backups_Engine {
 
 			case 'db':
 				if ( $job['components']['database'] && file_exists( $job['sql'] ) ) {
+					// Folding the database into the archive is one long call that
+					// cannot report in part-way, so hold the job for long enough
+					// that nobody takes it over mid-fold (reckoned at 5 MB a
+					// second, slow for any host).
+					if ( ! $this->hold_lock( self::LOCK_TTL + (int) ceil( (int) @filesize( $job['sql'] ) / 5242880 ) ) ) {
+						return $job; // Another request has this backup now.
+					}
 					$say( __( 'Finalising archive — folding the database in…', 'dadsfam-backups' ), 96 );
 					DadsFam_Backups_Logger::log( __( 'Finalising: folding the database into the archive…', 'dadsfam-backups' ), 'info' );
 					$archiver->add_file( $job['archive'], $job['sql'], 'database/db.sql' );
@@ -1155,6 +1449,10 @@ class DadsFam_Backups_Engine {
 					// most 32 MB of work instead of the whole call.
 					if ( $can_pack && $h['off'] < $size && ( $call_done - $last_ck ) >= 33554432 ) {
 						$last_ck = $call_done;
+						if ( ! $this->hold_lock() ) {
+							fclose( $fp );
+							return $job; // Another request has this backup now: write nothing.
+						}
 						try {
 							$h['ctx']        = base64_encode( serialize( $ctx ) );
 							$job['fin']['h'] = $h;
@@ -1213,27 +1511,7 @@ class DadsFam_Backups_Engine {
 					@unlink( $job['files']['manifest'] );
 				}
 
-				/*
-				 * Everything below happens exactly once per backup.
-				 *
-				 * Re-reading the job under the lock (see tick()) is what stops
-				 * a stale driver arriving here twice, and that is the real
-				 * fix. This claim is the belt to that pair of braces: whatever
-				 * route reaches this step, the first caller to claim the id
-				 * does the finishing work and any other is waved through. A
-				 * second retention sweep is wasted effort; a second "backup
-				 * complete" email is the owner's inbox filling up with the
-				 * same message, which is how this was noticed.
-				 */
-				$claim     = 'dadsfam_backups_finished_' . $job['id'];
 				$is_safety = ( isset( $job['type'] ) && DadsFam_Backups_Safety::TYPE === $job['type'] );
-				if ( false !== add_option( $claim, time(), '', 'no' ) && ! $is_safety ) {
-					// Retention.
-					$this->apply_retention( (int) $settings['retention'], $job['id'] );
-
-					// Notify.
-					DadsFam_Backups_Notifications::backup_complete( $meta );
-				}
 
 				$job['stage']    = 'complete';
 				$job['progress'] = 100;
@@ -1242,11 +1520,6 @@ class DadsFam_Backups_Engine {
 					__( 'Backup complete (%s).', 'dadsfam-backups' ),
 					DadsFam_Backups_Filesystem::human_size( $meta['size'] )
 				);
-				// A safety copy is not "the last backup": it may hold only part
-				// of the site, and exists only to undo a restore.
-				if ( ! $is_safety ) {
-					update_option( 'dadsfam_backups_last_result', $meta, false );
-				}
 				$done_label = self::type_label( isset( $job['type'] ) ? $job['type'] : 'manual' );
 				$skipped    = isset( $job['files']['skipped'] ) ? (int) $job['files']['skipped'] : 0;
 				$extra      = $skipped > 0 ? sprintf(
@@ -1266,29 +1539,21 @@ class DadsFam_Backups_Engine {
 					'success'
 				);
 
-				if ( $is_safety ) {
-					/**
-					 * Fires when a safety copy (taken just before a restore) is
-					 * finished. Deliberately not dadsfam_backups_backup_complete:
-					 * a safety copy is not uploaded off-site, recorded in the
-					 * history or emailed about.
-					 *
-					 * @since 1.14.0
-					 *
-					 * @param array $meta Backup metadata (includes 'id').
-					 */
-					do_action( 'dadsfam_backups_safety_complete', $meta );
-					return $job;
-				}
-
-				/**
-				 * Fires when a backup finishes successfully.
-				 *
-				 * Pro hooks here to upload the finished archive to remote storage.
-				 *
-				 * @param array $meta Backup metadata (includes 'id').
+				/*
+				 * Retention, the "backup complete" email and the completion hooks
+				 * (the off-site upload among them) run once tick() has SAVED this
+				 * backup as complete and let go of the lock — see
+				 * run_after_commit(), which also makes sure they run once per
+				 * backup. Until 1.15.6 they ran here, first, so the whole off-site
+				 * upload happened with the job still saved as "Finalising 97%" and
+				 * the lock held, and an error in any of them turned this finished
+				 * backup into a failed one.
 				 */
-				do_action( 'dadsfam_backups_backup_complete', $meta );
+				$this->after_commit = array(
+					'meta'      => $meta,
+					'safety'    => $is_safety,
+					'retention' => (int) $settings['retention'],
+				);
 
 				return $job;
 		}
@@ -1381,7 +1646,10 @@ class DadsFam_Backups_Engine {
 			DadsFam_Backups_Logger::log( __( 'Backup cancelled by user.', 'dadsfam-backups' ), 'warning' );
 		}
 		delete_option( DADSFAM_BACKUPS_OPT_JOB );
-		delete_option( 'dadsfam_backups_tick_lock' );
+		// Cleared whoever holds it: a slice still running for this job finds
+		// the lock gone at its next check and stops without saving, so the
+		// cancelled job cannot come back.
+		delete_option( self::LOCK );
 		delete_option( 'dadsfam_backups_hb_lock' );
 	}
 
@@ -1394,8 +1662,9 @@ class DadsFam_Backups_Engine {
 		static $lock_bump = 0;
 		if ( time() - $lock_bump >= 10 ) {
 			$lock_bump = time();
-			update_option( 'dadsfam_backups_tick_lock', time(), false ); // Keepalive: this slice is ALIVE.
+			$this->hold_lock(); // Keepalive: this slice is ALIVE.
 		}
-		return microtime( true ) < $this->deadline;
+		// A slice that has lost the job to another request stops at once.
+		return ! $this->lock_lost && microtime( true ) < $this->deadline;
 	}
 }
