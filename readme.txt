@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.15.6
+Stable tag: 1.15.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -134,6 +134,19 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 
 == Changelog ==
 
+= 1.15.8 =
+* Safety: when you copy a site from another address, the restore no longer offers to overwrite wp-config.php, and leaves it alone even if asked. That file holds the other site's database login, so the copy would quietly start running on the other site's live database. Restoring a site's own backup still offers it.
+* Includes everything in 1.15.7. Updating from 1.15.6 or older? Read that entry: it fixes incomplete database backups on bigger sites and restores or clones that stopped halfway.
+
+= 1.15.7 =
+* **Important — bigger sites: the database part of a backup could be incomplete.** When a site's database took more than one step to copy, each new step trimmed the database file back to an out-of-date size, so only the last step's share of the database was kept. Small sites, whose database is copied in one step, were not affected. Every backup now checks that its database holds every table and ends properly before it is called finished; one that does not is reported as failed instead of being kept as a good backup. **After updating, let each site make a fresh backup.**
+* Fixed: restoring or cloning a site could stop halfway with "Restore stalled", leaving the site half put back. Partway through, a restore replaces the site's users, which signed you out, and it kept its progress in the very database it was replacing. Its progress now lives in its own file, and the browser that pressed Restore carries a one-time key that sees the job through to the end.
+* The settings and user tables are now put back in one go and made to work on this site straight away, so the site is never left unusable between two steps, and a setting saved by a visitor at the wrong moment can no longer knock out a batch of restored rows.
+* New safety check: before anything is replaced, a restore reads the backup's database from start to end. If it is incomplete, the restore stops with nothing on your site changed and tells you so, instead of replacing your database with part of one.
+* When a restore or clone finishes, the page cache (DadsFam Cache and other common caching plugins) is cleared so visitors see the restored site straight away, and the site's scheduled tasks wait until the restore is done. If the restore signed you out, the screen now says so and takes you to the login page.
+* Cloning from a site whose table prefix is wp_ no longer renames WordPress settings that merely begin with "wp_" (such as the privacy policy page), and DadsFam Backups stays switched on through a restore even when the backup came from a site that did not use it.
+* Nothing to set up. How and when backups run is unchanged.
+
 = 1.15.6 =
 * Fixed: a backup that had worked, and had already gone off-site, could be reported as failed a few minutes later — with a "Backup FAILED" email to match. A request that had been running for a while was still holding an out-of-date copy of the backup's progress and tried to finish it a second time; by then the copy on this server had been removed as planned, so the check failed. Every step now reads the backup's progress from the database at the moment it acts, and a backup that has finished can never be finished twice.
 * Fixed: the safeguard that lets only one request work on a backup at a time could let a second one in, because the standard WordPress call it was built on does not actually turn a second caller away. The database now decides who goes, so two requests can never work on the same backup at once. The same fix applies to the safeguard that stops two uploads of the same backup running together.
@@ -176,6 +189,12 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 The full history, back to 1.0, is in changelog.txt, which comes with the plugin.
 
 == Upgrade Notice ==
+
+= 1.15.8 =
+Safety: a copy of another site can no longer take over that site's wp-config.php. Also contains the important 1.15.7 fixes — update, then let every site make a fresh backup.
+
+= 1.15.7 =
+Important fix: on bigger sites the database part of a backup could be incomplete, and a restore or clone could stop halfway. Update, then let every site make a fresh backup.
 
 = 1.15.6 =
 Stops false "Backup FAILED" emails for backups that worked, stops the activity log losing lines, and makes sure only one request ever works on a backup, or on an upload, at a time. Nothing changes in how or when backups run.

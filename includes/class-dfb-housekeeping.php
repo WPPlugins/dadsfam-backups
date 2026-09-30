@@ -413,7 +413,7 @@ class DadsFam_Backups_Housekeeping {
 			}
 		}
 		if ( class_exists( 'DadsFam_Backups_Restore' ) && defined( 'DadsFam_Backups_Restore::OPTION' ) ) {
-			$rjob = get_option( DadsFam_Backups_Restore::OPTION, false );
+			$rjob = DadsFam_Backups_Restore::instance()->get_job();
 			if ( is_array( $rjob ) && ! empty( $rjob['id'] ) ) {
 				$out['restore'][ (string) $rjob['id'] ] = true;
 			}

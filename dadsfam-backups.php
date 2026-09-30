@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore and free off-site copies to Google Drive or OneDrive.
- * Version:           1.15.6
+ * Version:           1.15.8
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '1.15.6' );
+define( 'DADSFAM_BACKUPS_VERSION', '1.15.8' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );
@@ -333,6 +333,9 @@ add_action( 'admin_notices', 'dadsfam_backups_notice_old_pro' );
  */
 function dadsfam_backups_boot() {
 	DadsFam_Backups_Scheduler::instance();
+
+	// While a restore is replacing the site, its scheduled tasks wait (1.15.7).
+	DadsFam_Backups_Restore::hooks();
 
 	// Runs once after updating from a pre-1.8.0 install, and must come after
 	// the scheduler above so the rebuilt schedule can use its cron intervals.

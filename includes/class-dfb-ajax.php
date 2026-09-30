@@ -56,6 +56,10 @@ class DadsFam_Backups_Ajax {
 			'dadsfam_backups_space_scan'     => 'space_scan',
 			'dadsfam_backups_space_clean'    => 'space_clean',
 		);
+		// A restore signs the person out partway through (it replaces the
+		// users), so its steps are also accepted from a signed-out browser —
+		// but only with the key that browser was given when it started.
+		add_action( 'wp_ajax_nopriv_dadsfam_backups_restore_tick', array( $this, 'restore_tick_by_key' ) );
 		foreach ( $map as $action => $method ) {
 			add_action( 'wp_ajax_' . $action, array( $this, $method ) );
 		}
@@ -224,15 +228,56 @@ class DadsFam_Backups_Ajax {
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
-		wp_send_json_success( array( 'message' => __( 'Restore started.', 'dadsfam-backups' ) ) );
+		wp_send_json_success(
+			array(
+				'message' => __( 'Restore started.', 'dadsfam-backups' ),
+				'key'     => isset( $result['key'] ) ? (string) $result['key'] : '',
+			)
+		);
 	}
 
 	/**
 	 * Tick the restore engine.
 	 */
 	public function restore_tick() {
-		$this->guard();
-		$status = DadsFam_Backups_Restore::instance()->tick();
+		$restore = DadsFam_Backups_Restore::instance();
+		if ( ! $this->restore_key_ok( $restore ) ) {
+			$this->guard();
+		}
+		$this->send_restore_status( $restore );
+	}
+
+	/**
+	 * Tick the restore for a browser that has been signed out by it.
+	 */
+	public function restore_tick_by_key() {
+		$restore = DadsFam_Backups_Restore::instance();
+		if ( ! $this->restore_key_ok( $restore ) ) {
+			wp_send_json_error( array( 'message' => __( 'This restore can only be continued from the browser that started it. Log in and open DadsFam Backups to see how it is doing.', 'dadsfam-backups' ) ), 403 );
+		}
+		$this->send_restore_status( $restore );
+	}
+
+	/**
+	 * Did the browser send the key for the restore that is running?
+	 *
+	 * @param DadsFam_Backups_Restore $restore Restore.
+	 * @return bool
+	 */
+	private function restore_key_ok( $restore ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- the key IS the check: a 48-character secret handed only to the browser that started this restore. A nonce cannot work here, because the restore replaces the users and settings a nonce is checked against.
+		$key = isset( $_POST['key'] ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : '';
+		return '' !== $key && $restore->key_ok( $key );
+	}
+
+	/**
+	 * Run one restore step and answer with its status.
+	 *
+	 * @param DadsFam_Backups_Restore $restore Restore.
+	 */
+	private function send_restore_status( $restore ) {
+		$status              = $restore->tick();
+		$status['signed_in'] = is_user_logged_in() && current_user_can( $this->cap() );
 		wp_send_json_success( $status );
 	}
 

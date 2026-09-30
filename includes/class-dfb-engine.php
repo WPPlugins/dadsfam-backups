@@ -690,6 +690,103 @@ class DadsFam_Backups_Engine {
 	}
 
 	/**
+	 * The real size of a file this request is writing to.
+	 *
+	 * PHP remembers the answer to filesize() for the last file it looked at,
+	 * and appending to that file does not make it forget. So inside one step,
+	 * "how big is the database file now?" kept getting the size from the
+	 * FIRST time it was asked. The next step took that stale number as the
+	 * safe length, trimmed the file back to it, and so threw away everything
+	 * the step before had written. On a site whose database took more than
+	 * one step to copy, the backup ended up holding only the last step's
+	 * share of the database. Clearing that memory first makes every answer
+	 * the real one (1.15.7).
+	 *
+	 * @param string $path File.
+	 * @return int Bytes, 0 when missing.
+	 */
+	private function real_size( $path ) {
+		clearstatcache( true, $path );
+		return (int) @filesize( $path );
+	}
+
+	/**
+	 * Names of the tables the database copy was planned to hold.
+	 *
+	 * @param array $job Job.
+	 * @return array
+	 */
+	private function planned_tables( $job ) {
+		$out = array();
+		if ( empty( $job['components']['database'] ) || empty( $job['db']['tables'] ) ) {
+			return $out;
+		}
+		foreach ( (array) $job['db']['tables'] as $t ) {
+			if ( is_array( $t ) && isset( $t['name'] ) ) {
+				$out[] = (string) $t['name'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Check the database file is whole before it goes into the archive.
+	 *
+	 * Every table in the plan must have its structure in the file, and the
+	 * file must end with the closing line every dump writes. A backup whose
+	 * database is not whole is stopped here and reported as failed, instead
+	 * of being filed as good — a backup that cannot bring the site back is
+	 * worse than a failed one, because nobody finds out until they need it.
+	 *
+	 * @param array $job Job.
+	 * @throws Exception When the file is not whole.
+	 */
+	private function assert_dump_complete( $job ) {
+		$want = array_fill_keys( $this->planned_tables( $job ), true );
+		$fh   = @fopen( $job['sql'], 'rb' );
+		if ( ! $fh ) {
+			throw new Exception( __( 'The database copy could not be read back to check it. The backup was stopped; the next one will try again.', 'dadsfam-backups' ) );
+		}
+		$carry = '';
+		$tail  = '';
+		while ( ! feof( $fh ) ) {
+			$buf = fread( $fh, 1048576 );
+			if ( false === $buf || '' === $buf ) {
+				break;
+			}
+			$chunk = $carry . $buf;
+			if ( preg_match_all( '/^-- Table structure for (\S+)$/m', $chunk, $m ) ) {
+				foreach ( $m[1] as $name ) {
+					unset( $want[ $name ] );
+				}
+			}
+			$carry = substr( $chunk, -1024 );
+			$tail  = substr( $tail . $buf, -512 );
+		}
+		fclose( $fh );
+		$problems = array();
+		if ( ! empty( $want ) ) {
+			$problems[] = sprintf(
+				/* translators: %s: comma-separated table names */
+				__( 'these tables are missing from it: %s', 'dadsfam-backups' ),
+				implode( ', ', array_slice( array_keys( $want ), 0, 8 ) ) . ( count( $want ) > 8 ? ' …' : '' )
+			);
+		}
+		if ( 'SET FOREIGN_KEY_CHECKS=1;' !== substr( rtrim( $tail ), -25 ) ) {
+			$problems[] = __( 'it stops before the end', 'dadsfam-backups' );
+		}
+		if ( ! empty( $problems ) ) {
+			throw new Exception(
+				sprintf(
+					/* translators: %s: what is wrong with the database copy */
+					__( 'The database copy came out incomplete (%s), so this backup was stopped rather than kept as a good one. The next backup will try again.', 'dadsfam-backups' ),
+					implode( '; ', $problems )
+				)
+			);
+		}
+	}
+
+	/**
 	 * Truncate a file to a given byte length (used to discard partial writes
 	 * from a tick that was killed by a server limit).
 	 *
@@ -864,16 +961,16 @@ class DadsFam_Backups_Engine {
 		// File planning — non-overlapping roots, each with a local prefix + skip dirs.
 		$scan_jobs = $this->build_scan_jobs( $job['components'] );
 		$job['files'] = array(
-			'scan_jobs'   => $scan_jobs,
-			'sj'          => 0,
-			'queue'       => empty( $scan_jobs ) ? array() : array( $scan_jobs[0]['root'] ),
-			'manifest'    => DadsFam_Backups_Filesystem::instance()->tmp_dir() . '/' . $job['id'] . '.manifest',
-			'scanned'     => empty( $scan_jobs ),
-			'total'       => 0,
-			'bytes_total' => 0,
-			'offset'      => 0, // byte offset within manifest while adding.
-			'added'       => 0,
-			'bytes_done'  => 0,
+			'scan_jobs'      => $scan_jobs,
+			'sj'             => 0,
+			'queue'          => empty( $scan_jobs ) ? array() : array( $scan_jobs[0]['root'] ),
+			'manifest'       => DadsFam_Backups_Filesystem::instance()->tmp_dir() . '/' . $job['id'] . '.manifest',
+			'scanned'        => empty( $scan_jobs ),
+			'total'          => 0,
+			'bytes_total'    => 0,
+			'offset'         => 0, // byte offset within manifest while adding.
+			'added'          => 0,
+			'bytes_done'     => 0,
 			'skipped'        => 0,
 			'skipped_logged' => 0,
 		);
@@ -969,13 +1066,13 @@ class DadsFam_Backups_Engine {
 		if ( ! $job['db']['header_done'] ) {
 			$db->write_header( $job['sql'] );
 			$job['db']['header_done'] = true;
-			$job['db']['sql_bytes']   = (int) @filesize( $job['sql'] );
+			$job['db']['sql_bytes']   = $this->real_size( $job['sql'] );
 		}
 
 		// Crash-safety: if a previous tick was killed mid-write (e.g. by a server
 		// time/memory limit), the SQL file may hold partial or duplicate data past
 		// the last committed point. Trim it back so we resume cleanly.
-		$cur_size = (int) @filesize( $job['sql'] );
+		$cur_size = $this->real_size( $job['sql'] );
 		if ( $cur_size > $job['db']['sql_bytes'] ) {
 			$this->truncate_file( $job['sql'], $job['db']['sql_bytes'] );
 		}
@@ -995,7 +1092,7 @@ class DadsFam_Backups_Engine {
 			$written                 = $db->write_rows( $job['sql'], $table, $job['db']['offset'], $batch );
 			$job['db']['offset']    += $written;
 			$job['db']['rows_done'] += $written;
-			$job['db']['sql_bytes']  = (int) @filesize( $job['sql'] ); // Committed length.
+			$job['db']['sql_bytes']  = $this->real_size( $job['sql'] ); // Committed length (see real_size()).
 
 			if ( $written < $batch ) {
 				// Table finished.
@@ -1015,6 +1112,7 @@ class DadsFam_Backups_Engine {
 			if ( ! $job['db']['footer_done'] ) {
 				$db->write_footer( $job['sql'] );
 				$job['db']['footer_done'] = true;
+				$job['db']['sql_bytes']   = $this->real_size( $job['sql'] );
 			}
 			$has_files    = ! empty( $job['files']['scan_jobs'] );
 			$job['stage'] = $has_files ? 'scan' : 'finalize';
@@ -1288,9 +1386,11 @@ class DadsFam_Backups_Engine {
 					// cannot report in part-way, so hold the job for long enough
 					// that nobody takes it over mid-fold (reckoned at 5 MB a
 					// second, slow for any host).
-					if ( ! $this->hold_lock( self::LOCK_TTL + (int) ceil( (int) @filesize( $job['sql'] ) / 5242880 ) ) ) {
+					if ( ! $this->hold_lock( self::LOCK_TTL + (int) ceil( $this->real_size( $job['sql'] ) / 5242880 ) ) ) {
 						return $job; // Another request has this backup now.
 					}
+					// Never file a backup whose database is not whole (1.15.7).
+					$this->assert_dump_complete( $job );
 					$say( __( 'Finalising archive — folding the database in…', 'dadsfam-backups' ), 96 );
 					DadsFam_Backups_Logger::log( __( 'Finalising: folding the database into the archive…', 'dadsfam-backups' ), 'info' );
 					$archiver->add_file( $job['archive'], $job['sql'], 'database/db.sql' );
@@ -1301,25 +1401,27 @@ class DadsFam_Backups_Engine {
 			case 'meta':
 				global $wp_version, $wpdb;
 				$meta = array(
-					'id'          => $job['id'],
-					'created'     => $job['created'],
-					'completed'   => time(),
-					'type'        => $job['type'],
-					'plugin'      => 'DadsFam Backups',
-					'version'     => DADSFAM_BACKUPS_VERSION,
-					'components'  => $job['components'],
-					'site_url'    => site_url(),
-					'home_url'    => home_url(),
-					'abspath'     => DadsFam_Backups_Paths::site_root(),
-					'table_prefix'=> $wpdb->prefix,
-					'db_charset'  => ( isset( $wpdb->charset ) && '' !== $wpdb->charset ) ? $wpdb->charset : 'utf8mb4',
-					'wp_version'  => isset( $wp_version ) ? $wp_version : '',
-					'php_version' => PHP_VERSION,
-					'multisite'   => is_multisite() ? 1 : 0,
-					'db_rows'     => isset( $job['db']['rows_total'] ) ? (int) $job['db']['rows_total'] : 0,
-					'file_count'  => isset( $job['files']['added'] ) ? (int) $job['files']['added'] : 0,
+					'id'           => $job['id'],
+					'created'      => $job['created'],
+					'completed'    => time(),
+					'type'         => $job['type'],
+					'plugin'       => 'DadsFam Backups',
+					'version'      => DADSFAM_BACKUPS_VERSION,
+					'components'   => $job['components'],
+					'site_url'     => site_url(),
+					'home_url'     => home_url(),
+					'abspath'      => DadsFam_Backups_Paths::site_root(),
+					'table_prefix' => $wpdb->prefix,
+					'db_charset'   => ( isset( $wpdb->charset ) && '' !== $wpdb->charset ) ? $wpdb->charset : 'utf8mb4',
+					'wp_version'   => isset( $wp_version ) ? $wp_version : '',
+					'php_version'  => PHP_VERSION,
+					'multisite'    => is_multisite() ? 1 : 0,
+					'db_rows'      => isset( $job['db']['rows_total'] ) ? (int) $job['db']['rows_total'] : 0,
+					// 1.15.7: the tables the database file holds, so a restore can check it is all there.
+					'db_tables'    => $this->planned_tables( $job ),
+					'file_count'   => isset( $job['files']['added'] ) ? (int) $job['files']['added'] : 0,
 					// 1.14.0: what software the site ran, so a later restore can say what it changes.
-					'manifest'    => DadsFam_Backups_Impact::manifest(),
+					'manifest'     => DadsFam_Backups_Impact::manifest(),
 				);
 				// Extra fields never override the ones above.
 				if ( ! empty( $job['extra'] ) && is_array( $job['extra'] ) ) {
@@ -1371,6 +1473,7 @@ class DadsFam_Backups_Engine {
 				//      forward progress and the backup COMPLETES anyway with
 				//      the fingerprint marked unavailable. A finished backup
 				//      always beats a perfect hash.
+				clearstatcache( true, $job['archive'] );
 				$size = @filesize( $job['archive'] );
 				if ( false === $size || $size < 1 ) {
 					@unlink( $job['archive'] );
@@ -1499,6 +1602,7 @@ class DadsFam_Backups_Engine {
 
 			case 'record':
 			default:
+				clearstatcache( true, $job['archive'] );
 				$meta             = isset( $job['fin']['meta'] ) ? (array) $job['fin']['meta'] : array( 'id' => $job['id'] );
 				$meta['size']     = file_exists( $job['archive'] ) ? filesize( $job['archive'] ) : 0;
 				$meta['checksum'] = isset( $job['fin']['checksum'] ) ? (string) $job['fin']['checksum'] : '';

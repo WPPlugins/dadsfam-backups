@@ -11,6 +11,24 @@
 	var backupTimer = null;
 	var restoreTimer = null;
 	var restoreFailStreak = 0;
+	// 1.15.7: the key that carries a restore through the moment it signs the
+	// person out. Kept in this browser so a reloaded page can pick it up.
+	var restoreKey = '';
+	var KEY_STORE = 'dfbRestoreKey';
+
+	function rememberKey(k) {
+		restoreKey = k || '';
+		try { window.localStorage.setItem(KEY_STORE, restoreKey); } catch (e) { /* storage off: the key still lives in this page */ }
+	}
+
+	function recallKey() {
+		try { return window.localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; }
+	}
+
+	function forgetKey() {
+		restoreKey = '';
+		try { window.localStorage.removeItem(KEY_STORE); } catch (e) { /* nothing to do */ }
+	}
 	var backupFailStreak = 0;
 
 	/* ---------------------------------------------------------------- */
@@ -466,6 +484,7 @@
 			post('dadsfam_backups_start_restore', payload)
 				.done(function (res) {
 					if (res && res.success) {
+						rememberKey(res.data && res.data.key ? String(res.data.key) : '');
 						pollRestore();
 					} else {
 						failRestore(res && res.data ? res.data.message : i18n.genericError);
@@ -486,7 +505,7 @@
 	}
 
 	function pollRestore() {
-		post('dadsfam_backups_restore_tick')
+		post('dadsfam_backups_restore_tick', restoreKey ? { key: restoreKey } : {})
 			.done(function (res) {
 				restoreFailStreak = 0;
 				if (!res || !res.success) {
@@ -500,8 +519,16 @@
 				}
 
 				if (s.done) {
+					forgetKey();
 					if (s.error) {
 						failRestore(s.message || i18n.genericError);
+					} else if (s.signed_in === false && CFG.loginUrl) {
+						// The restore put back the site's users, so this browser
+						// is no longer signed in. Say so, then go to the login.
+						setBar($('#dfb-restore-bar'), 100);
+						$('#dfb-restore-status').text(i18n.restoreRelogin || s.message || i18n.done)
+							.append(' ', $('<a class="button button-primary" />').attr('href', CFG.loginUrl).text(i18n.logInAgain || 'Log in'));
+						setTimeout(function () { window.location.href = CFG.loginUrl; }, 8000);
 					} else {
 						setBar($('#dfb-restore-bar'), 100);
 						$('#dfb-restore-status').text(s.message || i18n.done);
@@ -532,6 +559,7 @@
 			return;
 		}
 		clearTimeout(restoreTimer);
+		forgetKey();
 		post('dadsfam_backups_cancel_restore').always(function () {
 			reloadSoon(400);
 		});
@@ -1049,6 +1077,7 @@
 
 		// Resume an in-progress restore.
 		if (CFG.restoreRunning && $('#dfb-restore-bar').length) {
+			restoreKey = recallKey();
 			if (CFG.restoreStatus) {
 				setBar($('#dfb-restore-bar'), CFG.restoreStatus.progress);
 				if (CFG.restoreStatus.message) {

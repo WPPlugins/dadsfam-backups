@@ -1227,6 +1227,8 @@ to scan, and the actions visibly belong to the row they sit on. */
 .dfb-clone-banner{display:flex;gap:.55rem;align-items:flex-start;background:#eef4ff;border:1px solid #cfe0ff;border-left:4px solid var(--dfb-blue);border-radius:10px;padding:.85rem 1rem;margin-bottom:1rem;color:var(--dfb-text);font-size:14px;line-height:1.55}
 .dfb-clone-banner .dashicons{color:var(--dfb-blue);flex:none;margin-top:1px}
 .dfb-modal.dfb-is-clone .dfb-notice-warn{display:none}
+/* 1.15.8: a copy of another site must never take that site's wp-config.php (its database login). */
+.dfb-modal.dfb-is-clone .dfb-check-advanced{display:none}
 .dfb-clone-guide{margin:.4rem 0 1rem;border:1px solid var(--dfb-line);border-radius:10px;background:#f8fafd;padding:.2rem .9rem}
 .dfb-clone-guide summary{cursor:pointer;font-weight:600;color:var(--dfb-blue-dk);padding:.55rem 0;list-style:none;display:flex;align-items:center;gap:.4rem}
 .dfb-clone-guide summary::-webkit-details-marker{display:none}

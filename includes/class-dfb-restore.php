@@ -31,6 +31,43 @@ class DadsFam_Backups_Restore {
 	const OPTION = 'dadsfam_backups_restore_job';
 
 	/**
+	 * The restore's own progress record, kept in a file (1.15.7).
+	 *
+	 * A restore replaces this site's database while it runs, and the options
+	 * table goes early on. The record used to live only in that table, so it
+	 * vanished partway through: the next step found "no active restore" and
+	 * the site was left half put back. The option above is kept as a copy.
+	 */
+	const STATE_FILE = 'restore-job.php';
+
+	/**
+	 * Lock file: one step of a restore at a time.
+	 */
+	const LOCK_FILE = 'restore.lock';
+
+	/**
+	 * A restore that has not moved for this long counts as abandoned, so it
+	 * no longer holds up backups or the site's scheduled tasks.
+	 */
+	const STALE_AFTER = 10800;
+
+	/**
+	 * Tables put back in one go, never left half-done between two steps:
+	 * without its address WordPress thinks it is not installed at all, and
+	 * without the users tables nobody's login can be checked.
+	 *
+	 * @var string[]
+	 */
+	private static $whole_tables = array( 'options', 'users', 'usermeta' );
+
+	/**
+	 * Open lock file while this request holds the restore.
+	 *
+	 * @var resource|null
+	 */
+	private $lock_handle = null;
+
+	/**
 	 * Singleton.
 	 *
 	 * @var DadsFam_Backups_Restore
@@ -83,6 +120,12 @@ class DadsFam_Backups_Restore {
 	 * @return array|false
 	 */
 	public function get_job() {
+		$job = self::read_state();
+		if ( is_array( $job ) ) {
+			return $job;
+		}
+		// Restores started before 1.15.7 were only ever in the option.
+		DadsFam_Backups_Mutex::forget( self::OPTION );
 		$job = get_option( self::OPTION, false );
 		return is_array( $job ) ? $job : false;
 	}
@@ -90,10 +133,20 @@ class DadsFam_Backups_Restore {
 	/**
 	 * Persist the job.
 	 *
+	 * The file is the record that counts. The option is a copy for anything
+	 * that still reads it there, and is left alone while the database is
+	 * being put back: writing into a table the restore is refilling could
+	 * collide with one of its rows.
+	 *
 	 * @param array $job Job.
 	 */
 	private function save_job( $job ) {
-		update_option( self::OPTION, $job, false );
+		$job['updated'] = time();
+		self::write_state( $job );
+		if ( ! isset( $job['stage'] ) || 'database' !== $job['stage'] ) {
+			DadsFam_Backups_Mutex::forget( self::OPTION );
+			update_option( self::OPTION, $job, false );
+		}
 	}
 
 	/**
@@ -103,7 +156,206 @@ class DadsFam_Backups_Restore {
 	 */
 	public function is_running() {
 		$job = $this->get_job();
-		return $job && ! in_array( $job['stage'], array( 'complete', 'error' ), true );
+		if ( ! $job || in_array( $job['stage'], array( 'complete', 'error' ), true ) ) {
+			return false;
+		}
+		$beat = isset( $job['updated'] ) ? (int) $job['updated'] : 0;
+		return ! ( $beat > 0 && ( time() - $beat ) > self::STALE_AFTER );
+	}
+
+	/**
+	 * Hooks that only matter while a restore is running.
+	 */
+	public static function hooks() {
+		add_filter( 'pre_get_ready_cron_jobs', array( __CLASS__, 'hold_cron' ) );
+	}
+
+	/**
+	 * Hold the site's scheduled tasks while a restore replaces it.
+	 *
+	 * Halfway through, the site runs on the restored settings, whose task
+	 * list can include jobs (a backup, an update check, a clean-up) that
+	 * must not start while its database and files are being swapped.
+	 *
+	 * @param null|array $pre Value from an earlier filter.
+	 * @return null|array
+	 */
+	public static function hold_cron( $pre ) {
+		if ( null !== $pre ) {
+			return $pre;
+		}
+		return self::instance()->is_running() ? array() : $pre;
+	}
+
+	/**
+	 * Is this the key handed out when the current restore started?
+	 *
+	 * Partway through, a restore replaces the users and the settings a login
+	 * is checked against, so the person who pressed Restore is signed out
+	 * mid-job — and every step after that was refused. When a restore starts,
+	 * the browser is given a long random key; only its hash is kept, in the
+	 * restore's own record, and it does nothing but move this one restore on.
+	 * It stays valid for an hour after the end so the browser can still
+	 * collect the final answer if a reply went missing.
+	 *
+	 * @param string $key Key from the browser.
+	 * @return bool
+	 */
+	public function key_ok( $key ) {
+		$key = (string) $key;
+		if ( strlen( $key ) < 32 ) {
+			return false;
+		}
+		$job = $this->get_job();
+		if ( ! $job || empty( $job['key_hash'] ) ) {
+			return false;
+		}
+		if ( ! $this->is_running() && ( time() - ( isset( $job['updated'] ) ? (int) $job['updated'] : 0 ) ) > HOUR_IN_SECONDS ) {
+			return false;
+		}
+		return hash_equals( (string) $job['key_hash'], hash( 'sha256', $key ) );
+	}
+
+	/**
+	 * Folder the restore record lives in.
+	 *
+	 * Worked out from WP_CONTENT_DIR on purpose, never from the uploads
+	 * setting: that setting sits in the options table the restore replaces,
+	 * so the answer could change halfway through.
+	 *
+	 * @return string No trailing slash.
+	 */
+	public static function state_dir() {
+		return DadsFam_Backups_Paths::content_dir() . 'uploads/dadsfam-backups/_tmp';
+	}
+
+	/**
+	 * Full path of the restore record.
+	 *
+	 * @return string
+	 */
+	private static function state_path() {
+		return self::state_dir() . '/' . self::STATE_FILE;
+	}
+
+	/**
+	 * Read the restore record.
+	 *
+	 * @return array|false
+	 */
+	private static function read_state() {
+		$path = self::state_path();
+		clearstatcache( true, $path );
+		if ( ! is_file( $path ) ) {
+			return false;
+		}
+		$raw = @file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- local file; a race reads as missing.
+		$nl  = is_string( $raw ) ? strpos( $raw, "\n" ) : false;
+		if ( false === $nl ) {
+			return false;
+		}
+		$job = @unserialize( substr( $raw, $nl + 1 ), array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- this plugin's own record, read with objects disallowed.
+		return is_array( $job ) ? $job : false;
+	}
+
+	/**
+	 * Write the restore record in one piece (a whole new file, then a rename).
+	 *
+	 * @param array $job Job.
+	 * @return bool
+	 */
+	private static function write_state( $job ) {
+		$dir = self::state_dir();
+		if ( ! is_dir( $dir ) ) {
+			wp_mkdir_p( $dir );
+		}
+		if ( ! file_exists( $dir . '/index.php' ) ) {
+			@file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- directory guard.
+		}
+		$path = self::state_path();
+		$tmp  = $path . '.' . substr( md5( uniqid( '', true ) ), 0, 8 ) . '.tmp';
+		$body = "<?php exit; // DadsFam Backups: progress of a restore. ?>\n" . serialize( $job ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- any byte in a file name survives, which JSON cannot promise.
+		if ( false === @file_put_contents( $tmp, $body ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- written whole, then renamed into place.
+			return false;
+		}
+		if ( ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename, WordPress.PHP.NoSilencedErrors.Discouraged -- atomic replace.
+			wp_delete_file( $tmp );
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Take the one-step-at-a-time lock.
+	 *
+	 * @return bool False when another step of this restore is running now.
+	 */
+	private function take_lock() {
+		$dir = self::state_dir();
+		if ( ! is_dir( $dir ) ) {
+			wp_mkdir_p( $dir );
+		}
+		$fh = @fopen( $dir . '/' . self::LOCK_FILE, 'c' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.PHP.NoSilencedErrors.Discouraged -- lock file.
+		if ( ! $fh ) {
+			return true; // No lock file possible here: carry on as before.
+		}
+		$busy = false;
+		if ( ! @flock( $fh, LOCK_EX | LOCK_NB, $busy ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- some filesystems refuse locks.
+			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- lock file.
+			// Held by another step: wait for it. A filesystem that cannot lock
+			// at all (some network drives) must not stop the restore forever.
+			return ! $busy;
+		}
+		$this->lock_handle = $fh;
+		return true;
+	}
+
+	/**
+	 * Release the lock.
+	 */
+	private function drop_lock() {
+		if ( $this->lock_handle ) {
+			@flock( $this->lock_handle, LOCK_UN ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best effort.
+			fclose( $this->lock_handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- lock file.
+			$this->lock_handle = null;
+		}
+	}
+
+	/**
+	 * Keep a log line for later. While the database is being put back the
+	 * log (an option) is not written, for the same reason as the job copy.
+	 *
+	 * @param array  $job     Job.
+	 * @param string $message Line.
+	 * @param string $level   Level.
+	 * @return array Job.
+	 */
+	private function note( $job, $message, $level = 'info' ) {
+		if ( ! isset( $job['pending_log'] ) || ! is_array( $job['pending_log'] ) ) {
+			$job['pending_log'] = array();
+		}
+		if ( count( $job['pending_log'] ) < 40 ) {
+			$job['pending_log'][] = array( (string) $message, (string) $level );
+		}
+		return $job;
+	}
+
+	/**
+	 * Write out the log lines kept back while the database was being put back.
+	 *
+	 * @param array $job Job.
+	 * @return array Job.
+	 */
+	private function flush_notes( $job ) {
+		if ( ! empty( $job['pending_log'] ) && class_exists( 'DadsFam_Backups_Logger' ) ) {
+			foreach ( (array) $job['pending_log'] as $line ) {
+				if ( is_array( $line ) && isset( $line[0], $line[1] ) ) {
+					DadsFam_Backups_Logger::log( $line[0], $line[1] );
+				}
+			}
+		}
+		$job['pending_log'] = array();
+		return $job;
 	}
 
 	/**
@@ -184,8 +436,12 @@ class DadsFam_Backups_Restore {
 			'copy_pos'      => 0,
 			'copy_stuck'    => 0,
 		);
+		// The browser gets the key once; only its hash is kept (see key_ok()).
+		$key             = wp_generate_password( 48, false, false );
+		$job['key_hash'] = hash( 'sha256', $key );
 		$this->save_job( $job );
 		DadsFam_Backups_Logger::log( sprintf( /* translators: backup id */ __( 'Restore started from %s.', 'dadsfam-backups' ), $id ), 'warning' );
+		$job['key'] = $key;
 		return $job;
 	}
 
@@ -208,6 +464,22 @@ class DadsFam_Backups_Restore {
 			return $this->status( $job );
 		}
 
+		// One step at a time. A second browser tab, or a reply that arrived
+		// late and was retried, must never run the same step twice at once.
+		if ( ! $this->take_lock() ) {
+			return $this->status( $job );
+		}
+		$job = $this->get_job(); // Read again now that this request holds it.
+		if ( ! $job || in_array( $job['stage'], array( 'complete', 'error' ), true ) ) {
+			$this->drop_lock();
+			return $job ? $this->status( $job ) : array(
+				'done'     => true,
+				'error'    => true,
+				'message'  => __( 'No active restore.', 'dadsfam-backups' ),
+				'progress' => 0,
+			);
+		}
+
 		$settings       = dadsfam_backups_get_settings();
 		$this->deadline = microtime( true ) + max( 5, (int) $settings['tick_seconds'] );
 
@@ -222,6 +494,9 @@ class DadsFam_Backups_Restore {
 					break;
 				case 'extract':
 					$job = $this->stage_extract( $job );
+					break;
+				case 'dbcheck':
+					$job = $this->stage_dbcheck( $job );
 					break;
 				case 'database':
 					$job = $this->stage_database( $job );
@@ -240,11 +515,16 @@ class DadsFam_Backups_Restore {
 			$job['stage']   = 'error';
 			$job['error']   = $e->getMessage();
 			$job['message'] = __( 'Restore failed: ', 'dadsfam-backups' ) . $e->getMessage();
+			$job            = $this->flush_notes( $job );
 			DadsFam_Backups_Logger::log( $job['message'], 'error' );
 		}
 
+		if ( 'database' !== $job['stage'] ) {
+			$job = $this->flush_notes( $job );
+		}
 		$this->save_job( $job );
 		$this->disarm_watchdog();
+		$this->drop_lock();
 		return $this->status( $job );
 	}
 
@@ -388,6 +668,9 @@ class DadsFam_Backups_Restore {
 			$job['db_fixed']    = false;
 		}
 		$job['backup_php'] = isset( $meta['php_version'] ) ? (string) $meta['php_version'] : '';
+		// 1.15.8: made on a different site? Decided whatever parts are restored.
+		$job['from_other'] = self::other_site( isset( $meta['home_url'] ) ? (string) $meta['home_url'] : '', home_url() );
+		$job['db_tables']  = ( isset( $meta['db_tables'] ) && is_array( $meta['db_tables'] ) ) ? array_values( array_map( 'strval', $meta['db_tables'] ) ) : array();
 		$job['db_charset'] = isset( $meta['db_charset'] ) && '' !== $meta['db_charset'] ? (string) $meta['db_charset'] : 'utf8mb4';
 
 		// Count entries (and number of "files/" entries) for progress + copy planning.
@@ -603,7 +886,7 @@ class DadsFam_Backups_Restore {
 		$zip->close();
 
 		if ( $job['extract_index'] >= $total ) {
-			$job['stage']     = ! empty( $job['opts']['database'] ) ? 'database' : 'files';
+			$job['stage']     = ! empty( $job['opts']['database'] ) ? 'dbcheck' : 'files';
 			$job['progress']  = 50;
 			$job['db_size']   = file_exists( $job['extract'] . '/database/db.sql' ) ? filesize( $job['extract'] . '/database/db.sql' ) : 0;
 		} else {
@@ -638,7 +921,8 @@ class DadsFam_Backups_Restore {
 			$sniffed = $this->detect_dump_prefix( $sql_file );
 			if ( '' !== $sniffed ) {
 				$job['prefix_from'] = $sniffed;
-				DadsFam_Backups_Logger::log(
+				$job                = $this->note(
+					$job,
 					sprintf(
 						/* translators: %s: table prefix */
 						__( 'Restore: the backup did not record its table prefix, so it was read from the backup itself (%s).', 'dadsfam-backups' ),
@@ -675,7 +959,9 @@ class DadsFam_Backups_Restore {
 			$wpdb->query( 'SET NAMES ' . esc_sql( $charset ) );
 		}
 
-		while ( $this->time_left() ) {
+		// The settings and users tables are always finished in the step that
+		// starts them (see $whole_tables), whatever the clock says.
+		while ( $this->time_left() || $this->holding_whole_table( $job ) ) {
 			$line = fgets( $fh );
 			if ( false === $line ) {
 				break;
@@ -708,11 +994,14 @@ class DadsFam_Backups_Restore {
 					if ( $migrate ) {
 						$stmt = $this->rewrite_prefix( $stmt, $job['prefix_from'], $job['prefix_to'] );
 					}
-					$ok = $wpdb->query( $stmt ); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- replaying the site's own backup: each statement runs exactly as the backup recorded it.
+					$job  = $this->track_table( $job, $stmt );
+					$stmt = $this->as_replace( $stmt );
+					$ok   = $wpdb->query( $stmt ); // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- replaying the site's own backup: each statement runs exactly as the backup recorded it.
 					if ( false === $ok && '' !== $wpdb->last_error ) {
 						$job['db_errors']++;
-						if ( $job['db_errors'] <= 10 && class_exists( 'DadsFam_Backups_Logger' ) ) {
-							DadsFam_Backups_Logger::log(
+						if ( $job['db_errors'] <= 10 ) {
+							$job = $this->note(
+								$job,
 								sprintf(
 									/* translators: db error */
 									__( 'Restore: a statement was skipped (%s).', 'dadsfam-backups' ),
@@ -755,8 +1044,9 @@ class DadsFam_Backups_Restore {
 		fclose( $fh );
 
 		if ( $eof ) {
-			if ( ! empty( $job['db_errors'] ) && class_exists( 'DadsFam_Backups_Logger' ) ) {
-				DadsFam_Backups_Logger::log(
+			if ( ! empty( $job['db_errors'] ) ) {
+				$job = $this->note(
+					$job,
 					sprintf(
 						/* translators: number of skipped statements */
 						_n( 'Restore finished the database with %d skipped statement (see warnings above).', 'Restore finished the database with %d skipped statements (see warnings above).', (int) $job['db_errors'], 'dadsfam-backups' ),
@@ -766,7 +1056,7 @@ class DadsFam_Backups_Restore {
 				);
 			}
 			if ( empty( $job['db_fixed'] ) ) {
-				$this->db_fixups( $job );
+				$job             = $this->db_fixups( $job );
 				$job['db_fixed'] = true;
 			}
 			$job['stage']    = 'dburls';
@@ -837,64 +1127,303 @@ class DadsFam_Backups_Restore {
 	 */
 	private function db_fixups( $job ) {
 		global $wpdb;
-		$to   = isset( $job['prefix_to'] ) ? $job['prefix_to'] : $wpdb->prefix;
-		$from = isset( $job['prefix_from'] ) ? $job['prefix_from'] : '';
-		$opt  = esc_sql( $to . 'options' );
-		$um   = esc_sql( $to . 'usermeta' );
+		$to   = isset( $job['prefix_to'] ) ? (string) $job['prefix_to'] : $wpdb->prefix;
+		$from = isset( $job['prefix_from'] ) ? (string) $job['prefix_from'] : '';
 
-		// 1) Remap prefix-keyed entries (e.g. {prefix}capabilities, {prefix}user_roles)
-		//    so users keep their roles after a prefix change.
-		if ( '' !== $from && $from !== $to ) {
-			$like = $wpdb->esc_like( $from ) . '%';
-			$wpdb->query(
-				$wpdb->prepare(
-					"UPDATE `{$opt}` SET option_name = CONCAT(%s, SUBSTRING(option_name, %d)) WHERE option_name LIKE %s",
-					$to,
-					strlen( $from ) + 1,
-					$like
-				)
-			);
-			$wpdb->query(
-				$wpdb->prepare(
-					"UPDATE `{$um}` SET meta_key = CONCAT(%s, SUBSTRING(meta_key, %d)) WHERE meta_key LIKE %s",
-					$to,
-					strlen( $from ) + 1,
-					$like
-				)
-			);
-		}
-
-		// 2) Point home / siteurl at this site so it loads here instead of
-		//    redirecting to the source site.
-		if ( ! empty( $job['to_home'] ) ) {
-			$wpdb->query( $wpdb->prepare( "UPDATE `{$opt}` SET option_value = %s WHERE option_name = 'home'", $job['to_home'] ) );
-		}
-		if ( ! empty( $job['to_site'] ) ) {
-			$wpdb->query( $wpdb->prepare( "UPDATE `{$opt}` SET option_value = %s WHERE option_name = 'siteurl'", $job['to_site'] ) );
-		}
-
+		// Both have normally run already, straight after their own table went
+		// in (see table_done()). Running them again here is harmless and
+		// covers a backup whose dump did not include one of those tables.
+		$job                   = $this->fix_options( $job );
+		$job                   = $this->fix_usermeta( $job );
+		$job['fixed_options']  = 1;
+		$job['fixed_usermeta'] = 1;
 		wp_cache_flush();
 
-		// A backup dumps the options table while it is still running, so the
-		// snapshot can contain this plugin's own "backup in progress" marker.
-		// Clear it after a restore so a stale flag can never block new backups.
-		if ( defined( 'DADSFAM_BACKUPS_OPT_JOB' ) ) {
-			delete_option( DADSFAM_BACKUPS_OPT_JOB );
-		} else {
-			delete_option( 'dadsfam_backups_active_job' );
+		$note = ( '' !== $from && $from !== $to )
+			? sprintf(
+				/* translators: 1: source prefix, 2: target prefix */
+				__( 'Database migrated: table prefix %1$s → %2$s, roles remapped, site URLs reset for this site.', 'dadsfam-backups' ),
+				$from,
+				$to
+			)
+			: __( 'Database restored; site URLs reset for this site.', 'dadsfam-backups' );
+		return $this->note( $job, $note, 'info' );
+	}
+
+	/**
+	 * Note which table the dump has moved on to, and finish off the one it left.
+	 *
+	 * @param array  $job  Job.
+	 * @param string $stmt Statement about to run (prefix already rewritten).
+	 * @return array Job.
+	 */
+	private function track_table( $job, $stmt ) {
+		if ( ! preg_match( '/^(?:DROP TABLE(?: IF EXISTS)?|CREATE TABLE(?: IF NOT EXISTS)?)\s+`([^`]+)`/i', $stmt, $m ) ) {
+			return $job;
+		}
+		$table = (string) $m[1];
+		$prev  = isset( $job['cur_table'] ) ? (string) $job['cur_table'] : '';
+		if ( $table === $prev ) {
+			return $job;
+		}
+		$job              = $this->table_done( $job, $prev );
+		$job['cur_table'] = $table;
+		if ( $this->holding_whole_table( $job ) && function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged -- this table is finished in one go (see $whole_tables).
+		}
+		return $job;
+	}
+
+	/**
+	 * Is the dump in the middle of a table that must go in whole?
+	 *
+	 * @param array $job Job.
+	 * @return bool
+	 */
+	private function holding_whole_table( $job ) {
+		$cur = isset( $job['cur_table'] ) ? (string) $job['cur_table'] : '';
+		$to  = isset( $job['prefix_to'] ) ? (string) $job['prefix_to'] : '';
+		if ( '' === $cur || '' === $to || 0 !== strpos( $cur, $to ) ) {
+			return false;
+		}
+		return in_array( substr( $cur, strlen( $to ) ), self::$whole_tables, true );
+	}
+
+	/**
+	 * A table has just gone in: make it usable on this site straight away,
+	 * so the site is never left unusable between two steps.
+	 *
+	 * @param array  $job   Job.
+	 * @param string $table Finished table ('' for none).
+	 * @return array Job.
+	 */
+	private function table_done( $job, $table ) {
+		$to = isset( $job['prefix_to'] ) ? (string) $job['prefix_to'] : '';
+		if ( '' === $table || '' === $to ) {
+			return $job;
+		}
+		if ( $to . 'options' === $table && empty( $job['fixed_options'] ) ) {
+			$job                  = $this->fix_options( $job );
+			$job['fixed_options'] = 1;
+		} elseif ( $to . 'usermeta' === $table && empty( $job['fixed_usermeta'] ) ) {
+			$job                   = $this->fix_usermeta( $job );
+			$job['fixed_usermeta'] = 1;
+		}
+		return $job;
+	}
+
+	/**
+	 * Make the restored settings work on THIS site.
+	 *
+	 * Renames the one core setting keyed on the table prefix (user roles),
+	 * points the site address here, keeps this plugin switched on so it can
+	 * finish the job, and clears in-progress markers the snapshot carried.
+	 *
+	 * @param array $job Job.
+	 * @return array Job.
+	 */
+	private function fix_options( $job ) {
+		global $wpdb;
+		$to   = isset( $job['prefix_to'] ) ? (string) $job['prefix_to'] : $wpdb->prefix;
+		$from = isset( $job['prefix_from'] ) ? (string) $job['prefix_from'] : '';
+		$opt  = esc_sql( $to . 'options' );
+
+		if ( '' !== $from && $from !== $to ) {
+			$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM `{$opt}` WHERE option_name LIKE %s", $wpdb->esc_like( $from ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- restoring: the table was just written with direct SQL; its name comes from $wpdb.
+			foreach ( (array) $names as $name ) {
+				$rest = substr( (string) $name, strlen( $from ) );
+				// From a wp_ site, only user_roles is really keyed on the
+				// prefix. WordPress also has settings that simply begin with
+				// "wp_" (the privacy policy page, among others) which must
+				// keep their names.
+				if ( 'wp_' === $from && 'user_roles' !== $rest ) {
+					continue;
+				}
+				// A stale copy under the new name would block the rename.
+				$wpdb->delete( $opt, array( 'option_name' => $to . $rest ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
+				$wpdb->update( $opt, array( 'option_name' => $to . $rest ), array( 'option_name' => $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
+			}
 		}
 
-		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
-			$note = ( '' !== $from && $from !== $to )
-				? sprintf(
-					/* translators: 1: source prefix, 2: target prefix */
-					__( 'Database migrated: table prefix %1$s → %2$s, roles remapped, site URLs reset for this site.', 'dadsfam-backups' ),
-					$from,
-					$to
-				)
-				: __( 'Database restored; site URLs reset for this site.', 'dadsfam-backups' );
-			DadsFam_Backups_Logger::log( $note, 'info' );
+		// Point home / siteurl at this site so it loads here instead of
+		// redirecting to the source site.
+		if ( ! empty( $job['to_home'] ) ) {
+			$wpdb->query( $wpdb->prepare( "UPDATE `{$opt}` SET option_value = %s WHERE option_name = 'home'", $job['to_home'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- see above.
 		}
+		if ( ! empty( $job['to_site'] ) ) {
+			$wpdb->query( $wpdb->prepare( "UPDATE `{$opt}` SET option_value = %s WHERE option_name = 'siteurl'", $job['to_site'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- see above.
+		}
+
+		// Keep this plugin switched on: the rest of the restore runs through
+		// it, and a backup converted from another tool may not list it.
+		$self   = plugin_basename( DADSFAM_BACKUPS_FILE );
+		$active = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$opt}` WHERE option_name = %s", 'active_plugins' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- see above.
+		$list   = is_string( $active ) ? maybe_unserialize( $active ) : false;
+		if ( is_array( $list ) && ! in_array( $self, $list, true ) ) {
+			$list[] = $self;
+			$wpdb->update( $opt, array( 'option_value' => maybe_serialize( array_values( $list ) ) ), array( 'option_name' => 'active_plugins' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
+		}
+
+		// A backup dumps the options table while it is still running, so the
+		// snapshot holds this plugin's own "backup in progress" marker — and
+		// possibly an old restore record. Neither may survive into this site.
+		$marker = defined( 'DADSFAM_BACKUPS_OPT_JOB' ) ? DADSFAM_BACKUPS_OPT_JOB : 'dadsfam_backups_active_job';
+		$wpdb->delete( $opt, array( 'option_name' => $marker ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
+		$wpdb->delete( $opt, array( 'option_name' => self::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the file holds the live record.
+
+		wp_cache_flush();
+		return $job;
+	}
+
+	/**
+	 * Rename the per-user settings keyed on the table prefix (capabilities,
+	 * user level and the like), so everyone keeps their role.
+	 *
+	 * @param array $job Job.
+	 * @return array Job.
+	 */
+	private function fix_usermeta( $job ) {
+		global $wpdb;
+		$to   = isset( $job['prefix_to'] ) ? (string) $job['prefix_to'] : $wpdb->prefix;
+		$from = isset( $job['prefix_from'] ) ? (string) $job['prefix_from'] : '';
+		if ( '' === $from || $from === $to ) {
+			return $job;
+		}
+		$um = esc_sql( $to . 'usermeta' );
+		// Stale copies under the new prefix, for people who also carry the
+		// old one, would sit beside the real value after the rename.
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- restoring: the table was just written with direct SQL.
+			$wpdb->prepare(
+				"DELETE t FROM `{$um}` t JOIN `{$um}` s ON s.user_id = t.user_id AND s.meta_key = CONCAT(%s, SUBSTRING(t.meta_key, %d)) WHERE t.meta_key LIKE %s AND s.meta_key LIKE %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
+				$from,
+				strlen( $to ) + 1,
+				$wpdb->esc_like( $to ) . '%',
+				$wpdb->esc_like( $from ) . '%'
+			)
+		);
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
+			$wpdb->prepare(
+				"UPDATE `{$um}` SET meta_key = CONCAT(%s, SUBSTRING(meta_key, %d)) WHERE meta_key LIKE %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb.
+				$to,
+				strlen( $from ) + 1,
+				$wpdb->esc_like( $from ) . '%'
+			)
+		);
+		wp_cache_flush();
+		return $job;
+	}
+
+	/**
+	 * Let a restored row win over anything written in the moment since its
+	 * table was re-created: without this, one clashing row (a visitor's
+	 * request saving a setting at just the wrong time) made the whole
+	 * hundred-row statement fail, and those hundred rows were lost.
+	 *
+	 * @param string $stmt Statement.
+	 * @return string
+	 */
+	private function as_replace( $stmt ) {
+		if ( 0 === strncasecmp( $stmt, 'INSERT INTO ', 12 ) ) {
+			return 'REPLACE INTO ' . substr( $stmt, 12 );
+		}
+		return $stmt;
+	}
+
+	/**
+	 * DBCHECK — read the whole database file before anything is replaced.
+	 *
+	 * A backup made before 1.15.7 on a site whose database took more than one
+	 * step to copy can be missing part of its database (see the engine).
+	 * Restoring one would drop and never re-create the tables it lacks. So
+	 * the file is read end to end first: rows for a table the file never
+	 * creates, a table the backup says it holds but the file lacks, or a file
+	 * that stops short — any of these stops the restore here, with nothing
+	 * changed. Only this plugin's own dumps are checked; their shape is known.
+	 *
+	 * @param array $job Job.
+	 * @return array Job.
+	 * @throws Exception When the database in the backup is not whole.
+	 */
+	private function stage_dbcheck( $job ) {
+		$sql_file = $job['extract'] . '/database/db.sql';
+		if ( ! file_exists( $sql_file ) ) {
+			$job['stage'] = 'database';
+			return $job;
+		}
+		$chk = ( isset( $job['chk'] ) && is_array( $job['chk'] ) ) ? $job['chk'] : array(
+			'off'  => 0,
+			'ours' => null,
+			'made' => array(),
+			'last' => '',
+		);
+		$fh  = fopen( $sql_file, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- streaming a large local file.
+		if ( false === $fh ) {
+			throw new Exception( __( 'Could not read the database dump.', 'dadsfam-backups' ) );
+		}
+		if ( null === $chk['ours'] ) {
+			$chk['ours'] = ( 0 === strpos( (string) fgets( $fh ), '-- DadsFam Backups SQL dump' ) );
+		}
+		if ( ! $chk['ours'] ) {
+			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- see above.
+			unset( $job['chk'] );
+			$job['stage'] = 'database';
+			return $job;
+		}
+		fseek( $fh, (int) $chk['off'] );
+		$orphan = '';
+		while ( $this->time_left() ) {
+			$line = fgets( $fh );
+			if ( false === $line ) {
+				break;
+			}
+			if ( preg_match( '/^CREATE TABLE (?:IF NOT EXISTS )?`([^`]+)`/', $line, $m ) ) {
+				$chk['made'][ $m[1] ] = 1;
+			} elseif ( preg_match( '/^(?:INSERT|REPLACE) INTO `([^`]+)`/', $line, $m ) && ! isset( $chk['made'][ $m[1] ] ) ) {
+				$orphan = $m[1];
+				break;
+			}
+			$t = rtrim( $line );
+			if ( '' !== $t ) {
+				$chk['last'] = substr( $t, -40 );
+			}
+		}
+		$eof        = feof( $fh );
+		$chk['off'] = ftell( $fh );
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- see above.
+
+		$problem = '';
+		if ( '' !== $orphan ) {
+			/* translators: %s: database table name */
+			$problem = sprintf( __( 'it holds rows for the table %s but not the table itself', 'dadsfam-backups' ), $orphan );
+		} elseif ( $eof ) {
+			$missing = array_diff( isset( $job['db_tables'] ) ? (array) $job['db_tables'] : array(), array_keys( $chk['made'] ) );
+			if ( 'SET FOREIGN_KEY_CHECKS=1;' !== $chk['last'] ) {
+				$problem = __( 'it stops before the end', 'dadsfam-backups' );
+			} elseif ( ! empty( $missing ) ) {
+				/* translators: %s: comma-separated table names */
+				$problem = sprintf( __( 'these tables are missing from it: %s', 'dadsfam-backups' ), implode( ', ', array_slice( $missing, 0, 8 ) ) );
+			}
+		}
+		if ( '' !== $problem ) {
+			throw new Exception(
+				sprintf(
+					/* translators: %s: what is wrong with the database in the backup */
+					__( 'The database in this backup is incomplete (%s), so nothing was restored and nothing on your site has been changed. Backups of bigger sites made before version 1.15.7 can be like this. Choose a newer backup, or make a new one on the site it came from, and try again.', 'dadsfam-backups' ),
+					$problem
+				)
+			);
+		}
+
+		if ( $eof ) {
+			unset( $job['chk'] );
+			$job['stage']   = 'database';
+			$job['message'] = __( 'Restoring database…', 'dadsfam-backups' );
+		} else {
+			$job['chk']     = $chk;
+			$job['message'] = __( 'Checking the database in the backup…', 'dadsfam-backups' );
+		}
+		$job['progress'] = 50;
+		return $job;
 	}
 
 	/**
@@ -1249,6 +1778,17 @@ class DadsFam_Backups_Restore {
 
 		$overwrite_config = ! empty( $job['opts']['overwrite_config'] );
 
+		// wp-config.php from ANOTHER site holds that site's database login, so
+		// copying it would quietly point this site at the other site's live
+		// database. Only a site's own backup may put its wp-config.php back.
+		if ( $overwrite_config && ! empty( $job['from_other'] ) ) {
+			$overwrite_config = false;
+			if ( empty( $job['config_kept'] ) ) {
+				$job['config_kept'] = 1;
+				DadsFam_Backups_Logger::log( __( 'Restore: wp-config.php was left as it is. This backup came from another site, and its wp-config.php holds that site\'s database login.', 'dadsfam-backups' ), 'info' );
+			}
+		}
+
 		// Only restore the file components the user selected.
 		$want = array(
 			'plugins' => ! empty( $job['opts']['plugins'] ),
@@ -1333,7 +1873,7 @@ class DadsFam_Backups_Restore {
 				$dest = DadsFam_Backups_Paths::site_root() . $rel;
 
 				// Skip the live backup folder so a restore never wipes your backups.
-				if ( '' !== $backup_rel && ( $rel === $backup_rel || 0 === strpos( $rel, $backup_rel . '/' ) ) ) {
+				if ( ( '' !== $backup_rel && ( $rel === $backup_rel || 0 === strpos( $rel, $backup_rel . '/' ) ) ) || 0 === strpos( $rel . '/', 'wp-content/uploads/dadsfam-backups/' ) ) {
 					continue;
 				}
 
@@ -1445,6 +1985,10 @@ class DadsFam_Backups_Restore {
 
 		$this->post_restore_report( $job );
 
+		// Visitors must see the restored site, not pages the cache saved from
+		// before it — after a move, that would be the old site.
+		$this->purge_page_caches();
+
 		$job['stage']    = 'complete';
 		$job['progress'] = 100;
 		$job['message']  = __( 'Restore complete. Please review your site.', 'dadsfam-backups' );
@@ -1457,6 +2001,72 @@ class DadsFam_Backups_Restore {
 		 */
 		do_action( 'dadsfam_backups_restore_complete', $job );
 		return $job;
+	}
+
+	/**
+	 * Was a backup made on a different site from this one?
+	 *
+	 * Compares address and folder, ignoring http/https and a leading "www.",
+	 * so a site's own backup still counts as its own after those change.
+	 *
+	 * @param string $from The backup's home address ('' when not recorded).
+	 * @param string $to   This site's home address.
+	 * @return bool False when the backup does not say where it came from.
+	 */
+	private static function other_site( $from, $to ) {
+		if ( '' === $from || '' === $to ) {
+			return false;
+		}
+		$key = function ( $url ) {
+			$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+			$host = ( 0 === strpos( $host, 'www.' ) ) ? substr( $host, 4 ) : $host;
+			$port = (string) wp_parse_url( $url, PHP_URL_PORT );
+			return $host . ( '' !== $port ? ':' . $port : '' ) . untrailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		};
+		return $key( $from ) !== $key( $to );
+	}
+
+	/**
+	 * Clear page caches (DadsFam Cache first, then other common ones).
+	 */
+	private function purge_page_caches() {
+		$done = array();
+		if ( class_exists( 'DadsFam_Cache_Manager' ) ) {
+			if ( method_exists( 'DadsFam_Cache_Manager', 'purge_everything' ) ) {
+				DadsFam_Cache_Manager::purge_everything();
+				$done[] = 'DadsFam Cache';
+			} elseif ( method_exists( 'DadsFam_Cache_Manager', 'purge_all' ) ) {
+				DadsFam_Cache_Manager::purge_all();
+				$done[] = 'DadsFam Cache';
+			}
+		}
+		if ( function_exists( 'rocket_clean_domain' ) ) {
+			rocket_clean_domain();
+			$done[] = 'WP Rocket';
+		}
+		if ( function_exists( 'w3tc_flush_all' ) ) {
+			w3tc_flush_all();
+			$done[] = 'W3 Total Cache';
+		}
+		if ( function_exists( 'wp_cache_clear_cache' ) ) {
+			wp_cache_clear_cache();
+			$done[] = 'WP Super Cache';
+		}
+		if ( has_action( 'litespeed_purge_all' ) ) {
+			do_action( 'litespeed_purge_all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own hook.
+			$done[] = 'LiteSpeed Cache';
+		}
+		wp_cache_flush();
+		if ( ! empty( $done ) && class_exists( 'DadsFam_Backups_Logger' ) ) {
+			DadsFam_Backups_Logger::log(
+				sprintf(
+					/* translators: %s: cache plugin names */
+					__( 'Restore: page cache cleared (%s) so visitors see the restored site.', 'dadsfam-backups' ),
+					implode( ', ', $done )
+				),
+				'info'
+			);
+		}
 	}
 
 	/**
@@ -1686,6 +2296,7 @@ class DadsFam_Backups_Restore {
 		if ( $job && isset( $job['extract'] ) ) {
 			DadsFam_Backups_Filesystem::instance()->rrmdir( $job['extract'] );
 		}
+		wp_delete_file( self::state_path() );
 		delete_option( self::OPTION );
 		DadsFam_Backups_Logger::log( __( 'Restore cancelled.', 'dadsfam-backups' ), 'warning' );
 	}

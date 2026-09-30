@@ -295,6 +295,7 @@ class DadsFam_Backups_Admin {
 				'chunkBytes'     => DadsFam_Backups_Import::max_chunk_bytes(),
 				'backupRunning'  => $engine->is_running(),
 				'restoreRunning' => $restore->is_running(),
+				'loginUrl'       => wp_login_url( admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG ) ),
 				'backupStatus'   => $backup_job ? array(
 					'progress' => isset( $backup_job['progress'] ) ? (int) $backup_job['progress'] : 0,
 					'message'  => isset( $backup_job['message'] ) ? $backup_job['message'] : '',
@@ -330,6 +331,8 @@ class DadsFam_Backups_Admin {
 					'cloneBanner'    => __( 'This backup is a copy of {from}. Restoring it here makes this site ({to}) an exact copy — every link and image is rewritten to this address automatically.', 'dadsfam-backups' ),
 					'cloneReady'     => __( 'Uploaded ✓ — this backup is a copy of {from}. Ready to clone it onto this site:', 'dadsfam-backups' ),
 					'cloneNow'       => __( 'Clone onto this site now', 'dadsfam-backups' ),
+					'restoreRelogin' => __( 'Done. You have been signed out because the restore put back the site\'s user accounts. Log in again — if this was a copy of another site, use that site\'s username and password. Taking you to the login page…', 'dadsfam-backups' ),
+					'logInAgain'     => __( 'Log in again', 'dadsfam-backups' ),
 					'scanning'       => __( 'Scanning the server…', 'dadsfam-backups' ),
 				),
 			)
