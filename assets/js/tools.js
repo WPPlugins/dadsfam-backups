@@ -9,6 +9,23 @@
 	var CFG = window.DadsFamBackupsTools || {};
 	var T = CFG.i18n || {};
 
+	// Questions and messages belong to the page (2.0.0), with the browser's
+	// own as the fallback if the interface layer is not there.
+	function sure(msg, yes, opts) {
+		if (window.DFBUI && window.DFBUI.confirm) {
+			window.DFBUI.confirm(msg, yes, opts);
+		} else if (window.confirm(msg)) {
+			yes();
+		}
+	}
+	function say(msg, opts) {
+		if (window.DFBUI && window.DFBUI.alert) {
+			window.DFBUI.alert(msg, opts);
+		} else {
+			window.alert(msg);
+		}
+	}
+
 	function post(action, data) {
 		data = data || {};
 		data.action = action;
@@ -166,11 +183,12 @@
 	}
 
 	function fetchCancel() {
-		if (!window.confirm(T.cancelSure)) { return; }
+		sure(T.cancelSure, function () {
 		post('dadsfam_backups_fetch_cancel').done(function (res) {
 			window.location.reload();
 			$('#dfb-fetch-status').text(msgOf(res));
 		});
+		}.bind(this), { danger: true });
 	}
 
 	/* ---------------------------------------------------------------- */
@@ -205,7 +223,7 @@
 	}
 
 	function updraftStart() {
-		if (!window.confirm(T.convertSure)) { return; }
+		sure(T.convertSure, function () {
 		var set = String($(this).attr('data-set'));
 		$('.dfb-updraft-go').prop('disabled', true);
 		post('dadsfam_backups_updraft_start', { set: set })
@@ -222,11 +240,13 @@
 				$('#dfb-updraft-status').text(T.error);
 				$('.dfb-updraft-go').prop('disabled', false);
 			});
+		}.bind(this));
 	}
 
 	function updraftCancel() {
-		if (!window.confirm(T.cancelSure)) { return; }
+		sure(T.cancelSure, function () {
 		post('dadsfam_backups_updraft_cancel').done(function () { window.location.reload(); });
+		}.bind(this), { danger: true });
 	}
 
 	/* ---------------------------------------------------------------- */

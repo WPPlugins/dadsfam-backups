@@ -47,6 +47,39 @@ class DadsFam_Backups_Health {
 	/* ------------------------------------------------------------------ */
 
 	/**
+	 * Put back the record of the newest backup when it has gone missing.
+	 *
+	 * The toolbar's "Backed up … ago" goes by that record, and the record is
+	 * removed when the plugin is deleted — while the backup files themselves are
+	 * kept. Installed again, the Home screen would list those backups and the
+	 * toolbar would say there had never been one. Called on the plugin's own
+	 * screen, where the list of backups is being read anyway.
+	 *
+	 * @since 2.0.0
+	 */
+	public static function remember_newest() {
+		$last = get_option( 'dadsfam_backups_last_result', array() );
+		if ( is_array( $last ) && ! empty( $last['created'] ) ) {
+			return;
+		}
+		$newest = null;
+		foreach ( DadsFam_Backups_Filesystem::instance()->list_backups() as $id => $meta ) {
+			if ( ! is_array( $meta ) || empty( $meta['created'] ) ) {
+				continue;
+			}
+			if ( null === $newest || (int) $meta['created'] > (int) $newest['created'] ) {
+				$newest = $meta;
+				if ( empty( $newest['id'] ) ) {
+					$newest['id'] = (string) $id;
+				}
+			}
+		}
+		if ( null !== $newest ) {
+			update_option( 'dadsfam_backups_last_result', $newest, false );
+		}
+	}
+
+	/**
 	 * Time of the newest good backup anywhere we know of (0 if none).
 	 *
 	 * @return int
@@ -370,7 +403,7 @@ class DadsFam_Backups_Health {
 
 		$privacy = DadsFam_Backups_Privacy::status( true );
 		if ( isset( $privacy['status'] ) && 'exposed' === $privacy['status'] ) {
-			$issues[] = __( 'The backups folder can be reached from the internet. See the Settings tab for the fix.', 'dadsfam-backups' );
+			$issues[] = __( 'The backups folder can be reached from the internet. The fix is on the Home screen of DadsFam Backups.', 'dadsfam-backups' );
 		}
 
 		$rows = array(

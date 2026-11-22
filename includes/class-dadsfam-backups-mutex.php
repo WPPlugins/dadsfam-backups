@@ -173,9 +173,50 @@ class DadsFam_Backups_Mutex {
 		}
 		$all = wp_cache_get( 'alloptions', 'options' );
 		if ( is_array( $all ) && isset( $all[ $name ] ) ) {
+			if ( wp_using_ext_object_cache() ) {
+				// The option is one of those WordPress loads with every page,
+				// and this site shares that list between requests (Redis,
+				// Memcached). WordPress keeps the shared list current on every
+				// save, so take it afresh — and write nothing: a list this
+				// request has been holding for minutes must never be put back
+				// over what other requests have saved since (2.0.0).
+				wp_cache_get( 'alloptions', 'options', true );
+				return;
+			}
 			unset( $all[ $name ] );
 			wp_cache_set( 'alloptions', $all, 'options' );
 		}
+	}
+
+	/**
+	 * Make what WordPress remembers of an option match a value that was just
+	 * written straight to the table — the same steps update_option() takes
+	 * after its own write.
+	 *
+	 * @since 2.0.0
+	 *
+	 * @param string      $name  Option name.
+	 * @param string|null $value The stored (already serialised) value, or null if there is no such row.
+	 */
+	public static function remember( $name, $value ) {
+		if ( null === $value ) {
+			self::forget( $name );
+			return;
+		}
+		$not = wp_cache_get( 'notoptions', 'options' );
+		if ( is_array( $not ) && isset( $not[ $name ] ) ) {
+			unset( $not[ $name ] );
+			wp_cache_set( 'notoptions', $not, 'options' );
+		}
+		$all = wp_load_alloptions( true );
+		if ( is_array( $all ) && isset( $all[ $name ] ) ) {
+			if ( $all[ $name ] !== $value ) {
+				$all[ $name ] = $value;
+				wp_cache_set( 'alloptions', $all, 'options' );
+			}
+			return;
+		}
+		wp_cache_set( $name, $value, 'options' );
 	}
 
 	/**

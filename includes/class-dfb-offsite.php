@@ -383,6 +383,8 @@ class DadsFam_Backups_Offsite {
 				'next_try' => 0,
 			);
 			update_option( self::OPT_QUEUE, $q, false );
+			// From here on page views keep an eye on this upload (see dadsfam_backups_live()).
+			dadsfam_backups_wake();
 		}
 	}
 
@@ -425,6 +427,7 @@ class DadsFam_Backups_Offsite {
 			'force'    => $force ? 1 : 0,
 		);
 		update_option( self::OPT_QUEUE, $q, false );
+		dadsfam_backups_wake();
 		$this->clear_progress();
 
 		// Drop any partial temp .enc so encryption restarts cleanly.
@@ -725,8 +728,19 @@ class DadsFam_Backups_Offsite {
 	 * background contexts, otherwise nudge a background request into being.
 	 */
 	public function pulse() {
+		// An ordinary page view on a site with nothing going on does not ask
+		// the database at all (2.0.0). A background request — cron, WP-CLI —
+		// always looks for real, and raises the marker again if it ever finds
+		// an upload the marker had missed.
+		$live = dadsfam_backups_live();
+		if ( ! $live && ! $this->is_background() ) {
+			return;
+		}
 		if ( 0 === $this->pending_count() ) {
 			return;
+		}
+		if ( ! $live ) {
+			dadsfam_backups_wake();
 		}
 		if ( $this->is_background() ) {
 			$this->process_queue();
@@ -888,9 +902,19 @@ class DadsFam_Backups_Offsite {
 	 * that), respects per-item retry backoff, and is throttled.
 	 */
 	public function watchdog_resume() {
-		// Nothing queued -> nothing to do.
+		// Nothing queued -> nothing to do. Since 2.0.0 an admin page on an idle
+		// site does not ask the database to find that out; the hourly cron run
+		// always looks for real, and raises the "something going on" marker
+		// again if it ever finds work the marker had missed.
+		$live = dadsfam_backups_live();
+		if ( ! $live && ! wp_doing_cron() ) {
+			return;
+		}
 		if ( 0 === $this->pending_count() ) {
 			return;
+		}
+		if ( ! $live ) {
+			dadsfam_backups_wake();
 		}
 		// Don't fight an actively running slice.
 		if ( get_transient( self::T_WORKER_LOCK ) || get_transient( 'dadsfam_backups_offsite_upload_lock' ) ) {
@@ -968,7 +992,8 @@ class DadsFam_Backups_Offsite {
 		if ( wp_doing_cron() ) {
 			return;
 		}
-		if ( $this->pending_count() < 1 ) {
+		// Nothing going on anywhere in the plugin: do not ask the database (2.0.0).
+		if ( ! dadsfam_backups_live() || $this->pending_count() < 1 ) {
 			return;
 		}
 
@@ -1274,6 +1299,12 @@ class DadsFam_Backups_Offsite {
 			return $out;
 		}
 
+		// Belt and braces for the "anything going on?" marker (2.0.0): an
+		// upload that is being worked on says so, as the database has it now.
+		if ( '0' === (string) DadsFam_Backups_Mutex::fresh_option( DADSFAM_BACKUPS_OPT_LIVE, '1' ) ) {
+			dadsfam_backups_wake();
+		}
+
 		// Safety net: make sure the self-chaining background worker is alive, so
 		// if the browser is later closed the upload keeps going. Only spawns when
 		// no worker is currently running and none was spawned in the last few
@@ -1472,7 +1503,7 @@ class DadsFam_Backups_Offsite {
 				if ( $attempts >= self::MAX_ATTEMPTS ) {
 					unset( $queue[ $id ] );
 					$this->clear_progress();
-					DadsFam_Backups_Logger::log( sprintf( /* translators: 1: backup id, 2: attempts */ __( 'Off-site upload of %1$s failed %2$d times — giving up. Fix the destination, then use “Upload a backup off-site now” on the Pro Tools tab.', 'dadsfam-backups' ), $id, self::MAX_ATTEMPTS ), 'error' );
+					DadsFam_Backups_Logger::log( sprintf( /* translators: 1: backup id, 2: attempts */ __( 'Off-site upload of %1$s failed %2$d times — giving up. Fix the destination, then use “Send a backup off-site now” on the Off-site screen.', 'dadsfam-backups' ), $id, self::MAX_ATTEMPTS ), 'error' );
 				} elseif ( isset( $queue[ $id ] ) ) {
 					$queue[ $id ]['attempts'] = $attempts;
 					$queue[ $id ]['next_try'] = time() + 10 * MINUTE_IN_SECONDS;

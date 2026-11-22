@@ -38,6 +38,24 @@ $dadsfam_backups_options = array(
 	'dadsfam_backups_putback_job',
 	'dadsfam_backups_putback_undo',
 	'dadsfam_backups_kinds',
+	// 2.0.0.
+	'dadsfam_backups_stream_off',
+	'dadsfam_backups_drive_secret',
+	'dadsfam_backups_drive_chain',
+	'dadsfam_backups_whats_new',
+	'dadsfam_backups_live',
+	// Off-site storage. These were left behind until 2.0.0 — including the
+	// saved Google Drive and OneDrive connections, which have no business
+	// staying in the database of a site the plugin has been deleted from.
+	'dadsfam_backups_offsite',
+	'dadsfam_backups_offsite_queue',
+	'dadsfam_backups_offsite_progress',
+	'dadsfam_backups_offsite_last_upload',
+	'dadsfam_backups_offsite_inventory_time',
+	'dadsfam_backups_offsite_sweep_time',
+	'dadsfam_backups_offsite_worker_secret',
+	'dadsfam_backups_offsite_run_lock',
+	'dadsfam_backups_cloud_pull',
 	// Keys used before 1.8.0, cleared too in case an upgrade never ran.
 	'dfb_settings',
 	'dfb_active_job',
@@ -48,11 +66,15 @@ $dadsfam_backups_options = array(
 	'dfb_last_result',
 	'dfb_dl_tokens',
 	'dfb_tick_lock',
+	'dadsfam_backups_start_lock',
 	'dfb_hb_lock',
 );
 foreach ( $dadsfam_backups_options as $dadsfam_backups_opt ) {
 	delete_option( $dadsfam_backups_opt );
 }
+
+// 1a. Each person's choice of the dark or the light look for the plugin's screens.
+delete_metadata( 'user', 0, 'dadsfam_backups_theme', '', true );
 
 // 1b. One marker per backup records that it was finished and reported. They
 // are normally cleared when their backup is deleted, so this only mops up
@@ -64,10 +86,51 @@ $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, Word
 		$wpdb->esc_like( 'dadsfam_backups_finished_' ) . '%'
 	)
 );
-delete_transient( 'dadsfam_backups_foreign_scan' );
+// Short-lived entries. They lapse on their own; this just leaves nothing waiting to.
+$dadsfam_backups_transients = array(
+	'dadsfam_backups_foreign_scan',
+	'dadsfam_backups_drive_spawn',
+	'dadsfam_backups_space_scan_m',
+	'dadsfam_backups_space_scan_a',
+	'dadsfam_backups_rest_start_cooldown',
+	'dadsfam_backups_offsite_inventory',
+	'dadsfam_backups_offsite_worker_lock',
+	'dadsfam_backups_offsite_worker_spawn',
+	'dadsfam_backups_offsite_upload_lock',
+	'dadsfam_backups_offsite_nudge_lock',
+	'dadsfam_backups_offsite_watchdog_last',
+	'dadsfam_backups_offsite_hb_slice',
+	'dadsfam_backups_offsite_cancel',
+	'dadsfam_backups_cloud_pull_lock',
+	'dadsfam_backups_cloud_tok_gdrive',
+	'dadsfam_backups_cloud_tok_onedrive',
+	'dadsfam_backups_cloud_state_gdrive',
+	'dadsfam_backups_cloud_state_onedrive',
+);
+foreach ( $dadsfam_backups_transients as $dadsfam_backups_transient ) {
+	delete_transient( $dadsfam_backups_transient );
+}
+
+// Short-lived entries whose names end in a hash: one per upload in progress,
+// per Google Drive folder looked up, per backup checked over the REST API.
+$dadsfam_backups_families = array(
+	'dadsfam_backups_cloud_sess_',
+	'dadsfam_backups_gdrive_folder_',
+	'dadsfam_backups_rest_verify_',
+);
+foreach ( $dadsfam_backups_families as $dadsfam_backups_family ) {
+	foreach ( array( '_transient_', '_transient_timeout_' ) as $dadsfam_backups_lead ) {
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off cleanup on uninstall.
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+				$wpdb->esc_like( $dadsfam_backups_lead . $dadsfam_backups_family ) . '%'
+			)
+		);
+	}
+}
 
 // 2. Clear any scheduled events.
-foreach ( array( 'dadsfam_backups_scheduled_backup', 'dadsfam_backups_continue_backup', 'dadsfam_backups_scheduled_db_backup', 'dadsfam_backups_weekly_report', 'dfb_scheduled_backup', 'dfb_continue_backup' ) as $dadsfam_backups_hook ) {
+foreach ( array( 'dadsfam_backups_scheduled_backup', 'dadsfam_backups_continue_backup', 'dadsfam_backups_scheduled_db_backup', 'dadsfam_backups_weekly_report', 'dadsfam_backups_offsite_upload', 'dadsfam_backups_offsite_watchdog', 'dadsfam_backups_cloud_pull_tick', 'dfb_scheduled_backup', 'dfb_continue_backup' ) as $dadsfam_backups_hook ) {
 	$dadsfam_backups_ts = wp_next_scheduled( $dadsfam_backups_hook );
 	while ( $dadsfam_backups_ts ) {
 		wp_unschedule_event( $dadsfam_backups_ts, $dadsfam_backups_hook );

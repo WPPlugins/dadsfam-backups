@@ -206,12 +206,12 @@ class DadsFam_Backups_Support {
 		$offsite_url  = admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG . '&tab=offsite' );
 
 		$points = array(
-			__( 'A backup that seems to stop part-way is usually just waiting its turn. Large sites are backed up in small, resumable steps, and each step needs a page view or a cron run to fire. If the site is very quiet, open any page on it and the job picks up where it left off.', 'dadsfam-backups' ),
+			__( 'A backup that seems to stop part-way is usually just waiting its turn. Backups are made in resumable steps, and on some hosts each step needs a page view or a cron run to fire. If the site is very quiet, open any page on it and the job picks up where it left off.', 'dadsfam-backups' ),
 			__( 'If your host has set DISABLE_WP_CRON, scheduled backups will not start on their own. Ask them for a real server cron hitting wp-cron.php, or run your backups manually.', 'dadsfam-backups' ),
-			__( 'Backups cannot run at all without the PHP "zip" extension. If the Dashboard tab warns about ZipArchive, that is a one-line change for your host.', 'dadsfam-backups' ),
-			__( 'Off-site uploads that stop arriving are nearly always a revoked or expired connection. Reconnect the account on the Off-site tab — your existing backups up there are untouched.', 'dadsfam-backups' ),
+			__( 'Backups cannot run at all without the PHP "zip" extension. If the Home screen warns about ZipArchive, that is a one-line change for your host.', 'dadsfam-backups' ),
+			__( 'Off-site uploads that stop arriving are nearly always a revoked or expired connection. Reconnect the account on the Off-site screen — your existing backups up there are untouched.', 'dadsfam-backups' ),
 			__( 'Encrypted off-site backups can only be unlocked with the passphrase they were made with. It is never sent anywhere, so if it is lost the backup cannot be opened by anyone, including us. Keep a copy somewhere safe.', 'dadsfam-backups' ),
-			__( 'Whatever the problem, the Logs tab almost always names it. Paste the relevant lines into your message and it will be sorted far quicker.', 'dadsfam-backups' ),
+			__( 'Whatever the problem, Help & tools → Activity almost always names it. Paste the relevant lines into your message and it will be sorted far quicker.', 'dadsfam-backups' ),
 		);
 		?>
 		<div class="dfb-card">
@@ -222,7 +222,7 @@ class DadsFam_Backups_Support {
 				<?php endforeach; ?>
 			</ul>
 			<div class="dfb-actions">
-				<a class="dfb-btn dfb-btn-secondary dfb-btn-small" href="<?php echo esc_url( $logs_url ); ?>"><?php esc_html_e( 'Open Logs', 'dadsfam-backups' ); ?></a>
+				<a class="dfb-btn dfb-btn-secondary dfb-btn-small" href="<?php echo esc_url( $logs_url ); ?>"><?php esc_html_e( 'Open Activity', 'dadsfam-backups' ); ?></a>
 				<a class="dfb-btn dfb-btn-ghost dfb-btn-small" href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Open Settings', 'dadsfam-backups' ); ?></a>
 				<?php if ( dadsfam_backups_offsite_active() ) : ?>
 					<a class="dfb-btn dfb-btn-ghost dfb-btn-small" href="<?php echo esc_url( $offsite_url ); ?>"><?php esc_html_e( 'Open Off-site', 'dadsfam-backups' ); ?></a>

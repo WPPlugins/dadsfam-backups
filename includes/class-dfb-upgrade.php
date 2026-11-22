@@ -26,7 +26,7 @@ class DadsFam_Backups_Upgrade {
 	/**
 	 * Current data version.
 	 */
-	const VERSION = 5;
+	const VERSION = 6;
 
 	/**
 	 * Old option key => new option key.
@@ -71,6 +71,9 @@ class DadsFam_Backups_Upgrade {
 		}
 		if ( $done < 5 ) {
 			self::to_5();
+		}
+		if ( $done < 6 ) {
+			self::to_6();
 		}
 
 		update_option( self::OPTION, self::VERSION );
@@ -214,5 +217,31 @@ class DadsFam_Backups_Upgrade {
 	 */
 	private static function to_5() {
 		DadsFam_Backups_Retention::seed();
+	}
+
+	/**
+	 * Version 6 (2.0.0) — a site whose step sizes were changed by hand keeps exactly
+	 * those sizes: it starts on "Custom" instead of the new self-tuning mode.
+	 * Everyone still on the defaults gets self-tuning. An older version that is
+	 * put back simply ignores the extra setting.
+	 */
+	private static function to_6() {
+		$settings = get_option( DADSFAM_BACKUPS_OPT_SETTINGS, null );
+		if ( ! is_array( $settings ) ) {
+			return; // A fresh install: nothing moved, nothing to explain.
+		}
+		// A site that was updated is shown, once, where everything went.
+		update_option( 'dadsfam_backups_whats_new', '2.0.0', false );
+		if ( array_key_exists( 'perf_mode', $settings ) ) {
+			return; // Already decided.
+		}
+		$defaults = dadsfam_backups_default_settings();
+		foreach ( array( 'tick_seconds', 'tick_files', 'tick_bytes', 'db_batch' ) as $key ) {
+			if ( isset( $settings[ $key ] ) && (int) $settings[ $key ] !== (int) $defaults[ $key ] ) {
+				$settings['perf_mode'] = 'custom';
+				update_option( DADSFAM_BACKUPS_OPT_SETTINGS, $settings, false );
+				return;
+			}
+		}
 	}
 }

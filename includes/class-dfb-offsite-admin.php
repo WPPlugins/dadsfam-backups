@@ -49,8 +49,8 @@ class DadsFam_Backups_Offsite_Admin {
 		add_filter( 'dadsfam_backups_protection_state', array( $this, 'filter_protection_state' ), 10, 2 );
 		add_filter( 'dadsfam_backups_setup_steps', array( $this, 'filter_setup_steps' ), 10, 2 );
 		add_filter( 'dadsfam_backups_dashboard_tiles', array( $this, 'filter_tiles' ) );
-		add_action( 'dadsfam_backups_dashboard_after_stats', array( $this, 'dashboard_status_strip' ) );
-		add_action( 'dadsfam_backups_dashboard_after_backup_card', array( $this, 'dashboard_panel' ) );
+		// 2.0.0: off-site backups are restored from the Backups screen, next to the ones on this server.
+		add_action( 'dadsfam_backups_backups_after_list', array( $this, 'backups_cloud_card' ) );
 		add_action( 'admin_init', array( $this, 'retire_legacy_pro_dashboard' ), 20 );
 
 		add_action( 'admin_post_dadsfam_backups_cloud_connect', array( $this, 'handle_connect' ) );
@@ -473,7 +473,7 @@ class DadsFam_Backups_Offsite_Admin {
 			$hero['detail']   = ( __( 'Here + off-site', 'dadsfam-backups' ) === $where )
 				? sprintf(
 					/* translators: %s: time ago, e.g. "4 hours" */
-					__( 'Your most recent backup was made %s and there are two copies of it: one on this server and one in your cloud storage. If anything goes wrong, you can put the site back the way it was.', 'dadsfam-backups' ),
+					__( 'Your most recent backup was made %s and it is kept in more than one place: on this server and in your cloud storage. If anything goes wrong, you can put the site back the way it was.', 'dadsfam-backups' ),
 					$when
 				)
 				: sprintf(
@@ -494,7 +494,7 @@ class DadsFam_Backups_Offsite_Admin {
 
 		$hero['state']    = 'warn';
 		$hero['headline'] = __( 'Your backup is only on this server', 'dadsfam-backups' );
-		$hero['detail']   = __( 'You have a backup, but the only copy of it lives on the same server as the site. If that server is lost, both go together. The Off-site tab sends a copy to your cloud storage automatically from now on.', 'dadsfam-backups' );
+		$hero['detail']   = __( 'You have a backup, but the only copy of it lives on the same server as the site. If that server is lost, both go together. The Off-site screen sends a copy to your cloud storage automatically from now on.', 'dadsfam-backups' );
 		return $hero;
 	}
 
@@ -584,170 +584,49 @@ class DadsFam_Backups_Offsite_Admin {
 	}
 
 	/**
-	 * A one-line protection status directly under the headline numbers.
+	 * The off-site backups, on the Backups screen: pick one and it is brought
+	 * back to this server, ready to restore.
 	 *
-	 * @return void
+	 * @since 2.0.0
 	 */
-	public function dashboard_status_strip() {
+	public function backups_cloud_card() {
 		if ( ! $this->dashboard_ready() ) {
 			return;
 		}
-
-		$o = $this->compute_stats();
-		if ( null === $o ) {
-			$state = 'load';
-			$icon  = 'dashicons-update';
-			$text  = __( 'Checking your off-site copies…', 'dadsfam-backups' );
-		} else {
-			$state = ! empty( $o['protected'] ) ? 'ok' : 'warn';
-			$icon  = ! empty( $o['protected'] ) ? 'dashicons-yes-alt' : 'dashicons-cloud-upload';
-			$text  = (string) $o['status'];
-		}
-
-		printf(
-			'<div id="dfb-dash-offsite-status" class="dfb-dash-offsite-status is-%1$s"><span class="dashicons %2$s"></span><span class="dfb-dash-offsite-text">%3$s</span></div>',
-			esc_attr( $state ),
-			esc_attr( $icon ),
-			esc_html( $text )
-		);
+		echo '<div class="dfb-offsite">';
+		$this->render_cloud_restore_card();
+		echo '</div>';
 	}
 
 	/**
-	 * The "Off-site backups" panel on the Dashboard tab: where each recent
-	 * backup is being kept, and anything still waiting to go up.
+	 * One line at the top of the Off-site screen: is it on, and where to.
 	 *
-	 * @return void
+	 * @since 2.0.0
 	 */
-	public function dashboard_panel() {
-		if ( ! $this->dashboard_ready() ) {
-			return;
+	private function render_status_banner() {
+		$loc   = DadsFam_Backups_Status::locations();
+		$names = array();
+		foreach ( $loc['offsite']['destinations'] as $dest ) {
+			if ( ! in_array( $dest['state'], array( 'off', 'paused' ), true ) ) {
+				$names[] = $dest['label'];
+			}
 		}
-
-		$offsite = DadsFam_Backups_Offsite::instance();
-		$o       = $this->compute_stats();
-		$facts   = $this->offsite_facts();
-		$pending = (int) $offsite->pending_count();
-		$checked = (int) $offsite->inventory_time();
-		$rows    = array();
-
-		if ( null !== $o && ! empty( $o['points'] ) ) {
-			$points = $o['points'];
-			uasort(
-				$points,
-				static function ( $a, $b ) {
-					return (int) $b['time'] <=> (int) $a['time'];
-				}
-			);
-			$rows = array_slice( $points, 0, 5, true );
-		}
-
-		$tab_url = admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG . '&tab=offsite' );
+		$on = ! empty( $names );
 		?>
-		<div class="dfb-card dfb-card-accent" id="dfb-dash-offsite" data-dfb-cold="<?php echo esc_attr( ! empty( $facts['cold'] ) ? '1' : '0' ); ?>">
-			<div class="dfb-card-head">
-				<h2><span class="dashicons dashicons-cloud"></span> <?php esc_html_e( 'Off-site backups', 'dadsfam-backups' ); ?></h2>
-				<a class="dfb-btn dfb-btn-ghost dfb-btn-small" href="<?php echo esc_url( $tab_url ); ?>">
-					<?php esc_html_e( 'Manage off-site', 'dadsfam-backups' ); ?>
-				</a>
-			</div>
-
-			<?php if ( $pending > 0 ) : ?>
-				<p class="dfb-muted">
+		<div class="dfb-banner is-<?php echo $on ? 'ok' : 'warn'; ?>">
+			<span class="dfb-banner-icon" aria-hidden="true"><span class="dashicons <?php echo $on ? 'dashicons-yes-alt' : 'dashicons-warning'; ?>"></span></span>
+			<span class="dfb-banner-text">
+				<?php if ( $on ) : ?>
+					<strong><?php esc_html_e( 'Off-site copies are on.', 'dadsfam-backups' ); ?></strong>
 					<?php
-					echo esc_html(
-						sprintf(
-							/* translators: %s: number of backups */
-							_n(
-								'%s finished backup is waiting to upload off-site.',
-								'%s finished backups are waiting to upload off-site.',
-								$pending,
-								'dadsfam-backups'
-							),
-							number_format_i18n( $pending )
-						)
-					);
+					/* translators: %s: list of destination names */
+					echo esc_html( sprintf( __( 'Every new backup is copied to: %s.', 'dadsfam-backups' ), implode( ', ', $names ) ) );
 					?>
-				</p>
-			<?php endif; ?>
-
-			<div class="dfb-offsite-live dfb-hidden" id="dfb-offsite-live">
-				<div class="dfb-progress">
-					<div class="dfb-bar" id="dfb-offsite-live-bar" style="width:0%"></div>
-				</div>
-				<div class="dfb-progress-meta">
-					<span class="dfb-status" id="dfb-offsite-live-text"></span>
-					<span class="dfb-status" id="dfb-offsite-live-pct"></span>
-				</div>
-			</div>
-
-			<?php if ( empty( $rows ) ) : ?>
-				<p class="dfb-restore-empty" id="dfb-offsite-empty">
-					<?php
-					// A cold cache is not the same as an empty cloud. The cache is
-					// cleared the moment an upload succeeds, so saying "nothing is
-					// up there" here would be wrong far more often than right.
-					if ( ! empty( $facts['cold'] ) || ! empty( $facts['has_offsite'] ) ) {
-						esc_html_e( 'Checking your cloud storage…', 'dadsfam-backups' );
-					} else {
-						esc_html_e( 'Nothing has been copied off-site yet. Your next backup goes up automatically.', 'dadsfam-backups' );
-					}
-					?>
-				</p>
-			<?php else : ?>
-				<div class="dfb-restore-list">
-					<?php foreach ( $rows as $row_id => $row ) : ?>
-						<div class="dfb-restore-row is-static">
-							<div class="dfb-restore-main">
-								<span class="dfb-restore-when">
-									<?php
-									echo esc_html(
-										(int) $row['time'] > 0
-											? sprintf(
-												/* translators: %s: human time difference */
-												__( '%s ago', 'dadsfam-backups' ),
-												human_time_diff( (int) $row['time'], time() )
-											)
-											: $row_id
-									);
-									?>
-								</span>
-								<span class="dfb-restore-tags">
-									<?php if ( ! empty( $row['local'] ) ) : ?>
-										<span class="dfb-tag dfb-tag-here"><?php esc_html_e( 'On this server', 'dadsfam-backups' ); ?></span>
-									<?php endif; ?>
-									<?php foreach ( array_keys( (array) $row['dests'] ) as $dest_label ) : ?>
-										<span class="dfb-tag"><span class="dashicons dashicons-cloud"></span><?php echo esc_html( $dest_label ); ?></span>
-									<?php endforeach; ?>
-									<?php if ( empty( $row['local'] ) && empty( $row['dests'] ) ) : ?>
-										<span class="dfb-tag"><?php esc_html_e( 'Location unknown', 'dadsfam-backups' ); ?></span>
-									<?php endif; ?>
-								</span>
-							</div>
-							<span class="dfb-restore-size">
-								<?php echo esc_html( (int) $row['size'] > 0 ? DadsFam_Backups_Filesystem::human_size( (int) $row['size'] ) : '—' ); ?>
-							</span>
-						</div>
-					<?php endforeach; ?>
-				</div>
-			<?php endif; ?>
-
-			<p class="dfb-help" id="dfb-offsite-checked">
-				<?php
-				if ( ! empty( $facts['cold'] ) ) {
-					esc_html_e( 'Re-checking now…', 'dadsfam-backups' );
-				} else {
-					echo esc_html(
-						$checked
-							? sprintf(
-								/* translators: %s: human time difference */
-								__( 'Checked %s ago.', 'dadsfam-backups' ),
-								human_time_diff( $checked, time() )
-							)
-							: __( 'Not checked yet.', 'dadsfam-backups' )
-					);
-				}
-				?>
-			</p>
+				<?php else : ?>
+					<strong><?php esc_html_e( 'Off-site copies are off.', 'dadsfam-backups' ); ?></strong>
+					<?php esc_html_e( 'Your backups only live on the same server as your site. Connect one of the places below and every backup gets a second home.', 'dadsfam-backups' ); ?>
+				<?php endif; ?>
+			</span>
 		</div>
 		<?php
 	}
@@ -782,7 +661,7 @@ class DadsFam_Backups_Offsite_Admin {
 					'cloudNone'     => __( 'No backups found in your cloud storage yet', 'dadsfam-backups' ),
 					'onServer'      => __( 'already on this site', 'dadsfam-backups' ),
 					'encrypted'     => __( 'encrypted', 'dadsfam-backups' ),
-					'onServerNote'  => __( 'This one is already on your site — restore it from the Backups tab whenever you like.', 'dadsfam-backups' ),
+					'onServerNote'  => __( 'This one is already on this server — restore it from the list above whenever you like.', 'dadsfam-backups' ),
 					/* translators: %s: download size, e.g. 68 MB */
 					'sizeNote'      => __( 'About %s will be downloaded onto this site.', 'dadsfam-backups' ),
 					'starting'      => __( 'Starting…', 'dadsfam-backups' ),
@@ -790,7 +669,7 @@ class DadsFam_Backups_Offsite_Admin {
 					'cloudReady'    => __( 'Downloaded. This backup is on your site and ready to restore.', 'dadsfam-backups' ),
 					'resuming'      => __( 'Resuming…', 'dadsfam-backups' ),
 					'cancelled'     => __( 'Download stopped.', 'dadsfam-backups' ),
-					'cloudFailed'   => __( 'The download kept failing. The Logs tab has the detail.', 'dadsfam-backups' ),
+					'cloudFailed'   => __( 'The download kept failing. Help & tools → Activity has the detail.', 'dadsfam-backups' ),
 				),
 			)
 		);
@@ -831,36 +710,56 @@ class DadsFam_Backups_Offsite_Admin {
 		$backups  = DadsFam_Backups_Filesystem::instance()->list_backups();
 		?>
 		<div class="dfb-offsite">
-			<div class="dfb-card">
-				<h2><span class="dashicons dashicons-cloud"></span> <?php esc_html_e( 'Keep a copy somewhere else', 'dadsfam-backups' ); ?></h2>
-				<p class="dfb-muted">
-					<?php esc_html_e( 'A backup that only lives on the same server as your site is not really a backup. Connect Google Drive or OneDrive and every backup gets a second home — one click to connect, no keys, no developer setup.', 'dadsfam-backups' ); ?>
-				</p>
+			<?php
+			$this->render_status_banner();
+			/**
+			 * Fires at the top of the Off-site screen, under its status line.
+			 *
+			 * @since 2.0.0
+			 */
+			do_action( 'dadsfam_backups_offsite_top' );
+			?>
+			<h3 class="dfb-group-title"><span class="dashicons dashicons-cloud" aria-hidden="true"></span> <?php esc_html_e( 'Where copies go', 'dadsfam-backups' ); ?></h3>
+			<div class="dfb-dest-grid" data-dfb-settings>
+				<?php
+				foreach ( $this->providers() as $key => $meta ) {
+					$this->render_provider_card( $key, $meta['title'], $meta['icon'], (array) $settings['destinations'][ $key ] );
+				}
+				/**
+				 * Fires after the built-in off-site destinations, inside the same grid.
+				 *
+				 * @since 2.0.0
+				 */
+				do_action( 'dadsfam_backups_offsite_destinations' );
+				?>
 			</div>
 
-			<?php
-			foreach ( $this->providers() as $key => $meta ) {
-				$this->render_provider_card( $key, $meta['title'], $meta['icon'], (array) $settings['destinations'][ $key ] );
-			}
-			?>
-
-			<div class="dfb-card">
+			<h3 class="dfb-group-title"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span> <?php esc_html_e( 'What happens to each copy', 'dadsfam-backups' ); ?></h3>
+			<div class="dfb-card" data-dfb-settings>
 				<h2><span class="dashicons dashicons-admin-generic"></span> <?php esc_html_e( 'After a backup goes off-site', 'dadsfam-backups' ); ?></h2>
 				<label class="dfb-check">
 					<input type="checkbox" id="dfb-offsite-delete-local" <?php checked( ! empty( $settings['delete_local_after_upload'] ) ); ?> />
 					<span><?php esc_html_e( 'Delete the local copy once it is safely off-site', 'dadsfam-backups' ); ?></span>
 				</label>
-				<p class="dfb-help"><?php esc_html_e( 'Saves disk space on your server. The backup stays in your cloud storage, and you can pull it back at any time from the panel below.', 'dadsfam-backups' ); ?></p>
-				<div class="dfb-actions">
+				<p class="dfb-help"><?php esc_html_e( 'Saves disk space on your server. The backup stays in your cloud storage, and you can bring it back at any time from the Backups screen.', 'dadsfam-backups' ); ?></p>
+				<div class="dfb-actions dfb-proxy">
 					<button type="button" class="dfb-btn dfb-btn-primary" id="dfb-offsite-save"><span class="dashicons dashicons-yes"></span> <?php esc_html_e( 'Save settings', 'dadsfam-backups' ); ?></button>
 					<span class="dfb-inline-status" id="dfb-offsite-save-status"></span>
 				</div>
 			</div>
 
+			<?php
+			/**
+			 * Fires after the "After a backup goes off-site" card: more choices about each copy.
+			 *
+			 * @since 2.0.0
+			 */
+			do_action( 'dadsfam_backups_offsite_options' );
+			?>
 			<div class="dfb-card">
 				<h2><span class="dashicons dashicons-upload"></span> <?php esc_html_e( 'Send a backup off-site now', 'dadsfam-backups' ); ?></h2>
 				<?php if ( empty( $backups ) ) : ?>
-					<p class="dfb-muted"><?php esc_html_e( 'You have no backups on this site yet. Make one on the Backups tab first.', 'dadsfam-backups' ); ?></p>
+					<p class="dfb-muted"><?php esc_html_e( 'There are no backups on this server to send. Make one on the Home screen first.', 'dadsfam-backups' ); ?></p>
 				<?php else : ?>
 					<div class="dfb-field">
 						<label for="dfb-offsite-backup"><?php esc_html_e( 'Backup', 'dadsfam-backups' ); ?></label>
@@ -897,7 +796,22 @@ class DadsFam_Backups_Offsite_Admin {
 				<?php endif; ?>
 			</div>
 
-			<?php $this->render_cloud_restore_card(); ?>
+			<?php
+			/**
+			 * Fires at the end of the Off-site screen, before any add-on tabs shown there.
+			 *
+			 * @since 2.0.0
+			 */
+			do_action( 'dadsfam_backups_offsite_cards' );
+			?>
+			<div class="dfb-card dfb-pointer">
+				<span class="dfb-pointer-icon" aria-hidden="true"><span class="dashicons dashicons-cloud-saved"></span></span>
+				<span class="dfb-pointer-text">
+					<strong><?php esc_html_e( 'Need a backup back from off-site?', 'dadsfam-backups' ); ?></strong>
+					<em><?php esc_html_e( 'Your off-site backups are listed on the Backups screen, next to the ones on this server. Pick one and it is brought back, ready to restore.', 'dadsfam-backups' ); ?></em>
+				</span>
+				<a class="dfb-btn dfb-btn-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG . '&tab=backups#dfb-cloud-restore-card' ) ); ?>"><?php esc_html_e( 'Open Backups', 'dadsfam-backups' ); ?></a>
+			</div>
 		</div>
 		<?php
 	}
@@ -1018,7 +932,7 @@ class DadsFam_Backups_Offsite_Admin {
 	private function render_cloud_restore_card() {
 		?>
 		<div class="dfb-card dfb-card-accent" id="dfb-cloud-restore-card">
-			<h2><span class="dashicons dashicons-cloud-saved"></span> <?php esc_html_e( 'Restore from a cloud backup', 'dadsfam-backups' ); ?></h2>
+			<h2><span class="dashicons dashicons-cloud-saved"></span> <?php esc_html_e( 'Kept off-site', 'dadsfam-backups' ); ?></h2>
 			<p class="dfb-muted">
 				<?php esc_html_e( 'Lost the server, or just do not have the backup here any more? Pick one of your off-site backups and it gets pulled back down onto this site. When it lands, a Restore button appears — nothing to download to your computer, nothing to re-upload, no filenames to type.', 'dadsfam-backups' ); ?>
 			</p>

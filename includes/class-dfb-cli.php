@@ -2,10 +2,10 @@
 /**
  * WP-CLI commands: run, list and verify backups from the command line.
  *
- * `wp dfb backup` is the most dependable way to drive backups from real
+ * `wp dadsfam-backups backup` is the most dependable way to drive backups from real
  * server cron (it doesn't rely on site visits like WP-Cron does):
  *
- *     0 3 * * * cd /path/to/site && wp dfb backup --quiet
+ *     0 3 * * * cd /path/to/site && wp dadsfam-backups backup --quiet
  *
  * @package DadsFam_Backups
  */
@@ -23,7 +23,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		 *
 		 * ## EXAMPLES
 		 *
-		 *     wp dfb backup
+		 *     wp dadsfam-backups backup
 		 *
 		 * @param array $args       Positional args.
 		 * @param array $assoc_args Assoc args.
@@ -64,7 +64,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		 *
 		 * ## EXAMPLES
 		 *
-		 *     wp dfb list
+		 *     wp dadsfam-backups list
 		 *
 		 * @param array $args       Positional args.
 		 * @param array $assoc_args Assoc args.
@@ -94,11 +94,11 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		 * ## OPTIONS
 		 *
 		 * <id>
-		 * : The backup ID (see `wp dfb list`).
+		 * : The backup ID (see `wp dadsfam-backups list`).
 		 *
 		 * ## EXAMPLES
 		 *
-		 *     wp dfb verify dadsfam_backups_20260701_154346_a3d0b3e0
+		 *     wp dadsfam-backups verify dfb_20260701_154346_a3d0b3e0
 		 *
 		 * @param array $args       Positional args.
 		 * @param array $assoc_args Assoc args.
@@ -106,7 +106,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 		public function verify( $args, $assoc_args ) {
 			$id = isset( $args[0] ) ? (string) $args[0] : '';
 			if ( '' === $id ) {
-				WP_CLI::error( 'Please provide a backup ID (see `wp dfb list`).' );
+				WP_CLI::error( 'Please provide a backup ID (see `wp dadsfam-backups list`).' );
 			}
 			$result = DadsFam_Backups_Filesystem::instance()->verify_backup( $id );
 			foreach ( $result['checks'] as $c ) {

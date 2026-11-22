@@ -4,6 +4,40 @@ DadsFam Backups — full changelog
 The readme on WordPress.org shows the latest releases. This file keeps every
 release, newest first.
 
+= 2.0.0 =
+* **A complete redesign.** Eleven tabs in two rows are now six sections — Home, Backups, Off-site, Schedule, Settings, Help & tools — each named for what you go there to do. Nothing has been removed and every setting is exactly as you left it. Old links and bookmarks still open the right place.
+* **A new look, in dark and in light.** Every screen has been redrawn from the first pixel: deep-navy glass, new type, new icons, lit buttons, progress bars that show their percentage as they move, and a live console that reads like one. The switch at the top of the screen changes to a light version and back; each person's choice is remembered.
+* **On a phone it behaves like an app.** The menu sits along the bottom of the screen where your thumb is, and the Back Up Now button is on the first screen without scrolling.
+* The words beside a switch now work the switch too, so there is more to aim at.
+* The new fonts (Sora, Manrope) and icons (Lucide) are inside the plugin. Nothing is loaded from another website, and the plugin's style sheets load on its own screens only.
+* **Home answers one question: is my site safe?** One status panel, one big button, and a new "Where your backups are" panel showing this server and every off-site destination: what each holds, how recent the newest one is, and a live progress bar while a copy is going up. The status, the figures and that panel are all painted from one snapshot and refresh themselves every few seconds, so they can no longer disagree with each other.
+* **Every backup on one screen.** The ones on this server and the ones kept off-site are both on the Backups screen, where you restore, download, look inside or bring one back.
+* **One Save button.** It appears at the bottom of the screen the moment you change something, and saves everything on the page.
+* **Settings in four plain groups:** What to back up, Emails, Speed & server, Reminders & privacy.
+* **Questions and results belong to the page.** Confirmations and messages appear in the plugin's own dialogs instead of the browser's grey pop-ups.
+* **New: Health check** (Help & tools). Every test the plugin runs on itself, in one list, with what to do about anything that is not right.
+* **Much faster backups that ask far less of your server.** The backup file is now written once, start to finish, instead of being rewritten every time a step ended. On our 850 MB test site a full backup went from 70 seconds to 12 and the disk writes behind it from 12.8 GB to 0.8 GB, and a backup no longer needs twice its own size in free space while it is being made. The result is still an ordinary zip, and it is checked before it is filed with the same library a restore reads it with. If that check ever fails on a server, the backup is built again the previous way and that server stays on it.
+* **The database is read in key order**, so the last batch of a huge table costs the same as the first — it used to get slower with every batch — and batch sizes tune themselves to the size of the rows.
+* **Scheduled backups finish in one go.** Run from a real server cron, a backup now carries on to the end in a single run instead of doing 25 seconds of work and waiting for the next run. Inside a web request it asks the site to call itself straight away for the next step, and still falls back to WordPress's own scheduler where a host blocks that.
+* **Nothing added to your visitors' page loads.** With no backup running, every page view on the site used to cost four extra database queries (seven with Pro — over a fifth of a simple page's total), and three of them got past an object cache as well. It now costs none. A backup that is under way is still noticed and moved along by page views exactly as before; a server cron or WP-CLI run always checks for real.
+* **New: Speed & server.** Automatic (recommended), Gentle (shorter bursts, a pause when the server is busy, low priority when run from a server cron) or Custom (your own step sizes). A site whose step sizes had been changed by hand keeps them, on Custom.
+* Fixed: BIT columns in the database were written in a way that restored as different values. They now restore exactly.
+* Fixed: a table of very large rows could produce one database statement bigger than some servers accept on restore. Statements are now capped at about 1 MB.
+* Fixed: when two requests picked up the same scheduled backup at the same moment, one could put back a scheduled event the other had just run.
+* Fixed: when two requests asked for the same scheduled backup in the very same instant, both could be told it had started. One backup was still made, but the activity log named a second one that never finished. Starting a backup is now claimed under a lock, so only one request starts it and the other helps it along.
+* Fixed: after the plugin had been deleted and installed again, the toolbar said "No backup yet" while the Home screen listed the backups that had been kept. The toolbar now goes by the newest of them.
+* While a backup runs, the progress bar and the line above it keep moving between steps, in step with the live activity window, instead of waiting for each step to end.
+* The off-site list on the Backups screen ("Kept off-site") now goes and looks when nothing is remembered about your destinations, instead of saying "No backups found" for the first minutes after an upload. Its dates are shown on your site's clock, like every other date in the plugin.
+* When local copies are removed once they are safely off-site, the empty list on the Backups screen says so, and points to "Kept off-site".
+* On LiteSpeed servers a backup that the site carries on by calling itself now lets go of the connection the same way WordPress's own scheduler does.
+* The live status stops asking after a few misses when a page is left open by someone who has been signed out.
+* "Space on your server" no longer counts or clears the working folder's own guard file, a restore's lock, or the record of a restore that has just finished.
+* Messages and emails name the new screens (Help & tools → Activity, Home, Off-site) instead of tabs that no longer exist, and the WP-CLI help shows the real command (`wp dadsfam-backups backup`).
+* Deleting the plugin now also removes its off-site settings — including the saved Google Drive and OneDrive connections — and the records of its upload queue. They used to be left in the database. Your backup files are still kept, as before. The same goes for its short-lived records and for each person's choice of the dark or light look.
+* Every sentence on screen is now translatable, including the ones the page scripts say.
+* Developers: add-ons place their cards in a section with the new `dadsfam_backups_offsite_*`, `dadsfam_backups_schedule_cards`, `dadsfam_backups_settings_views` and `dadsfam_backups_help_views` hooks. New filters: `dadsfam_backups_stream_archiver`, `dadsfam_backups_zip_level`, `dadsfam_backups_drive_budget`, `dadsfam_backups_drive_chain`, `dadsfam_backups_tab_sections`.
+* Works with DadsFam Backups Pro 1.9.2 as it is. Pro 2.0 moves its own screens into the new sections.
+
 = 1.15.8 =
 * Safety: when you copy a site from another address, the restore no longer offers to overwrite wp-config.php, and leaves it alone even if asked. That file holds the other site's database login, so the copy would quietly start running on the other site's live database. Restoring a site's own backup still offers it.
 * Includes everything in 1.15.7. Updating from 1.15.6 or older? Read that entry: it fixes incomplete database backups on bigger sites and restores or clones that stopped halfway.

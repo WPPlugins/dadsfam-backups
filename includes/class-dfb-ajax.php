@@ -36,25 +36,25 @@ class DadsFam_Backups_Ajax {
 
 	private function __construct() {
 		$map = array(
-			'dadsfam_backups_start_backup'   => 'start_backup',
-			'dadsfam_backups_tick'           => 'tick',
-			'dadsfam_backups_cancel_backup'  => 'cancel_backup',
-			'dadsfam_backups_delete_backup'  => 'delete_backup',
-			'dadsfam_backups_download'       => 'download',
-			'dadsfam_backups_start_restore'  => 'start_restore',
-			'dadsfam_backups_restore_tick'   => 'restore_tick',
-			'dadsfam_backups_cancel_restore' => 'cancel_restore',
-			'dadsfam_backups_clear_log'      => 'clear_log',
-			'dadsfam_backups_save_settings'  => 'save_settings',
-			'dadsfam_backups_verify'         => 'verify_backup',
-			'dadsfam_backups_test_email'     => 'test_email',
-			'dadsfam_backups_import_chunk'   => 'import_chunk',
-			'dadsfam_backups_import_status'  => 'import_status',
+			'dadsfam_backups_start_backup'    => 'start_backup',
+			'dadsfam_backups_tick'            => 'tick',
+			'dadsfam_backups_cancel_backup'   => 'cancel_backup',
+			'dadsfam_backups_delete_backup'   => 'delete_backup',
+			'dadsfam_backups_download'        => 'download',
+			'dadsfam_backups_start_restore'   => 'start_restore',
+			'dadsfam_backups_restore_tick'    => 'restore_tick',
+			'dadsfam_backups_cancel_restore'  => 'cancel_restore',
+			'dadsfam_backups_clear_log'       => 'clear_log',
+			'dadsfam_backups_save_settings'   => 'save_settings',
+			'dadsfam_backups_verify'          => 'verify_backup',
+			'dadsfam_backups_test_email'      => 'test_email',
+			'dadsfam_backups_import_chunk'    => 'import_chunk',
+			'dadsfam_backups_import_status'   => 'import_status',
 			'dadsfam_backups_import_finalize' => 'import_finalize',
-			'dadsfam_backups_import_abort'   => 'import_abort',
-			'dadsfam_backups_scan_server'    => 'scan_server',
-			'dadsfam_backups_space_scan'     => 'space_scan',
-			'dadsfam_backups_space_clean'    => 'space_clean',
+			'dadsfam_backups_import_abort'    => 'import_abort',
+			'dadsfam_backups_scan_server'     => 'scan_server',
+			'dadsfam_backups_space_scan'      => 'space_scan',
+			'dadsfam_backups_space_clean'     => 'space_clean',
 		);
 		// A restore signs the person out partway through (it replaces the
 		// users), so its steps are also accepted from a signed-out browser —
@@ -163,8 +163,8 @@ class DadsFam_Backups_Ajax {
 		}
 		check_admin_referer( 'dadsfam_backups_download' );
 
-		$fs  = DadsFam_Backups_Filesystem::instance();
-		$id  = isset( $_GET['id'] ) ? $fs->sanitize_id( wp_unslash( $_GET['id'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by DadsFam_Backups_Filesystem::sanitize_id()
+		$fs   = DadsFam_Backups_Filesystem::instance();
+		$id   = isset( $_GET['id'] ) ? $fs->sanitize_id( wp_unslash( $_GET['id'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by DadsFam_Backups_Filesystem::sanitize_id()
 		$path = $fs->archive_path( $id );
 
 		// Path containment check.
@@ -213,8 +213,8 @@ class DadsFam_Backups_Ajax {
 	 */
 	public function start_restore() {
 		$this->guard();
-		$id   = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
-		$opts = array(
+		$id     = isset( $_POST['id'] ) ? sanitize_text_field( wp_unslash( $_POST['id'] ) ) : '';
+		$opts   = array(
 			'database'         => ! empty( $_POST['database'] ),
 			'plugins'          => ! empty( $_POST['plugins'] ),
 			'themes'           => ! empty( $_POST['themes'] ),
@@ -326,8 +326,8 @@ class DadsFam_Backups_Ajax {
 		$this->guard();
 		$result = DadsFam_Backups_Housekeeping::clean( true );
 
-		$fs   = DadsFam_Backups_Filesystem::instance();
-		$msg  = '';
+		$fs  = DadsFam_Backups_Filesystem::instance();
+		$msg = '';
 		if ( $result['removed'] > 0 ) {
 			$msg = sprintf(
 				/* translators: 1: human size, 2: file count */
@@ -382,23 +382,23 @@ class DadsFam_Backups_Ajax {
 		$free = @disk_free_space( $fs->dir() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- unavailable on some hosts; false is handled.
 
 		return array(
-			'backups'          => array(
+			'backups'         => array(
 				'count' => $bk_n,
 				'bytes' => $bk_b,
 				'human' => DadsFam_Backups_Filesystem::human_size( $bk_b ),
 			),
-			'removable'        => array(
+			'removable'       => array(
 				'count' => (int) $scan['removable_count'],
 				'bytes' => (int) $scan['removable_bytes'],
 				'human' => DadsFam_Backups_Filesystem::human_size( (int) $scan['removable_bytes'] ),
 			),
-			'in_use'           => array(
+			'in_use'          => array(
 				'count' => (int) $scan['kept_count'],
 				'bytes' => (int) $scan['kept_bytes'],
 				'human' => DadsFam_Backups_Filesystem::human_size( (int) $scan['kept_bytes'] ),
 			),
-			'recoverable'      => (int) $scan['recoverable'],
-			'items'            => array_map(
+			'recoverable'     => (int) $scan['recoverable'],
+			'items'           => array_map(
 				static function ( $it ) {
 					return array(
 						'name'      => $it['name'],
@@ -412,8 +412,8 @@ class DadsFam_Backups_Ajax {
 				},
 				$scan['items']
 			),
-			'disk_free'        => false === $free ? null : (int) $free,
-			'disk_free_human'  => false === $free ? '' : DadsFam_Backups_Filesystem::human_size( (int) $free ),
+			'disk_free'       => false === $free ? null : (int) $free,
+			'disk_free_human' => false === $free ? '' : DadsFam_Backups_Filesystem::human_size( (int) $free ),
 		);
 	}
 
@@ -610,7 +610,7 @@ class DadsFam_Backups_Ajax {
 		$defaults = dadsfam_backups_default_settings();
 		$comp_in  = isset( $raw['components'] ) && is_array( $raw['components'] ) ? $raw['components'] : array();
 		$out      = array(
-			'components'       => array(
+			'components'          => array(
 				'database' => ! empty( $comp_in['database'] ) ? 1 : 0,
 				'plugins'  => ! empty( $comp_in['plugins'] ) ? 1 : 0,
 				'themes'   => ! empty( $comp_in['themes'] ) ? 1 : 0,
@@ -618,27 +618,30 @@ class DadsFam_Backups_Ajax {
 				'content'  => ! empty( $comp_in['content'] ) ? 1 : 0,
 				'core'     => ! empty( $comp_in['core'] ) ? 1 : 0,
 			),
-			'schedule_enabled' => ! empty( $raw['schedule_enabled'] ) ? 1 : 0,
-			'schedule_freq'    => in_array( ( $raw['schedule_freq'] ?? '' ), array( 'daily', 'weekly', 'monthly' ), true ) ? $raw['schedule_freq'] : 'weekly',
-			'schedule_time'    => preg_match( '/^\d{1,2}:\d{2}$/', ( $raw['schedule_time'] ?? '' ) ) ? $raw['schedule_time'] : '03:00',
-			'retention'        => max( 0, (int) ( $raw['retention'] ?? 5 ) ),
-			'exclusions'       => sanitize_textarea_field( $raw['exclusions'] ?? $defaults['exclusions'] ),
-			'email_enabled'    => ! empty( $raw['email_enabled'] ) ? 1 : 0,
-			'email_to'         => sanitize_text_field( $raw['email_to'] ?? get_option( 'admin_email' ) ),
-			'email_on'         => in_array( ( $raw['email_on'] ?? '' ), array( 'all', 'fail' ), true ) ? $raw['email_on'] : 'fail',
+			'schedule_enabled'    => ! empty( $raw['schedule_enabled'] ) ? 1 : 0,
+			'schedule_freq'       => in_array( ( $raw['schedule_freq'] ?? '' ), array( 'daily', 'weekly', 'monthly' ), true ) ? $raw['schedule_freq'] : 'weekly',
+			'schedule_time'       => preg_match( '/^\d{1,2}:\d{2}$/', ( $raw['schedule_time'] ?? '' ) ) ? $raw['schedule_time'] : '03:00',
+			'retention'           => max( 0, (int) ( $raw['retention'] ?? 5 ) ),
+			'exclusions'          => sanitize_textarea_field( $raw['exclusions'] ?? $defaults['exclusions'] ),
+			'email_enabled'       => ! empty( $raw['email_enabled'] ) ? 1 : 0,
+			'email_to'            => sanitize_text_field( $raw['email_to'] ?? get_option( 'admin_email' ) ),
+			'email_on'            => in_array( ( $raw['email_on'] ?? '' ), array( 'all', 'fail' ), true ) ? $raw['email_on'] : 'fail',
 			'email_download_link' => ! empty( $raw['email_download_link'] ) ? 1 : 0,
-			'dl_link_hours'    => max( 1, min( 168, (int) ( $raw['dl_link_hours'] ?? 24 ) ) ),
-			'dl_link_single_use' => ! empty( $raw['dl_link_single_use'] ) ? 1 : 0,
-			'tick_seconds'     => max( 5, min( 120, (int) ( $raw['tick_seconds'] ?? 15 ) ) ),
-			'tick_files'       => max( 25, min( 5000, (int) ( $raw['tick_files'] ?? 250 ) ) ),
-			'tick_bytes'       => max( 1048576, (int) ( $raw['tick_bytes'] ?? 26214400 ) ),
-			'db_batch'         => max( 50, min( 20000, (int) ( $raw['db_batch'] ?? 500 ) ) ),
+			'dl_link_hours'       => max( 1, min( 168, (int) ( $raw['dl_link_hours'] ?? 24 ) ) ),
+			'dl_link_single_use'  => ! empty( $raw['dl_link_single_use'] ) ? 1 : 0,
+			'tick_seconds'        => max( 5, min( 120, (int) ( $raw['tick_seconds'] ?? 15 ) ) ),
+			'tick_files'          => max( 25, min( 5000, (int) ( $raw['tick_files'] ?? 250 ) ) ),
+			'tick_bytes'          => max( 1048576, (int) ( $raw['tick_bytes'] ?? 26214400 ) ),
+			'db_batch'            => max( 50, min( 20000, (int) ( $raw['db_batch'] ?? 500 ) ) ),
 			// 1.14.0.
 			'schedule_db_enabled' => ! empty( $raw['schedule_db_enabled'] ) ? 1 : 0,
 			'schedule_db_freq'    => in_array( ( $raw['schedule_db_freq'] ?? '' ), array( 'daily', 'weekly' ), true ) ? $raw['schedule_db_freq'] : 'daily',
 			'schedule_db_time'    => preg_match( '/^\d{1,2}:\d{2}$/', ( $raw['schedule_db_time'] ?? '' ) ) ? $raw['schedule_db_time'] : '12:00',
 			'admin_bar'           => ! empty( $raw['admin_bar'] ) ? 1 : 0,
 			'email_weekly'        => ! empty( $raw['email_weekly'] ) ? 1 : 0,
+			// 2.0.0.
+			'perf_mode'           => in_array( ( $raw['perf_mode'] ?? '' ), array( 'auto', 'gentle', 'custom' ), true ) ? $raw['perf_mode'] : 'auto',
+			'engine_classic'      => ! empty( $raw['engine_classic'] ) ? 1 : 0,
 		);
 		return $out;
 	}

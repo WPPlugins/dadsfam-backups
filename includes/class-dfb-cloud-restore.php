@@ -126,6 +126,13 @@ class DadsFam_Backups_Cloud_Restore {
 	public function list_restore_points( bool $refresh = false ): array {
 		$storage   = DadsFam_Backups_Offsite::instance();
 		$inventory = $refresh ? $storage->remote_inventory( true ) : $storage->remote_inventory_cached();
+		if ( null === $inventory && ! $refresh && ! empty( $storage->enabled_destinations() ) ) {
+			// Nothing is remembered about the destinations right now: that
+			// memory lasts fifteen minutes and is cleared after every upload.
+			// Go and look, rather than answer "no backups" about storage that
+			// was simply not asked.
+			$inventory = $storage->remote_inventory( true );
+		}
 		$inventory = is_array( $inventory ) ? $inventory : array();
 
 		$fs        = DadsFam_Backups_Filesystem::instance();
@@ -179,6 +186,12 @@ class DadsFam_Backups_Cloud_Restore {
 				return $b['mtime'] <=> $a['mtime'];
 			}
 		);
+
+		// The date as the rest of the plugin shows it: on the site's clock, not
+		// the clock of whichever computer happens to be looking at the page.
+		foreach ( $points as $id => $point ) {
+			$points[ $id ]['when'] = $point['mtime'] > 0 ? wp_date( 'j M Y, H:i', $point['mtime'] ) : '';
+		}
 
 		return array_values( $points );
 	}
@@ -262,7 +275,7 @@ class DadsFam_Backups_Cloud_Restore {
 				'dadsfam_backups_pull_nosize',
 				sprintf(
 					/* translators: 1: file name, 2: destination key */
-					__( '%1$s could not be read at %2$s. The destination may have disconnected — reconnect it on the Off-site Backups tab and try again.', 'dadsfam-backups' ),
+					__( '%1$s could not be read at %2$s. The destination may have disconnected — reconnect it on the Off-site screen and try again.', 'dadsfam-backups' ),
 					$remote_name,
 					$dest_key
 				)

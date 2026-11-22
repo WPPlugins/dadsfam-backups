@@ -310,6 +310,15 @@ class DadsFam_Backups_Abilities {
 						),
 						'admin_bar'           => array( 'type' => 'boolean' ),
 						'email_weekly'        => array( 'type' => 'boolean' ),
+						'perf_mode'           => array(
+							'type'        => 'string',
+							'enum'        => array( 'auto', 'gentle', 'custom' ),
+							'description' => 'How hard a backup works the server: auto tunes itself, gentle goes easy, custom uses the step sizes exactly as set.',
+						),
+						'engine_classic'      => array(
+							'type'        => 'boolean',
+							'description' => 'Build archives with the classic ZipArchive builder instead of the append-only writer.',
+						),
 						'components'          => array( 'type' => 'object' ),
 					),
 				),
@@ -549,7 +558,7 @@ class DadsFam_Backups_Abilities {
 				'execute_callback' => static fn( $input ) => DadsFam_Backups_Operations::browse_backup( is_array( $input ) ? $input : array() ),
 				'_readonly'        => true,
 				'_idempotent'      => true,
-				'_instructions'    => 'To put a file back, the person uses the Browse button on the Backups tab; putting files back is not available to assistants.',
+				'_instructions'    => 'To put a file back, the person uses the Browse button on the Backups screen; putting files back is not available to assistants.',
 			)
 		);
 
@@ -710,7 +719,7 @@ class DadsFam_Backups_Abilities {
 			'update-destination',
 			array(
 				'label'            => __( 'Change an off-site destination', 'dadsfam-backups' ),
-				'description'      => __( 'Change how one off-site destination behaves: switch it on or off, set how many copies it keeps, and set the folder or path backups go into. Credentials are never set here — connecting a destination stays a deliberate action on the Off-site tab.', 'dadsfam-backups' ),
+				'description'      => __( 'Change how one off-site destination behaves: switch it on or off, set how many copies it keeps, and set the folder or path backups go into. Credentials are never set here — connecting a destination stays a deliberate action on the Off-site screen.', 'dadsfam-backups' ),
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -896,7 +905,7 @@ class DadsFam_Backups_Abilities {
 			'get-system-report',
 			array(
 				'label'            => __( 'Get the support report', 'dadsfam-backups' ),
-				'description'      => __( 'The environment line the Support tab shows, plus versions, health, schedule and storage in one call. This is what to gather before reporting a problem.', 'dadsfam-backups' ),
+				'description'      => __( 'The environment line the Get help screen shows, plus versions, health, schedule and storage in one call. This is what to gather before reporting a problem.', 'dadsfam-backups' ),
 				'execute_callback' => static fn() => DadsFam_Backups_Operations::get_system_report(),
 				'_readonly'        => true,
 				'_idempotent'      => true,

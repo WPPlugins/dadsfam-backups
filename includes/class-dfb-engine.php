@@ -33,6 +33,8 @@ class DadsFam_Backups_Engine {
 	 * The lock that lets only one request work on the backup at a time.
 	 */
 	const LOCK = 'dadsfam_backups_tick_lock';
+	/** Held only while a start is being decided and saved. */
+	const START_LOCK = 'dadsfam_backups_start_lock';
 
 	/**
 	 * Seconds a hold on the lock lasts without a sign of life. A working
@@ -215,11 +217,43 @@ class DadsFam_Backups_Engine {
 	/**
 	 * Start a new backup.
 	 *
+	 * Two requests can ask for a backup in the same instant: two server-cron
+	 * processes on a due slot, or a cron run and a visitor's nudge. Checking for
+	 * a running backup and saving the new one used to be two separate moments,
+	 * so now and then both were told "started" and the second replaced the
+	 * first before it had done anything — one backup was still made, but the
+	 * activity log named a backup that never finished. The check and the save
+	 * now happen under one short lock; whoever comes second is told a backup
+	 * is already in progress, which is true.
+	 *
+	 * @since 2.0.0 The start is claimed under a lock.
+	 *
 	 * @param string     $type       manual|scheduled.
 	 * @param array|null $components Optional component override.
+	 * @param array      $extra      Extra keys to carry in the job.
 	 * @return array|WP_Error
 	 */
 	public function start( $type = 'manual', $components = null, $extra = array() ) {
+		$claim = DadsFam_Backups_Mutex::acquire( self::START_LOCK, 15 );
+		if ( '' === $claim ) {
+			return new WP_Error( 'dadsfam_backups_busy', __( 'A backup is already in progress.', 'dadsfam-backups' ) );
+		}
+		try {
+			return $this->begin( $type, $components, $extra );
+		} finally {
+			DadsFam_Backups_Mutex::release( self::START_LOCK, $claim );
+		}
+	}
+
+	/**
+	 * The start itself. Only ever called by start(), which holds the lock.
+	 *
+	 * @param string     $type       manual|scheduled.
+	 * @param array|null $components Optional component override.
+	 * @param array      $extra      Extra keys to carry in the job.
+	 * @return array|WP_Error
+	 */
+	private function begin( $type, $components, $extra ) {
 		if ( $this->is_running() ) {
 			return new WP_Error( 'dadsfam_backups_busy', __( 'A backup is already in progress.', 'dadsfam-backups' ) );
 		}
@@ -227,7 +261,7 @@ class DadsFam_Backups_Engine {
 			return new WP_Error( 'dadsfam_backups_nozip', __( 'PHP ZipArchive is not available on this server. Please ask your host to enable the PHP zip extension.', 'dadsfam-backups' ) );
 		}
 
-		$fs       = DadsFam_Backups_Filesystem::instance();
+		$fs = DadsFam_Backups_Filesystem::instance();
 		$fs->ensure_backup_dir();
 		$settings = dadsfam_backups_get_settings();
 		$comp     = is_array( $components ) ? $components : $settings['components'];
@@ -262,6 +296,9 @@ class DadsFam_Backups_Engine {
 			'error'      => '',
 			// Extra fields recorded in the backup's metadata (1.14.0: safety_for, schedule).
 			'extra'      => is_array( $extra ) ? $extra : array(),
+			// 2.0.0: which archive builder this backup uses. Fixed for the life
+			// of the job, so a plugin update mid-backup never swaps it over.
+			'zip'        => array( 'mode' => self::zip_mode() ),
 		);
 
 		// At least one component must be selected.
@@ -271,6 +308,8 @@ class DadsFam_Backups_Engine {
 		}
 
 		$this->save_job( $job );
+		// From here on page views keep an eye on this backup (see dadsfam_backups_live()).
+		dadsfam_backups_wake();
 		$start_label = self::type_label( $type );
 		DadsFam_Backups_Logger::log(
 			sprintf(
@@ -316,7 +355,11 @@ class DadsFam_Backups_Engine {
 		// after its first step, a run driving several steps took the lock every
 		// time, even while another request held it. The database now decides.
 		if ( ! $this->take_lock() ) {
-			return $this->status( $job ); // Another driver is mid-slice.
+			// Another driver is mid-slice. Say so (2.0.0), so a caller can tell
+			// "nothing for me to do right now" from "that step did some work".
+			$waiting         = $this->status( $job );
+			$waiting['busy'] = true;
+			return $waiting;
 		}
 
 		// Re-read the job now that we hold the lock.
@@ -349,6 +392,13 @@ class DadsFam_Backups_Engine {
 			return $this->status( $job ); // Finished while we waited.
 		}
 
+		// Belt and braces for the "anything going on?" marker (2.0.0): a backup
+		// that is being worked on says so, as the database has it now. One
+		// small read per step, against the four per page view it replaced.
+		if ( '0' === (string) DadsFam_Backups_Mutex::fresh_option( DADSFAM_BACKUPS_OPT_LIVE, '1' ) ) {
+			dadsfam_backups_wake();
+		}
+
 		// A backup that has finished can never be finished again. If an old
 		// copy of its job ever comes back — written by a request that was
 		// still running the previous version while this one went in, say —
@@ -372,7 +422,10 @@ class DadsFam_Backups_Engine {
 		if ( $wall <= 0 ) {
 			$wall = 30;
 		}
-		$tick_seconds   = min( $tick_seconds, max( 8, (int) floor( $wall * 0.4 ) ) );
+		$tick_seconds = min( $tick_seconds, max( 8, (int) floor( $wall * 0.4 ) ) );
+		if ( isset( $settings['perf_mode'] ) && 'gentle' === $settings['perf_mode'] ) {
+			$tick_seconds = min( $tick_seconds, 8 ); // Gentle (2.0.0): shorter bursts of work.
+		}
 		$this->deadline = microtime( true ) + $tick_seconds;
 
 		// Arm a watchdog so an uncatchable fatal (out of memory / max execution
@@ -940,12 +993,12 @@ class DadsFam_Backups_Engine {
 			$plan   = array();
 			$total  = 0;
 			foreach ( $tables as $t ) {
-				$rows    = $db->count_rows( $t );
-				$plan[]  = array(
+				$rows   = $db->count_rows( $t );
+				$plan[] = array(
 					'name' => $t,
 					'rows' => $rows,
 				);
-				$total  += $rows;
+				$total += $rows;
 			}
 			$job['db'] = array(
 				'tables'      => $plan,
@@ -959,7 +1012,7 @@ class DadsFam_Backups_Engine {
 		}
 
 		// File planning — non-overlapping roots, each with a local prefix + skip dirs.
-		$scan_jobs = $this->build_scan_jobs( $job['components'] );
+		$scan_jobs    = $this->build_scan_jobs( $job['components'] );
 		$job['files'] = array(
 			'scan_jobs'      => $scan_jobs,
 			'sj'             => 0,
@@ -1057,6 +1110,8 @@ class DadsFam_Backups_Engine {
 	private function stage_database( $job, $settings ) {
 		$db    = new DadsFam_Backups_Database();
 		$batch = max( 50, (int) $settings['db_batch'] );
+		// "Custom" keeps the batch size exactly as set; otherwise it tunes itself.
+		$tune = ! ( isset( $settings['perf_mode'] ) && 'custom' === $settings['perf_mode'] );
 		DadsFam_Backups_Filesystem::instance()->ensure_backup_dir();
 
 		if ( ! isset( $job['db']['sql_bytes'] ) ) {
@@ -1087,17 +1142,42 @@ class DadsFam_Backups_Engine {
 
 			if ( 0 === $job['db']['offset'] ) {
 				$db->write_structure( $job['sql'], $table );
+				// 2.0.0: read this table in key order where it has a usable key,
+				// starting at the configured batch size.
+				$job['db']['keys']  = $db->key_columns( $table );
+				$job['db']['bits']  = $db->bit_columns( $table );
+				$job['db']['last']  = null;
+				$job['db']['batch'] = $batch;
 			}
 
-			$written                 = $db->write_rows( $job['sql'], $table, $job['db']['offset'], $batch );
+			// A backup that was already part-way through a table when the plugin
+			// was updated has none of these and carries on exactly as it began.
+			$keys  = ( isset( $job['db']['keys'] ) && is_array( $job['db']['keys'] ) ) ? $job['db']['keys'] : array();
+			$last  = ( isset( $job['db']['last'] ) && is_array( $job['db']['last'] ) ) ? $job['db']['last'] : null;
+			$limit = isset( $job['db']['batch'] ) ? max( 50, (int) $job['db']['batch'] ) : $batch;
+
+			$bits = ( isset( $job['db']['bits'] ) && is_array( $job['db']['bits'] ) ) ? $job['db']['bits'] : array();
+
+			$res                     = $db->write_rows_fast( $job['sql'], $table, $keys, $last, $job['db']['offset'], $limit, $bits );
+			$written                 = (int) $res['rows'];
+			$job['db']['last']       = $res['last'];
 			$job['db']['offset']    += $written;
 			$job['db']['rows_done'] += $written;
 			$job['db']['sql_bytes']  = $this->real_size( $job['sql'] ); // Committed length (see real_size()).
 
-			if ( $written < $batch ) {
+			if ( $written < $limit ) {
 				// Table finished.
 				$job['db']['ti']++;
 				$job['db']['offset'] = 0;
+				unset( $job['db']['keys'], $job['db']['bits'], $job['db']['last'], $job['db']['batch'] );
+			} elseif ( $tune ) {
+				// Self-tuning: small rows are read in bigger batches (far fewer
+				// round trips), big rows in smaller ones (memory stays flat).
+				if ( (int) $res['bytes'] > 4194304 || $this->memory_tight() ) {
+					$job['db']['batch'] = max( 50, (int) floor( $limit / 2 ) );
+				} elseif ( (int) $res['bytes'] < 262144 ) {
+					$job['db']['batch'] = min( 5000, $limit * 2 );
+				}
 			}
 
 			// Persist progress every couple of seconds so a killed tick resumes
@@ -1247,9 +1327,12 @@ class DadsFam_Backups_Engine {
 	 * FILES — add files from the manifest to the archive in bounded batches.
 	 */
 	private function stage_files( $job, $settings ) {
-		$archiver   = new DadsFam_Backups_Archiver();
-		$max_files  = max( 25, (int) $settings['tick_files'] );
-		$max_bytes  = max( 1048576, (int) $settings['tick_bytes'] );
+		if ( $this->is_stream( $job ) ) {
+			return $this->stage_files_stream( $job );
+		}
+		$archiver  = new DadsFam_Backups_Archiver();
+		$max_files = max( 25, (int) $settings['tick_files'] );
+		$max_bytes = max( 1048576, (int) $settings['tick_bytes'] );
 
 		$fh = fopen( $job['files']['manifest'], 'r' );
 		if ( false === $fh ) {
@@ -1267,7 +1350,7 @@ class DadsFam_Backups_Engine {
 			$line = fgets( $fh );
 			if ( false === $line ) {
 				$job['files']['scanned'] = true; // Reached EOF.
-				$eof = true;
+				$eof                     = true;
 				break;
 			}
 			$line = trim( $line );
@@ -1278,8 +1361,8 @@ class DadsFam_Backups_Engine {
 			if ( ! is_array( $entry ) || empty( $entry['r'] ) ) {
 				continue;
 			}
-			$size = (int) @filesize( $entry['r'] );
-			$batch[] = array(
+			$size         = (int) @filesize( $entry['r'] );
+			$batch[]      = array(
 				'real'  => $entry['r'],
 				'local' => $entry['l'],
 			);
@@ -1323,7 +1406,104 @@ class DadsFam_Backups_Engine {
 			}
 		}
 
-		if ( $eof_now || empty( $batch ) ) {
+		return $this->files_progress( $job, ( $eof_now || empty( $batch ) ) );
+	}
+
+	/**
+	 * FILES, the append-only way (2.0.0): one file at a time straight onto the
+	 * end of the archive, saving the place every couple of seconds. Nothing is
+	 * ever rewritten, so there are no per-step file or size limits to respect —
+	 * only the clock.
+	 *
+	 * @param array $job Job.
+	 * @return array
+	 * @throws Exception When the archive cannot be written.
+	 */
+	private function stage_files_stream( $job ) {
+		$fh = fopen( $job['files']['manifest'], 'r' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- line-by-line read of this backup's own file list.
+		if ( false === $fh ) {
+			$job['stage'] = 'finalize';
+			return $job;
+		}
+		$zip = $this->open_stream( $job );
+		if ( null === $zip ) {
+			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the handle opened above.
+			return $job; // Another request is writing right now; it has the backup.
+		}
+		fseek( $fh, (int) $job['files']['offset'] );
+
+		$eof       = false;
+		$last_save = microtime( true );
+		$keepalive = function () {
+			return $this->hold_lock();
+		};
+
+		while ( $this->time_left() ) {
+			$line = fgets( $fh );
+			if ( false === $line ) {
+				$job['files']['scanned'] = true; // Reached EOF.
+				$eof                     = true;
+				break;
+			}
+			$line  = trim( $line );
+			$entry = ( '' !== $line ) ? json_decode( $line, true ) : null;
+			if ( is_array( $entry ) && ! empty( $entry['r'] ) && isset( $entry['l'] ) ) {
+				$size = (int) @filesize( $entry['r'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a file that vanishes mid-backup is skipped, not a warning.
+				$res  = $zip->add_path( $entry['r'], $entry['l'], $keepalive );
+				if ( -1 === $res ) {
+					// Another request took this backup over part-way through a
+					// long file. Stop here and write nothing: it decides now.
+					$zip->close();
+					fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the handle opened above.
+					$this->lock_lost = true;
+					return $job;
+				}
+				if ( 1 === $res ) {
+					++$job['files']['added'];
+				} else {
+					++$job['files']['skipped'];
+					if ( $job['files']['skipped_logged'] < 10 ) {
+						DadsFam_Backups_Logger::log(
+							sprintf(
+								/* translators: file path */
+								__( 'Backup: a file could not be read and was skipped (%s).', 'dadsfam-backups' ),
+								$entry['r']
+							),
+							'warning'
+						);
+						++$job['files']['skipped_logged'];
+					}
+				}
+				$job['files']['bytes_done'] += $size;
+			}
+			$job['files']['offset'] = ftell( $fh );
+
+			// Save the place every couple of seconds, so a step that is killed
+			// loses seconds of work and the screen keeps moving.
+			if ( microtime( true ) - $last_save > 2.0 && ! $this->lock_lost ) {
+				$job['zip'] = array_merge( $job['zip'], $zip->commit() );
+				$job        = $this->files_progress( $job, false );
+				$this->save_job( $job );
+				$last_save = microtime( true );
+			}
+		}
+
+		$job['zip'] = array_merge( $job['zip'], $zip->commit() );
+		$zip->close();
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the handle opened above.
+		return $this->files_progress( $job, $eof );
+	}
+
+	/**
+	 * Where the file stage has got to: the bar, the line under it, and the
+	 * move to the last stage once every file is in.
+	 *
+	 * @param array $job  Job.
+	 * @param bool  $done Whether the end of the file list was reached.
+	 * @return array
+	 */
+	private function files_progress( $job, $done ) {
+		if ( $done ) {
 			$job['stage']    = 'finalize';
 			$job['progress'] = 95;
 			// Reached the end of the manifest: the number of files we actually
@@ -1338,7 +1518,7 @@ class DadsFam_Backups_Engine {
 		// Guard the on-screen fraction: added can briefly overtake the total
 		// counted at scan time on a busy site, and "greater than 100%" looks
 		// broken. Show the larger of the two as the denominator.
-		$disp_total = max( (int) $job['files']['total'], (int) $job['files']['added'] );
+		$disp_total     = max( (int) $job['files']['total'], (int) $job['files']['added'] );
 		$job['message'] = sprintf(
 			/* translators: 1: files added, 2: files total, 3: data done */
 			__( 'Archiving files… %1$s / %2$s files (%3$s)', 'dadsfam-backups' ),
@@ -1346,6 +1526,115 @@ class DadsFam_Backups_Engine {
 			number_format_i18n( $disp_total ),
 			DadsFam_Backups_Filesystem::human_size( $job['files']['bytes_done'] )
 		);
+		return $job;
+	}
+
+
+	/**
+	 * Does this job use the append-only builder?
+	 *
+	 * @param array $job Job.
+	 * @return bool
+	 */
+	private function is_stream( $job ) {
+		return isset( $job['zip']['mode'] ) && 'stream' === $job['zip']['mode'];
+	}
+
+	/**
+	 * Which builder a new backup should use.
+	 *
+	 * Append-only wherever the server can do it, unless it has been switched
+	 * off in Settings or failed its own check on this server with this version.
+	 *
+	 * @since 2.0.0
+	 *
+	 * @return string stream|classic
+	 */
+	public static function zip_mode() {
+		$settings = dadsfam_backups_get_settings();
+		$want     = empty( $settings['engine_classic'] ) && DadsFam_Backups_Stream_Zip::available();
+		if ( $want ) {
+			$off = get_option( 'dadsfam_backups_stream_off', array() );
+			if ( is_array( $off ) && isset( $off['version'] ) && DADSFAM_BACKUPS_VERSION === $off['version'] ) {
+				$want = false;
+			}
+		}
+		/**
+		 * Filter whether new backups use the append-only archive builder.
+		 *
+		 * @since 2.0.0
+		 *
+		 * @param bool $want True for the append-only builder, false for ZipArchive.
+		 */
+		return apply_filters( 'dadsfam_backups_stream_archiver', $want ) ? 'stream' : 'classic';
+	}
+
+	/**
+	 * Open this job's archive for appending, at the last saved point.
+	 *
+	 * @param array $job Job.
+	 * @return DadsFam_Backups_Stream_Zip|null Null when another request holds it.
+	 * @throws Exception When it cannot be opened.
+	 */
+	private function open_stream( $job ) {
+		$zip = new DadsFam_Backups_Stream_Zip();
+		$cd  = DadsFam_Backups_Stream_Zip::sidecar_path( DadsFam_Backups_Filesystem::instance()->tmp_dir(), $job['id'] );
+		if ( $zip->open( $job['archive'], $cd, $job['zip'] ) ) {
+			return $zip;
+		}
+		if ( 'busy' === $zip->why() ) {
+			return null;
+		}
+		if ( 'short' === $zip->why() ) {
+			throw new Exception( esc_html__( 'Part of this backup was removed from the server while it was being made. Please run it again.', 'dadsfam-backups' ) );
+		}
+		throw new Exception( esc_html__( 'Could not write to the backup archive — the disk may be full or the backups folder is not writable.', 'dadsfam-backups' ) );
+	}
+
+	/**
+	 * The append-only archive did not pass its check: throw it away and build
+	 * this backup again the classic way, from the file list and database dump
+	 * that are still here. This server then stays on the classic builder until
+	 * the plugin is next updated.
+	 *
+	 * @param array  $job Job.
+	 * @param string $why Short reason, for the log.
+	 * @return array
+	 */
+	private function stream_fallback( $job, $why ) {
+		wp_delete_file( $job['archive'] );
+		$this->drop_sidecar( $job );
+		update_option(
+			'dadsfam_backups_stream_off',
+			array(
+				'time'    => time(),
+				'version' => DADSFAM_BACKUPS_VERSION,
+				'why'     => (string) $why,
+			),
+			false
+		);
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: %s: short technical reason */
+				__( 'The fast archive builder did not pass its own check on this server (%s), so this backup is being built again the classic way. Nothing is lost, and later backups use the classic builder too.', 'dadsfam-backups' ),
+				$why
+			),
+			'warning'
+		);
+		$job['zip'] = array( 'mode' => 'classic' );
+		$job['fin'] = array();
+		if ( ! empty( $job['files']['scan_jobs'] ) ) {
+			$job['files']['offset']         = 0;
+			$job['files']['added']          = 0;
+			$job['files']['bytes_done']     = 0;
+			$job['files']['skipped']        = 0;
+			$job['files']['skipped_logged'] = 0;
+			$job['stage']                   = 'files';
+			$job['progress']                = 50;
+		} else {
+			$job['stage'] = 'finalize';
+		}
+		$job['message'] = __( 'Building the archive again the classic way…', 'dadsfam-backups' );
 		return $job;
 	}
 
@@ -1393,7 +1682,32 @@ class DadsFam_Backups_Engine {
 					$this->assert_dump_complete( $job );
 					$say( __( 'Finalising archive — folding the database in…', 'dadsfam-backups' ), 96 );
 					DadsFam_Backups_Logger::log( __( 'Finalising: folding the database into the archive…', 'dadsfam-backups' ), 'info' );
-					$archiver->add_file( $job['archive'], $job['sql'], 'database/db.sql' );
+					if ( $this->is_stream( $job ) ) {
+						$zip = $this->open_stream( $job );
+						if ( null === $zip ) {
+							return $job; // Another request is writing right now.
+						}
+						$res = $zip->add_path(
+							$job['sql'],
+							'database/db.sql',
+							function () {
+								return $this->hold_lock();
+							}
+						);
+						if ( -1 === $res ) {
+							$zip->close();
+							$this->lock_lost = true;
+							return $job;
+						}
+						if ( 1 !== $res ) {
+							$zip->close();
+							throw new Exception( esc_html__( 'The database file could not be added to the backup.', 'dadsfam-backups' ) );
+						}
+						$job['zip'] = array_merge( $job['zip'], $zip->commit() );
+						$zip->close();
+					} else {
+						$archiver->add_file( $job['archive'], $job['sql'], 'database/db.sql' );
+					}
 				}
 				$job['fin']['step'] = 'meta';
 				return $job;
@@ -1427,7 +1741,21 @@ class DadsFam_Backups_Engine {
 				if ( ! empty( $job['extra'] ) && is_array( $job['extra'] ) ) {
 					$meta += $job['extra'];
 				}
-				$archiver->add_string( $job['archive'], 'dadsfam-backup.json', wp_json_encode( $meta ) );
+				if ( $this->is_stream( $job ) ) {
+					$zip = $this->open_stream( $job );
+					if ( null === $zip ) {
+						return $job; // Another request is writing right now.
+					}
+					$zip->add_data( 'dadsfam-backup.json', wp_json_encode( $meta ) );
+					// The saved point stays where it was before this file: if the
+					// request dies before the job is saved, this step runs again
+					// from there. Only the count moves on, for the check below.
+					$zip_now               = $zip->state();
+					$job['zip']['entries'] = (int) $zip_now['n'];
+					$zip->finish();
+				} else {
+					$archiver->add_string( $job['archive'], 'dadsfam-backup.json', wp_json_encode( $meta ) );
+				}
 				$job['fin']['meta'] = $meta;
 				$job['fin']['step'] = 'verify';
 				return $job;
@@ -1439,9 +1767,16 @@ class DadsFam_Backups_Engine {
 				// what we expect. Never present a corrupt or truncated backup
 				// as successful.
 				if ( class_exists( 'ZipArchive' ) ) {
+					$stream = $this->is_stream( $job );
 					$verify = new ZipArchive();
-					$vok    = $verify->open( $job['archive'] );
+					// An archive this plugin wrote byte by byte is held to the
+					// strictest check the zip library has, with the same library
+					// every restore reads it with.
+					$vok = $stream ? $verify->open( $job['archive'], ZipArchive::CHECKCONS ) : $verify->open( $job['archive'] );
 					if ( true !== $vok ) {
+						if ( $stream ) {
+							return $this->stream_fallback( $job, 'open ' . (string) $vok );
+						}
 						@unlink( $job['archive'] );
 						throw new Exception( __( 'The finished backup could not be opened for verification — it may be corrupted. Please try again.', 'dadsfam-backups' ) );
 					}
@@ -1449,6 +1784,9 @@ class DadsFam_Backups_Engine {
 					$has_meta  = false !== $verify->locateName( 'dadsfam-backup.json' );
 					$has_db    = empty( $job['components']['database'] ) || false !== $verify->locateName( 'database/db.sql' );
 					$verify->close();
+					if ( $stream && ( ! isset( $job['zip']['entries'] ) || (int) $job['zip']['entries'] !== (int) $num_files || ! $has_meta || ! $has_db ) ) {
+						return $this->stream_fallback( $job, 'count ' . (int) $num_files );
+					}
 					if ( $num_files < 1 || ! $has_meta || ! $has_db ) {
 						@unlink( $job['archive'] );
 						throw new Exception( __( 'The finished backup failed its integrity check (expected contents were missing). Please try again.', 'dadsfam-backups' ) );
@@ -1614,6 +1952,7 @@ class DadsFam_Backups_Engine {
 				if ( isset( $job['files']['manifest'] ) ) {
 					@unlink( $job['files']['manifest'] );
 				}
+				$this->drop_sidecar( $job );
 
 				$is_safety = ( isset( $job['type'] ) && DadsFam_Backups_Safety::TYPE === $job['type'] );
 
@@ -1747,6 +2086,7 @@ class DadsFam_Backups_Engine {
 			if ( isset( $job['files']['manifest'] ) ) {
 				@unlink( $job['files']['manifest'] );
 			}
+			$this->drop_sidecar( $job );
 			DadsFam_Backups_Logger::log( __( 'Backup cancelled by user.', 'dadsfam-backups' ), 'warning' );
 		}
 		delete_option( DADSFAM_BACKUPS_OPT_JOB );
@@ -1754,7 +2094,33 @@ class DadsFam_Backups_Engine {
 		// the lock gone at its next check and stops without saving, so the
 		// cancelled job cannot come back.
 		delete_option( self::LOCK );
+		delete_option( self::START_LOCK );
 		delete_option( 'dadsfam_backups_hb_lock' );
+	}
+
+	/**
+	 * Is this request using more than 60% of the memory it is allowed?
+	 *
+	 * @return bool
+	 */
+	private function memory_tight() {
+		$limit = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+		return $limit > 0 && memory_get_usage() > ( 0.6 * $limit );
+	}
+
+	/**
+	 * Remove the append-only builder's index file for a job, if it has one.
+	 *
+	 * @param array $job Job.
+	 */
+	private function drop_sidecar( $job ) {
+		if ( empty( $job['id'] ) ) {
+			return;
+		}
+		$path = DadsFam_Backups_Stream_Zip::sidecar_path( DadsFam_Backups_Filesystem::instance()->tmp_dir(), $job['id'] );
+		if ( file_exists( $path ) ) {
+			wp_delete_file( $path );
+		}
 	}
 
 	/**

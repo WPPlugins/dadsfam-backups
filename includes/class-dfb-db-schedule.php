@@ -166,6 +166,11 @@ class DadsFam_Backups_DB_Schedule {
 		}
 		$result = $engine->start( 'scheduled', array( 'database' => true ), array( 'schedule' => 'database' ) );
 		if ( is_wp_error( $result ) ) {
+			if ( 'dadsfam_backups_busy' === $result->get_error_code() ) {
+				// Another backup began in the same instant; it includes the database.
+				DadsFam_Backups_Logger::log( __( 'Extra database backup skipped — another backup was already running.', 'dadsfam-backups' ), 'info' );
+				return;
+			}
 			DadsFam_Backups_Logger::log( __( 'Extra database backup could not start: ', 'dadsfam-backups' ) . $result->get_error_message(), 'error' );
 			return;
 		}

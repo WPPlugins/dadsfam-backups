@@ -278,6 +278,9 @@ class DadsFam_Backups_Operations {
 			},
 			'admin_bar'           => static fn( $v ) => $v ? 1 : 0,
 			'email_weekly'        => static fn( $v ) => $v ? 1 : 0,
+			// 2.0.0.
+			'perf_mode'           => static fn( $v ) => in_array( $v, array( 'auto', 'gentle', 'custom' ), true ) ? $v : 'auto',
+			'engine_classic'      => static fn( $v ) => $v ? 1 : 0,
 		);
 	}
 
@@ -1000,7 +1003,7 @@ class DadsFam_Backups_Operations {
 					'dadsfam_backups_not_connected',
 					sprintf(
 						/* translators: %s: destination label */
-						__( '%s is not connected yet, so switching it on would send backups nowhere. Connect it on the Off-site tab first.', 'dadsfam-backups' ),
+						__( '%s is not connected yet, so switching it on would send backups nowhere. Connect it on the Off-site screen first.', 'dadsfam-backups' ),
 						isset( $drivers[ $key ]['label'] ) ? $drivers[ $key ]['label'] : $key
 					),
 					array( 'status' => 400 )

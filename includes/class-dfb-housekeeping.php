@@ -151,6 +151,19 @@ class DadsFam_Backups_Housekeeping {
 				$kind = 'other';
 				$id   = '';
 
+				// Part of the furniture, never a leftover: the folder's own
+				// guard file, and the lock that keeps a restore to one step at
+				// a time (removing it mid-restore would let two steps run at once).
+				if ( 'index.php' === $name || ( class_exists( 'DadsFam_Backups_Restore' ) && DadsFam_Backups_Restore::LOCK_FILE === $name ) ) {
+					continue;
+				}
+				// A restore's own record belongs to it while it runs, and for
+				// the hour afterwards in which the browser may still ask how it ended.
+				if ( class_exists( 'DadsFam_Backups_Restore' ) && DadsFam_Backups_Restore::STATE_FILE === $name
+					&& ( DadsFam_Backups_Restore::instance()->is_running() || ( $now - (int) @filemtime( $path ) ) < HOUR_IN_SECONDS ) ) {
+					continue;
+				}
+
 				if ( preg_match( '/^(.+)\.(sql|manifest)$/', $name, $m ) ) {
 					$kind = 'working';
 					$id   = $m[1];

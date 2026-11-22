@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore and free off-site copies to Google Drive or OneDrive.
- * Version:           1.15.8
+ * Version:           2.0.0
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '1.15.8' );
+define( 'DADSFAM_BACKUPS_VERSION', '2.0.0' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );
@@ -36,6 +36,7 @@ define( 'DADSFAM_BACKUPS_OPT_JOB', 'dadsfam_backups_active_job' );
 define( 'DADSFAM_BACKUPS_OPT_INDEX', 'dadsfam_backups_index' );
 define( 'DADSFAM_BACKUPS_OPT_DLTOKENS', 'dadsfam_backups_dl_tokens' );
 define( 'DADSFAM_BACKUPS_OPT_OFFSITE', 'dadsfam_backups_offsite' );
+define( 'DADSFAM_BACKUPS_OPT_LIVE', 'dadsfam_backups_live' );
 
 // Off-site cron hooks.
 define( 'DADSFAM_BACKUPS_CRON_OFFSITE', 'dadsfam_backups_offsite_upload' );
@@ -61,6 +62,7 @@ require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-filesystem.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-housekeeping.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-database.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-archiver.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dadsfam-backups-stream-zip.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-import.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-engine.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-restore.php';
@@ -73,6 +75,7 @@ require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-rest.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-history.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-operations.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-abilities.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dadsfam-backups-status.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-admin.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-destination-cloud.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-destination-gdrive.php';
@@ -106,7 +109,7 @@ require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-retention.php';
  */
 function dadsfam_backups_default_settings() {
 	return array(
-		'components'        => array(
+		'components'          => array(
 			'database' => 1,
 			'plugins'  => 1,
 			'themes'   => 1,
@@ -114,27 +117,30 @@ function dadsfam_backups_default_settings() {
 			'content'  => 1, // Other wp-content (mu-plugins, languages, dropins, custom dirs).
 			'core'     => 0, // WordPress core + root files (wp-admin, wp-includes) — off by default.
 		),
-		'schedule_enabled'  => 0,
-		'schedule_freq'     => 'weekly', // daily | weekly | monthly.
-		'schedule_time'     => '03:00',  // 24h HH:MM in site timezone.
-		'retention'         => 5,        // keep last N backups (0 = unlimited).
-		'exclusions'        => "node_modules\n.git\n*.log\ncache\nwp-content/cache", // one pattern per line.
-		'email_enabled'     => 0,
-		'email_to'          => get_option( 'admin_email' ),
-		'email_on'          => 'fail', // all | fail.
+		'schedule_enabled'    => 0,
+		'schedule_freq'       => 'weekly', // daily | weekly | monthly.
+		'schedule_time'       => '03:00',  // 24h HH:MM in site timezone.
+		'retention'           => 5,        // keep last N backups (0 = unlimited).
+		'exclusions'          => "node_modules\n.git\n*.log\ncache\nwp-content/cache", // one pattern per line.
+		'email_enabled'       => 0,
+		'email_to'            => get_option( 'admin_email' ),
+		'email_on'            => 'fail', // all | fail.
 		'email_download_link' => 1,      // include a secure download link in success emails.
-		'dl_link_hours'     => 24,       // link lifetime in hours.
-		'dl_link_single_use' => 0,       // consume the link after one full download.
-		'tick_seconds'      => 15,      // max seconds of work per AJAX tick.
-		'tick_files'        => 250,     // max files added per tick.
-		'tick_bytes'        => 26214400, // ~25MB per tick.
-		'db_batch'          => 200,     // rows per DB read batch.
+		'dl_link_hours'       => 24,       // link lifetime in hours.
+		'dl_link_single_use'  => 0,       // consume the link after one full download.
+		'tick_seconds'        => 15,      // max seconds of work per AJAX tick.
+		'tick_files'          => 250,     // max files added per tick.
+		'tick_bytes'          => 26214400, // ~25MB per tick.
+		'db_batch'            => 200,     // rows per DB read batch.
 		// 1.14.0.
 		'schedule_db_enabled' => 0,       // extra database-only backups on their own schedule.
-		'schedule_db_freq'  => 'daily',   // daily | weekly.
-		'schedule_db_time'  => '12:00',   // 24h HH:MM in site timezone.
-		'admin_bar'         => 1,         // status dot in the admin bar (upgrades start with it off).
-		'email_weekly'      => 0,         // weekly "all good / needs attention" email.
+		'schedule_db_freq'    => 'daily',   // daily | weekly.
+		'schedule_db_time'    => '12:00',   // 24h HH:MM in site timezone.
+		'admin_bar'           => 1,         // status dot in the admin bar (upgrades start with it off).
+		'email_weekly'        => 0,         // weekly "all good / needs attention" email.
+		// 2.0.0.
+		'perf_mode'           => 'auto',    // auto | gentle | custom — how hard a backup works the server.
+		'engine_classic'      => 0,         // 1 = build archives with ZipArchive instead of the append-only writer.
 	);
 }
 
@@ -375,6 +381,7 @@ function dadsfam_backups_boot() {
 	}
 
 	if ( is_admin() ) {
+		DadsFam_Backups_Status::init();
 		DadsFam_Backups_Admin::instance();
 		DadsFam_Backups_Offsite_Admin::instance();
 		DadsFam_Backups_Support::instance();
@@ -392,18 +399,120 @@ function dadsfam_backups_boot() {
 add_action( 'plugins_loaded', 'dadsfam_backups_boot' );
 
 /**
+ * Is anything going on that a page view might need to move along — a backup
+ * being made, or one waiting to go off-site?
+ *
+ * Until 2.0.0 every page view on the site asked the database that question
+ * four times (seven with the Pro add-on). The answer is now kept in one small
+ * setting that WordPress loads with every page anyway, so a site with nothing
+ * going on does not ask at all. A site that has never recorded the answer
+ * counts as busy, which is simply how it always behaved.
+ *
+ * @since 2.0.0
+ *
+ * @return bool
+ */
+function dadsfam_backups_live() {
+	return '0' !== (string) get_option( DADSFAM_BACKUPS_OPT_LIVE, '1' );
+}
+
+/**
+ * Record that there is work in hand. Called straight after a backup's record
+ * or an upload-queue entry has been written.
+ *
+ * Always writes a new value, read back past anything this request remembers:
+ * that is what lets dadsfam_backups_settle() tell "nothing has happened since
+ * I looked" from "something has just started".
+ *
+ * @since 2.0.0
+ */
+function dadsfam_backups_wake() {
+	if ( class_exists( 'DadsFam_Backups_Mutex' ) ) {
+		DadsFam_Backups_Mutex::forget( DADSFAM_BACKUPS_OPT_LIVE );
+	}
+	update_option( DADSFAM_BACKUPS_OPT_LIVE, sprintf( '%.6F', microtime( true ) ), true );
+}
+
+/**
+ * Record that there is nothing in hand — but only if that is what the
+ * database says right now, and only if nothing has been started since this
+ * request first looked.
+ *
+ * @since 2.0.0
+ */
+function dadsfam_backups_settle() {
+	global $wpdb;
+	if ( ! class_exists( 'DadsFam_Backups_Mutex' ) ) {
+		return;
+	}
+	$seen = get_option( DADSFAM_BACKUPS_OPT_LIVE, null );
+	if ( '0' === $seen ) {
+		return;
+	}
+
+	// An unfinished backup, however long ago it last moved, is work in hand.
+	$job = DadsFam_Backups_Mutex::fresh_option( DADSFAM_BACKUPS_OPT_JOB, false );
+	if ( is_array( $job ) && ! empty( $job['id'] ) && ! in_array( isset( $job['stage'] ) ? $job['stage'] : '', array( 'complete', 'error' ), true ) ) {
+		return;
+	}
+	// So is a backup waiting to go off-site.
+	$queue = DadsFam_Backups_Mutex::fresh_option( 'dadsfam_backups_offsite_queue', array() );
+	if ( is_array( $queue ) && ! empty( $queue ) ) {
+		return;
+	}
+	/**
+	 * Filter whether something outside this plugin still needs page views to
+	 * be watched (return true to keep the per-page checks switched on).
+	 *
+	 * @since 2.0.0
+	 *
+	 * @param bool $busy Default false.
+	 */
+	if ( apply_filters( 'dadsfam_backups_live_work', false ) ) {
+		return;
+	}
+
+	// Written straight to the table so that it can be conditional: "set to
+	// idle only if it still holds what I saw". A backup that started a moment
+	// ago has changed the value, and is left alone.
+	if ( null === $seen ) {
+		$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'yes')", DADSFAM_BACKUPS_OPT_LIVE ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- an insert that must not overwrite a value written a moment ago by another request; add_option() cannot promise that. The cache is brought into line just below.
+	} else {
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = '0' WHERE option_name = %s AND option_value = %s", DADSFAM_BACKUPS_OPT_LIVE, (string) $seen ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a compare-and-set, which update_option() cannot do. The cache is brought into line just below.
+	}
+	// Whatever the table holds now — idle, or the mark of something that
+	// started in that instant — is what this site should remember.
+	$now = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", DADSFAM_BACKUPS_OPT_LIVE ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- reads back the row written above so the cache can be set to exactly that.
+	DadsFam_Backups_Mutex::remember( DADSFAM_BACKUPS_OPT_LIVE, $now );
+}
+
+/**
  * Keep a running backup moving on ANY page view (front-end or admin), even
  * with the dashboard closed or the browser throttling background tabs — the
- * heartbeat notices a stalled job and advances it one tick. Cheap when idle:
- * a single cached get_option.
+ * heartbeat notices a stalled job and advances it one tick. When nothing is
+ * going on it costs nothing: no database query at all (2.0.0).
  */
 function dadsfam_backups_heartbeat_shutdown() {
 	if ( ! class_exists( 'DadsFam_Backups_Engine' ) ) {
 		return;
 	}
+	// An ordinary page view takes the marker's word that nothing is going on.
+	// A background request (cron, WP-CLI) always looks for real, and raises
+	// the marker again if it ever finds a backup the marker had missed.
+	$live = dadsfam_backups_live();
+	if ( ! $live && ! wp_doing_cron() && ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+		return;
+	}
 	$job = get_option( DADSFAM_BACKUPS_OPT_JOB, false );
 	if ( is_array( $job ) && ! empty( $job['id'] ) ) {
+		if ( ! $live && ! in_array( isset( $job['stage'] ) ? $job['stage'] : '', array( 'complete', 'error' ), true ) ) {
+			dadsfam_backups_wake();
+			$live = true;
+		}
 		DadsFam_Backups_Engine::instance()->heartbeat();
+	}
+	if ( $live ) {
+		dadsfam_backups_settle();
 	}
 }
 add_action( 'shutdown', 'dadsfam_backups_heartbeat_shutdown', 99 );

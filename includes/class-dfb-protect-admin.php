@@ -159,7 +159,7 @@ class DadsFam_Backups_Protect_Admin {
 		?>
 		<div class="dfb-card dfb-safety-card">
 			<div class="dfb-card-head">
-				<h2><?php esc_html_e( 'Safety copies', 'dadsfam-backups' ); ?></h2>
+				<h2><span class="dashicons dashicons-shield-alt" aria-hidden="true"></span> <?php esc_html_e( 'Safety copies', 'dadsfam-backups' ); ?></h2>
 			</div>
 			<p class="dfb-muted"><?php esc_html_e( 'Taken automatically just before a restore, so the restore can be undone. The newest two are kept; they are not uploaded off-site and do not count towards "keep this many backups".', 'dadsfam-backups' ); ?></p>
 			<table class="dfb-table dfb-table-compact">
@@ -323,7 +323,7 @@ class DadsFam_Backups_Protect_Admin {
 		$s = dadsfam_backups_get_settings();
 		?>
 		<div class="dfb-card">
-			<h2><?php esc_html_e( 'Extra database backups', 'dadsfam-backups' ); ?></h2>
+			<h2><span class="dashicons dashicons-database" aria-hidden="true"></span> <?php esc_html_e( 'Extra database backups', 'dadsfam-backups' ); ?></h2>
 			<p class="dfb-muted"><?php esc_html_e( 'Shops and busy sites change their database all day — orders, customers, comments — while their files hardly change. Back up just the database more often, in between your full backups. It is quick and small.', 'dadsfam-backups' ); ?></p>
 
 			<div class="dfb-field dfb-field-toggle">
@@ -361,7 +361,7 @@ class DadsFam_Backups_Protect_Admin {
 				?>
 			</div>
 
-			<div class="dfb-actions">
+			<div class="dfb-actions dfb-proxy">
 				<button type="button" class="dfb-btn dfb-btn-primary dfb-save-settings"><?php esc_html_e( 'Save', 'dadsfam-backups' ); ?></button>
 				<span class="dfb-save-status" aria-live="polite"></span>
 			</div>
@@ -382,7 +382,7 @@ class DadsFam_Backups_Protect_Admin {
 		$status  = isset( $privacy['status'] ) ? $privacy['status'] : '';
 		?>
 		<div class="dfb-card" id="dfb-reminders">
-			<h2><?php esc_html_e( 'Reminders and privacy', 'dadsfam-backups' ); ?></h2>
+			<h2><span class="dashicons dashicons-shield" aria-hidden="true"></span> <?php esc_html_e( 'Reminders and privacy', 'dadsfam-backups' ); ?></h2>
 
 			<div class="dfb-field dfb-field-toggle">
 				<label class="dfb-switch">

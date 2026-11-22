@@ -235,6 +235,30 @@ class DadsFam_Backups_Console {
 	}
 
 	/**
+	 * The backup being made, shaped for the progress bar.
+	 *
+	 * A step of a large backup can run for many seconds, and the page hears
+	 * nothing from that step until it ends. The engine records where it has
+	 * got to every two seconds, though — this hands that to the page, so the
+	 * bar and the line above it keep moving with the console (2.0.0).
+	 *
+	 * @since 2.0.0
+	 *
+	 * @return array|null
+	 */
+	private function backup_bar() {
+		$job = get_option( DADSFAM_BACKUPS_OPT_JOB, false );
+		if ( ! is_array( $job ) || empty( $job['id'] ) || in_array( isset( $job['stage'] ) ? $job['stage'] : '', array( 'complete', 'error' ), true ) ) {
+			return null;
+		}
+		return array(
+			'id'       => (string) $job['id'],
+			'progress' => isset( $job['progress'] ) ? (int) $job['progress'] : 0,
+			'message'  => wp_strip_all_tags( isset( $job['message'] ) ? (string) $job['message'] : '' ),
+		);
+	}
+
+	/**
 	 * AJAX: hand the console its current contents.
 	 *
 	 * @return void
@@ -258,6 +282,7 @@ class DadsFam_Backups_Console {
 				'active' => (bool) $live['active'],
 				'lines'  => array_merge( $this->history(), $live['lines'] ),
 				'upload' => $this->upload_bar(),
+				'backup' => $this->backup_bar(),
 			)
 		);
 

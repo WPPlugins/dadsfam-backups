@@ -15,6 +15,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 class DadsFam_Backups_Filesystem {
 
 	/**
+	 * The reconciled list of backups, remembered briefly (see list_backups()).
+	 *
+	 * @var array|null
+	 */
+	private $list_cache = null;
+
+	/**
+	 * When that list was built.
+	 *
+	 * @var float
+	 */
+	private $list_time = 0.0;
+
+	/**
 	 * Singleton instance.
 	 *
 	 * @var DadsFam_Backups_Filesystem
@@ -84,10 +98,12 @@ class DadsFam_Backups_Filesystem {
 			@file_put_contents( $htaccess, $rules );
 		}
 
-		// Silence directory listing.
-		$index = $this->dir . '/index.php';
-		if ( ! file_exists( $index ) ) {
-			@file_put_contents( $index, "<?php // Silence is golden." );
+		// Silence directory listing, in the working folder too.
+		foreach ( array( $this->dir, $this->tmp_dir() ) as $folder ) {
+			$index = $folder . '/index.php';
+			if ( ! file_exists( $index ) ) {
+				@file_put_contents( $index, "<?php // Silence is golden." );
+			}
 		}
 
 		// Web.config for IIS/NGINX-fronted Windows hosts.
@@ -219,6 +235,7 @@ class DadsFam_Backups_Filesystem {
 		}
 		$index[ $id ] = $meta;
 		update_option( DADSFAM_BACKUPS_OPT_INDEX, $index, false );
+		$this->forget_list();
 	}
 
 	/**
@@ -232,6 +249,14 @@ class DadsFam_Backups_Filesystem {
 	 * @return array
 	 */
 	public function list_backups( $include_safety = false ) {
+		// 2.0.0: one screen asks for this list a dozen times, and every ask
+		// used to walk the backups folder and read every backup's details
+		// again. The answer is now kept for two seconds and dropped the moment
+		// a backup is added, changed or removed.
+		if ( null !== $this->list_cache && ( microtime( true ) - $this->list_time ) < 2.0 ) {
+			return $include_safety ? $this->list_cache : $this->without_safety( $this->list_cache );
+		}
+
 		$index = get_option( DADSFAM_BACKUPS_OPT_INDEX, array() );
 		if ( ! is_array( $index ) ) {
 			$index = array();
@@ -275,15 +300,36 @@ class DadsFam_Backups_Filesystem {
 				return $bt <=> $at;
 			}
 		);
-		if ( ! $include_safety ) {
-			$reconciled = array_filter(
-				$reconciled,
-				static function ( $m ) {
-					return ! ( isset( $m['type'] ) && 'safety' === $m['type'] );
-				}
-			);
-		}
-		return $reconciled;
+		$this->list_cache = $reconciled;
+		$this->list_time  = microtime( true );
+
+		return $include_safety ? $reconciled : $this->without_safety( $reconciled );
+	}
+
+	/**
+	 * A list of backups without the safety copies made before a restore.
+	 *
+	 * @since 2.0.0
+	 *
+	 * @param array $backups Backups keyed by id.
+	 * @return array
+	 */
+	private function without_safety( $backups ) {
+		return array_filter(
+			$backups,
+			static function ( $m ) {
+				return ! ( isset( $m['type'] ) && 'safety' === $m['type'] );
+			}
+		);
+	}
+
+	/**
+	 * Drop the remembered list of backups (something was added, changed or removed).
+	 *
+	 * @since 2.0.0
+	 */
+	public function forget_list() {
+		$this->list_cache = null;
 	}
 
 	/**
@@ -415,8 +461,8 @@ class DadsFam_Backups_Filesystem {
 		// Checksum check (recorded from v1.1.0 onwards).
 		$meta = $this->get_meta( $id );
 		if ( ! empty( $meta['checksum'] ) ) {
-			$hash  = (string) @hash_file( 'sha256', $path );
-			$match = ( '' !== $hash && hash_equals( (string) $meta['checksum'], $hash ) );
+			$hash     = (string) @hash_file( 'sha256', $path );
+			$match    = ( '' !== $hash && hash_equals( (string) $meta['checksum'], $hash ) );
 			$checks[] = array(
 				'label' => __( 'Checksum (SHA-256)', 'dadsfam-backups' ),
 				'pass'  => $match,
@@ -452,6 +498,7 @@ class DadsFam_Backups_Filesystem {
 	 * @return bool
 	 */
 	public function delete_backup( $id ) {
+		$this->forget_list();
 		$id      = $this->sanitize_id( $id );
 		$archive = $this->archive_path( $id );
 		$json    = $this->dir . '/' . $id . '.json';

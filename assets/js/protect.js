@@ -12,6 +12,23 @@
 	var BASE = window.DadsFamBackups || {};
 	var CFG = window.DadsFamBackupsProtect || {};
 	var T = CFG.i18n || {};
+
+	// Questions and messages belong to the page (2.0.0), with the browser's
+	// own as the fallback if the interface layer is not there.
+	function sure(msg, yes, opts) {
+		if (window.DFBUI && window.DFBUI.confirm) {
+			window.DFBUI.confirm(msg, yes, opts);
+		} else if (window.confirm(msg)) {
+			yes();
+		}
+	}
+	function say(msg, opts) {
+		if (window.DFBUI && window.DFBUI.alert) {
+			window.DFBUI.alert(msg, opts);
+		} else {
+			window.alert(msg);
+		}
+	}
 	var POLL_MS = 1200;
 
 	var state = { id: '', undo: false, previewTimer: null, previewXhr: null };
@@ -202,10 +219,10 @@
 					var on = !!(res.data && res.data.pinned);
 					$b.toggleClass('is-pinned', on).attr('aria-pressed', on ? 'true' : 'false').attr('title', on ? T.unpin : T.pin);
 				} else {
-					window.alert(msgOf(res));
+					say(msgOf(res));
 				}
 			})
-			.fail(function () { window.alert(T.genericError); })
+			.fail(function () { say(T.genericError); })
 			.always(function () { $b.prop('disabled', false); });
 	}
 
@@ -240,13 +257,13 @@
 						$b.attr('data-note', n);
 						closeEditor($row);
 					} else {
-						window.alert(msgOf(res));
+						say(msgOf(res));
 						$ed.find('button, input').prop('disabled', false);
 						$ed.find('.dfb-note-save').text(T.noteAdd);
 					}
 				})
 				.fail(function () {
-					window.alert(T.genericError);
+					say(T.genericError);
 					$ed.find('button, input').prop('disabled', false);
 					$ed.find('.dfb-note-save').text(T.noteAdd);
 				});

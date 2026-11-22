@@ -43,6 +43,61 @@ class DadsFam_Backups_Admin {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 		add_filter( 'plugin_action_links_' . DADSFAM_BACKUPS_BASENAME, array( $this, 'action_links' ) );
 		add_action( 'wp_dashboard_setup', array( $this, 'dashboard_widget' ) );
+		add_filter( 'admin_body_class', array( $this, 'body_class' ) );
+		add_action( 'admin_head', array( $this, 'preload_fonts' ), 1 );
+	}
+
+	/**
+	 * Ask the browser for the two fonts the screens are set in straight away,
+	 * so the text does not change shape a moment after the page appears.
+	 *
+	 * Both files are inside the plugin; nothing is fetched from another site.
+	 *
+	 * @since 2.0.0
+	 */
+	public function preload_fonts() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || empty( $this->hook ) || $screen->id !== $this->hook ) {
+			return;
+		}
+		foreach ( array( 'manrope-latin-wght-normal.woff2', 'sora-latin-wght-normal.woff2' ) as $file ) {
+			printf(
+				'<link rel="preload" href="%s" as="font" type="font/woff2" crossorigin />' . "\n",
+				esc_url( DADSFAM_BACKUPS_URL . 'assets/fonts/' . $file )
+			);
+		}
+	}
+
+	/**
+	 * The look this person chose for the plugin's screens.
+	 *
+	 * Kept per person, so one administrator switching to the light look does
+	 * not change it for anyone else.
+	 *
+	 * @since 2.0.0
+	 *
+	 * @return string midnight | daylight
+	 */
+	public static function theme() {
+		$saved = get_user_meta( get_current_user_id(), 'dadsfam_backups_theme', true );
+		return 'daylight' === $saved ? 'daylight' : 'midnight';
+	}
+
+	/**
+	 * Mark the plugin's own screen on the page body, so the new look can
+	 * colour the whole canvas and not only the box the screen sits in.
+	 *
+	 * @since 2.0.0
+	 *
+	 * @param string $classes Space-separated body classes.
+	 * @return string
+	 */
+	public function body_class( $classes ) {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || empty( $this->hook ) || $screen->id !== $this->hook ) {
+			return $classes;
+		}
+		return trim( (string) $classes . ' dfb-screen dfb-theme-' . self::theme() );
 	}
 
 	/**
@@ -193,7 +248,7 @@ class DadsFam_Backups_Admin {
 			if ( ! empty( $offsite['failed'] ) && empty( $offsite['uploaded'] ) ) {
 				$lines[] = sprintf(
 					/* translators: %s: human time diff */
-					__( 'Off-site: the last upload failed %s ago — the Logs tab says why.', 'dadsfam-backups' ),
+					__( 'Off-site: the last upload failed %s ago — Help & tools → Activity says why.', 'dadsfam-backups' ),
 					human_time_diff( (int) $offsite['last_upload'], time() )
 				);
 			} else {
@@ -269,8 +324,41 @@ class DadsFam_Backups_Admin {
 			return;
 		}
 
+		// Before the toolbar is drawn: if the record of the newest backup has
+		// gone missing while the backups are still here, put it back.
+		if ( class_exists( 'DadsFam_Backups_Health' ) ) {
+			DadsFam_Backups_Health::remember_newest();
+		}
+
 		wp_enqueue_style( 'dadsfam-backups-admin', DADSFAM_BACKUPS_URL . 'assets/css/admin.css', array(), DADSFAM_BACKUPS_VERSION );
-		wp_enqueue_script( 'dadsfam-backups-admin', DADSFAM_BACKUPS_URL . 'assets/js/admin.js', array( 'jquery' ), DADSFAM_BACKUPS_VERSION, true );
+		// 2.0.0: the shared interface layer (dialogs, toasts, the one Save bar,
+		// live status). The page script builds on it, so it loads first.
+		wp_enqueue_script( 'dadsfam-backups-ui', DADSFAM_BACKUPS_URL . 'assets/js/ui.js', array( 'jquery' ), DADSFAM_BACKUPS_VERSION, true );
+		wp_enqueue_script( 'dadsfam-backups-admin', DADSFAM_BACKUPS_URL . 'assets/js/admin.js', array( 'jquery', 'dadsfam-backups-ui' ), DADSFAM_BACKUPS_VERSION, true );
+		wp_localize_script(
+			'dadsfam-backups-ui',
+			'DadsFamBackupsUI',
+			array(
+				'ajaxurl' => admin_url( 'admin-ajax.php' ),
+				'nonce'   => wp_create_nonce( 'dadsfam_backups_admin' ),
+				'i18n'    => array(
+					'ok'        => __( 'OK', 'dadsfam-backups' ),
+					'cancel'    => __( 'Cancel', 'dadsfam-backups' ),
+					'yes'       => __( 'Yes, go ahead', 'dadsfam-backups' ),
+					'close'     => __( 'Close', 'dadsfam-backups' ),
+					'sure'      => __( 'Are you sure?', 'dadsfam-backups' ),
+					'note'      => __( 'Just so you know', 'dadsfam-backups' ),
+					'unsaved'   => __( 'You have unsaved changes', 'dadsfam-backups' ),
+					'saving'    => __( 'Saving…', 'dadsfam-backups' ),
+					'saved'     => __( 'Saved. Your changes are in place.', 'dadsfam-backups' ),
+					'saveFail'  => __( 'That could not be saved. Please try again.', 'dadsfam-backups' ),
+					'leave'     => __( 'You have changes that are not saved yet.', 'dadsfam-backups' ),
+					'pillBusy'  => __( 'Backing up…', 'dadsfam-backups' ),
+					'pillSend'  => __( 'Sending off-site…', 'dadsfam-backups' ),
+					'needsSave' => __( 'Save your changes first, then try that again.', 'dadsfam-backups' ),
+				),
+			)
+		);
 
 		/**
 		 * Fires on the DadsFam Backups admin page so add-ons (e.g. Pro) can
@@ -280,10 +368,16 @@ class DadsFam_Backups_Admin {
 		 */
 		do_action( 'dadsfam_backups_admin_assets', $hook );
 
-		$engine        = DadsFam_Backups_Engine::instance();
-		$restore       = DadsFam_Backups_Restore::instance();
-		$backup_job    = $engine->get_job();
-		$restore_job   = $restore->get_job();
+		// Last of all, so one look applies to every card on the page — add-ons' included.
+		wp_enqueue_style( 'dadsfam-backups-ui', DADSFAM_BACKUPS_URL . 'assets/css/ui.css', array( 'dadsfam-backups-admin' ), DADSFAM_BACKUPS_VERSION );
+		// The look itself: colours, type, icons and motion for every screen,
+		// in a dark and a light version. Nothing in it changes what a screen does.
+		wp_enqueue_style( 'dadsfam-backups-aurora', DADSFAM_BACKUPS_URL . 'assets/css/aurora.css', array( 'dadsfam-backups-ui' ), DADSFAM_BACKUPS_VERSION );
+
+		$engine      = DadsFam_Backups_Engine::instance();
+		$restore     = DadsFam_Backups_Restore::instance();
+		$backup_job  = $engine->get_job();
+		$restore_job = $restore->get_job();
 
 		wp_localize_script(
 			'dadsfam-backups-admin',
@@ -305,35 +399,78 @@ class DadsFam_Backups_Admin {
 					'message'  => isset( $restore_job['message'] ) ? $restore_job['message'] : '',
 				) : null,
 				'i18n'           => array(
-					'confirmDelete'  => __( 'Delete this backup permanently? This cannot be undone.', 'dadsfam-backups' ),
-					'confirmCancel'  => __( 'Cancel the running backup?', 'dadsfam-backups' ),
-					'confirmRestore' => __( 'Restore this backup now? Your current site files and/or database will be overwritten. Make sure you have a fresh backup first.', 'dadsfam-backups' ),
-					'confirmClear'   => __( 'Clear the activity log?', 'dadsfam-backups' ),
-					'starting'       => __( 'Starting…', 'dadsfam-backups' ),
-					'heroStart'      => __( 'Back Up Now', 'dadsfam-backups' ),
-					'heroRunning'    => __( 'Running…', 'dadsfam-backups' ),
-					'consoleTitle'   => __( 'Live activity', 'dadsfam-backups' ),
-					'heroBusyBadge'  => __( 'Working', 'dadsfam-backups' ),
-					'heroBusyHead'   => __( 'Backing up your site now', 'dadsfam-backups' ),
-					'heroBusyDetail' => __( 'You can close this page. It carries on in the background and finishes on its own.', 'dadsfam-backups' ),
-					'working'        => __( 'Working…', 'dadsfam-backups' ),
-					'unsaved'        => __( 'You have unsaved changes', 'dadsfam-backups' ),
-					'genericError'   => __( 'Something went wrong. Please try again.', 'dadsfam-backups' ),
-					'pickOne'        => __( 'Select at least one thing to back up.', 'dadsfam-backups' ),
-					'restorePickOne' => __( 'Tick at least one part to restore.', 'dadsfam-backups' ),
-					'done'           => __( 'Done!', 'dadsfam-backups' ),
-					'reloading'      => __( 'Refreshing…', 'dadsfam-backups' ),
-					'confirmClone'   => __( 'Turn THIS site into a copy of the backup’s site? Everything currently here will be replaced. Continue?', 'dadsfam-backups' ),
-					'cloneTitle'     => __( 'Clone onto this site', 'dadsfam-backups' ),
-					'restoreTitle'   => __( 'Restore backup', 'dadsfam-backups' ),
-					'cloneGo'        => __( 'Clone onto this site', 'dadsfam-backups' ),
-					'restoreGo'      => __( 'Restore now', 'dadsfam-backups' ),
-					'cloneBanner'    => __( 'This backup is a copy of {from}. Restoring it here makes this site ({to}) an exact copy — every link and image is rewritten to this address automatically.', 'dadsfam-backups' ),
-					'cloneReady'     => __( 'Uploaded ✓ — this backup is a copy of {from}. Ready to clone it onto this site:', 'dadsfam-backups' ),
-					'cloneNow'       => __( 'Clone onto this site now', 'dadsfam-backups' ),
-					'restoreRelogin' => __( 'Done. You have been signed out because the restore put back the site\'s user accounts. Log in again — if this was a copy of another site, use that site\'s username and password. Taking you to the login page…', 'dadsfam-backups' ),
-					'logInAgain'     => __( 'Log in again', 'dadsfam-backups' ),
-					'scanning'       => __( 'Scanning the server…', 'dadsfam-backups' ),
+					'confirmDelete'   => __( 'Delete this backup permanently? This cannot be undone.', 'dadsfam-backups' ),
+					'confirmCancel'   => __( 'Cancel the running backup?', 'dadsfam-backups' ),
+					'confirmRestore'  => __( 'Restore this backup now? Your current site files and/or database will be overwritten. Make sure you have a fresh backup first.', 'dadsfam-backups' ),
+					'confirmClear'    => __( 'Clear the activity log?', 'dadsfam-backups' ),
+					'starting'        => __( 'Starting…', 'dadsfam-backups' ),
+					'heroStart'       => __( 'Back Up Now', 'dadsfam-backups' ),
+					'heroRunning'     => __( 'Running…', 'dadsfam-backups' ),
+					'consoleTitle'    => __( 'Live activity', 'dadsfam-backups' ),
+					'heroBusyBadge'   => __( 'Working', 'dadsfam-backups' ),
+					'heroBusyHead'    => __( 'Backing up your site now', 'dadsfam-backups' ),
+					'heroBusyDetail'  => __( 'You can close this page. It carries on in the background and finishes on its own.', 'dadsfam-backups' ),
+					'working'         => __( 'Working…', 'dadsfam-backups' ),
+					'unsaved'         => __( 'You have unsaved changes', 'dadsfam-backups' ),
+					'genericError'    => __( 'Something went wrong. Please try again.', 'dadsfam-backups' ),
+					'pickOne'         => __( 'Select at least one thing to back up.', 'dadsfam-backups' ),
+					'restorePickOne'  => __( 'Tick at least one part to restore.', 'dadsfam-backups' ),
+					'done'            => __( 'Done!', 'dadsfam-backups' ),
+					'reloading'       => __( 'Refreshing…', 'dadsfam-backups' ),
+					'confirmClone'    => __( 'Turn THIS site into a copy of the backup’s site? Everything currently here will be replaced. Continue?', 'dadsfam-backups' ),
+					'cloneTitle'      => __( 'Clone onto this site', 'dadsfam-backups' ),
+					'restoreTitle'    => __( 'Restore backup', 'dadsfam-backups' ),
+					'cloneGo'         => __( 'Clone onto this site', 'dadsfam-backups' ),
+					'restoreGo'       => __( 'Restore now', 'dadsfam-backups' ),
+					'cloneBanner'     => __( 'This backup is a copy of {from}. Restoring it here makes this site ({to}) an exact copy — every link and image is rewritten to this address automatically.', 'dadsfam-backups' ),
+					'cloneReady'      => __( 'Uploaded ✓ — this backup is a copy of {from}. Ready to clone it onto this site:', 'dadsfam-backups' ),
+					'cloneNow'        => __( 'Clone onto this site now', 'dadsfam-backups' ),
+					'restoreRelogin'  => __( 'Done. You have been signed out because the restore put back the site\'s user accounts. Log in again — if this was a copy of another site, use that site\'s username and password. Taking you to the login page…', 'dadsfam-backups' ),
+					'logInAgain'      => __( 'Log in again', 'dadsfam-backups' ),
+					'scanning'        => __( 'Scanning the server…', 'dadsfam-backups' ),
+					// 2.0.0: every sentence the page script says is translatable.
+					'stalledBackup'   => __( 'Backup stalled — the server may be hitting a memory or time limit. Open Help & tools → Activity to see why, or choose Gentle under Settings → Speed & server, then try again.', 'dadsfam-backups' ),
+					'stalledRestore'  => __( 'Restore stalled — the server may be hitting a memory or time limit. Open Help & tools → Activity to see why, then try again.', 'dadsfam-backups' ),
+					'impChoose'       => __( 'Please choose a backup file first.', 'dadsfam-backups' ),
+					'impWrongType'    => __( 'That is not a DadsFam backup — choose a .zip, or a .zip.enc if it came from encrypted off-site storage.', 'dadsfam-backups' ),
+					'impChecking'     => __( 'Checking for an earlier upload…', 'dadsfam-backups' ),
+					'impLeave'        => __( 'Your backup is still uploading. Leave now and it pauses — you can carry on later, but it will not finish on its own.', 'dadsfam-backups' ),
+					'impPaused'       => __( '{msg} {pct}% is safely on the server — choose the same file and press Upload again to carry on from here.', 'dadsfam-backups' ),
+					'impInterrupted'  => __( 'Upload interrupted.', 'dadsfam-backups' ),
+					'impFailed'       => __( 'Upload failed.', 'dadsfam-backups' ),
+					'impImporting'    => __( 'Checking and importing…', 'dadsfam-backups' ),
+					'impImportFailed' => __( 'Import failed.', 'dadsfam-backups' ),
+					'impNoFinish'     => __( 'Could not finish the import.', 'dadsfam-backups' ),
+					'impAdjust'       => __( 'Adjusting piece size for this server — continuing from {pct}%…', 'dadsfam-backups' ),
+					'impDropped'      => __( 'Your connection dropped repeatedly.', 'dadsfam-backups' ),
+					'impRetry'        => __( 'Connection hiccup at {pct}% — retrying in {wait}s (attempt {attempt} of {max})…', 'dadsfam-backups' ),
+					'impResume'       => __( 'Carrying on from where it stopped —', 'dadsfam-backups' ),
+					'spLeftover1'     => __( '1 leftover you can clear', 'dadsfam-backups' ),
+					'spLeftoverN'     => __( '{n} leftovers you can clear', 'dadsfam-backups' ),
+					'spInUse1'        => __( '1 working file in use right now', 'dadsfam-backups' ),
+					'spInUseN'        => __( '{n} working files in use right now', 'dadsfam-backups' ),
+					'spTidy'          => __( '✓ All tidy', 'dadsfam-backups' ),
+					'spMessy'         => __( 'Leftovers found', 'dadsfam-backups' ),
+					'spNothing'       => __( 'Nothing to clean up', 'dadsfam-backups' ),
+					'spClear'         => __( 'Clear {size} of leftovers now', 'dadsfam-backups' ),
+					'spChecking'      => __( 'Checking…', 'dadsfam-backups' ),
+					'class'           => __( 'dfb-space-msg is-busy', 'dadsfam-backups' ),
+					'spNoCheck'       => __( 'Could not check. Try again.', 'dadsfam-backups' ),
+					'spNoServer'      => __( 'Could not reach the server.', 'dadsfam-backups' ),
+					'spClearing'      => __( 'Clearing…', 'dadsfam-backups' ),
+					'spCleanFailed'   => __( 'Clean-up failed.', 'dadsfam-backups' ),
+					'spNoServerSafe'  => __( 'Could not reach the server. Nothing was changed.', 'dadsfam-backups' ),
+					'yesDelete'       => __( 'Yes, delete it', 'dadsfam-backups' ),
+					'titleDelete'     => __( 'Delete this backup?', 'dadsfam-backups' ),
+					'titleRestore'    => __( 'Restore this backup?', 'dadsfam-backups' ),
+					'yesStop'         => __( 'Yes, stop it', 'dadsfam-backups' ),
+					'keepGoing'       => __( 'Keep going', 'dadsfam-backups' ),
+					'titleStop'       => __( 'Stop what is running?', 'dadsfam-backups' ),
+					'yesClear'        => __( 'Yes, clear it', 'dadsfam-backups' ),
+					'verifying'       => __( 'Verifying…', 'dadsfam-backups' ),
+					'verifyOk'        => __( 'Backup verified — everything checks out.', 'dadsfam-backups' ),
+					'verifyBad'       => __( 'Backup FAILED verification!', 'dadsfam-backups' ),
+					'sending'         => __( 'Sending…', 'dadsfam-backups' ),
 				),
 			)
 		);
@@ -344,20 +481,31 @@ class DadsFam_Backups_Admin {
 	/* ----------------------------------------------------------------- */
 
 	/**
-	 * Current tab slug.
+	 * The six places everything lives (2.0.0).
 	 *
-	 * @return string
+	 * Eleven tabs in two rows became six sections. Each is named for what you
+	 * go there to do, and every older tab still opens: it lands in the section
+	 * its contents moved to.
+	 *
+	 * @return array slug => array( label, dashicon, one-line description ).
 	 */
-	private function current_tab() {
-		$tab   = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'dashboard'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$valid = array_keys( $this->tabs() );
-		return in_array( $tab, $valid, true ) ? $tab : 'dashboard';
+	private function sections() {
+		return array(
+			'dashboard' => array( __( 'Home', 'dadsfam-backups' ), 'dashicons-admin-home', '' ),
+			'backups'   => array( __( 'Backups', 'dadsfam-backups' ), 'dashicons-archive', __( 'Every backup you can go back to. Restore one, download it, or bring one in from somewhere else.', 'dadsfam-backups' ) ),
+			'offsite'   => array( __( 'Off-site', 'dadsfam-backups' ), 'dashicons-cloud', __( 'Keep a copy of every backup somewhere other than this server, so losing the server does not mean losing the backups.', 'dadsfam-backups' ) ),
+			'schedule'  => array( __( 'Schedule', 'dadsfam-backups' ), 'dashicons-calendar-alt', __( 'Make backups happen on their own, and decide how many to keep.', 'dadsfam-backups' ) ),
+			'settings'  => array( __( 'Settings', 'dadsfam-backups' ), 'dashicons-admin-generic', __( 'What goes into a backup, who gets told about it, and how hard it works your server.', 'dadsfam-backups' ) ),
+			'help'      => array( __( 'Help & tools', 'dadsfam-backups' ), 'dashicons-sos', __( 'Check everything is healthy, see what has happened, and get help from a real person.', 'dadsfam-backups' ), __( 'Help', 'dadsfam-backups' ) ),
+		);
 	}
 
 	/**
-	 * The admin tab list. Add-ons (e.g. Pro) can append their own tabs.
+	 * Tabs registered the way they always have been. Add-ons (and this
+	 * plugin's own Off-site and Support screens) still add theirs through the
+	 * `dadsfam_backups_admin_tabs` filter; sections() decides where each shows.
 	 *
-	 * @return array slug => label
+	 * @return array
 	 */
 	private function tabs() {
 		$tabs = array(
@@ -367,92 +515,221 @@ class DadsFam_Backups_Admin {
 			'settings'  => __( 'Settings', 'dadsfam-backups' ),
 			'logs'      => __( 'Logs', 'dadsfam-backups' ),
 		);
-		/**
-		 * Filter the admin tabs.
-		 *
-		 * @param array $tabs slug => label.
-		 */
-		return apply_filters( 'dadsfam_backups_admin_tabs', $tabs );
+		return (array) apply_filters( 'dadsfam_backups_admin_tabs', $tabs );
 	}
 
 	/**
-	 * URL for a tab.
+	 * Which section an older (or add-on) tab now lives in.
+	 *
+	 * @return array tab slug => section slug.
+	 */
+	private function tab_homes() {
+		/**
+		 * Filter which section each registered tab is shown inside.
+		 *
+		 * A tab that is not listed gets its own entry at the end of the menu.
+		 *
+		 * @since 2.0.0
+		 *
+		 * @param array $homes Tab slug => section slug.
+		 */
+		return (array) apply_filters(
+			'dadsfam_backups_tab_sections',
+			array(
+				'logs'          => 'help',
+				'support'       => 'help',
+				'dfbp_license'  => 'settings',
+				'dfbp_storage'  => 'offsite',
+				'dfbp_schedule' => 'schedule',
+				'dfbp_tools'    => 'help',
+			)
+		);
+	}
+
+	/**
+	 * Work out which section and view a request is for.
+	 *
+	 * @return array section, view, extra (an add-on tab shown on its own).
+	 */
+	private function route() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only: which screen to show.
+		$req  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'dashboard';
+		$view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		$sections = $this->sections();
+		$homes    = $this->tab_homes();
+		$out      = array(
+			'section' => 'dashboard',
+			'view'    => $view,
+			'extra'   => '',
+		);
+
+		if ( isset( $sections[ $req ] ) ) {
+			$out['section'] = $req;
+		} elseif ( isset( $homes[ $req ] ) && isset( $sections[ $homes[ $req ] ] ) ) {
+			$out['section'] = $homes[ $req ];
+			if ( '' === $view ) {
+				// Open the part of the section the old tab's contents moved to.
+				$views       = array(
+					'logs'         => 'activity',
+					'support'      => 'support',
+					'dfbp_license' => 'licence',
+					'dfbp_tools'   => 'tools',
+				);
+				$out['view'] = isset( $views[ $req ] ) ? $views[ $req ] : '';
+			}
+		} elseif ( array_key_exists( $req, $this->tabs() ) ) {
+			$out['section'] = 'extra';
+			$out['extra']   = $req;
+		}
+		return $out;
+	}
+
+	/**
+	 * Add-on tabs that are shown inside a section.
+	 *
+	 * @param string $section Section slug.
+	 * @return array Tab slugs.
+	 */
+	private function embeds( $section ) {
+		$tabs = $this->tabs();
+		$out  = array();
+		foreach ( $this->tab_homes() as $tab => $home ) {
+			if ( $home === $section && isset( $tabs[ $tab ] ) && ! in_array( $tab, array( 'logs', 'support' ), true ) ) {
+				$out[] = $tab;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Print an add-on's tab inside the section it now lives in.
 	 *
 	 * @param string $tab Tab slug.
-	 * @return string
 	 */
-	private function tab_url( $tab ) {
-		return admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG . '&tab=' . $tab );
+	private function embed( $tab ) {
+		echo '<div class="dfb-embed" data-dfb-embed="' . esc_attr( $tab ) . '">';
+		do_action( 'dadsfam_backups_render_admin_tab', $tab );
+		echo '</div>';
 	}
 
 	/**
-	 * Render the whole page.
+	 * URL of a section (or of an older tab, which lands in its section).
+	 *
+	 * @param string $tab  Section or tab slug.
+	 * @param string $view Optional view inside the section.
+	 * @return string
+	 */
+	private function tab_url( $tab, $view = '' ) {
+		$url = admin_url( 'admin.php?page=' . DADSFAM_BACKUPS_SLUG . ( 'dashboard' === $tab ? '' : '&tab=' . $tab ) );
+		return ( '' !== $view ) ? $url . '&view=' . $view : $url;
+	}
+
+	/**
+	 * Render the admin page.
 	 */
 	public function render() {
 		if ( ! current_user_can( $this->cap() ) ) {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'dadsfam-backups' ) );
 		}
-
-		$tab  = $this->current_tab();
-		$tabs = $this->tabs();
+		$route    = $this->route();
+		$section  = $route['section'];
+		$sections = $this->sections();
+		$homes    = $this->tab_homes();
+		$hero     = DadsFam_Backups_Status::hero( DadsFam_Backups_Status::dashboard() );
 		?>
-		<div class="wrap dfb-wrap">
-			<div class="dfb-header">
-				<div class="dfb-header-main">
-					<span class="dfb-logo" aria-hidden="true">
-						<span class="dashicons dashicons-backup"></span>
-					</span>
-					<div>
-						<h1 class="dfb-title"><?php esc_html_e( 'DadsFam Backups', 'dadsfam-backups' ); ?></h1>
-						<p class="dfb-subtitle"><?php esc_html_e( 'Reliable, resumable backups for your WordPress site.', 'dadsfam-backups' ); ?></p>
+		<div class="wrap dfb-wrap dfb-v2 dfb-au" id="dfb-app" data-dfb-section="<?php echo esc_attr( $section ); ?>" data-dfb-theme="<?php echo esc_attr( self::theme() ); ?>">
+			<h1 class="screen-reader-text"><?php esc_html_e( 'DadsFam Backups', 'dadsfam-backups' ); ?></h1>
+			<div class="dfb-mast">
+				<div class="dfb-header">
+					<div class="dfb-header-main">
+						<span class="dfb-logo" aria-hidden="true">
+							<span class="dashicons dashicons-backup"></span>
+						</span>
+						<div>
+							<p class="dfb-title"><?php esc_html_e( 'DadsFam Backups', 'dadsfam-backups' ); ?></p>
+							<p class="dfb-subtitle"><?php esc_html_e( 'Your whole site, safe — and one click to put it back.', 'dadsfam-backups' ); ?></p>
+						</div>
+					</div>
+					<div class="dfb-header-side">
+						<a class="dfb-pill is-<?php echo esc_attr( $hero['state'] ); ?>" id="dfb-pill" href="<?php echo esc_url( $this->tab_url( 'dashboard' ) ); ?>">
+							<span class="dfb-pill-dot" aria-hidden="true"></span>
+							<span class="dfb-pill-text" id="dfb-pill-text"><?php echo esc_html( $hero['badge'] ); ?></span>
+						</a>
+						<button type="button" class="dfb-theme-toggle" id="dfb-theme-toggle" aria-pressed="<?php echo 'daylight' === self::theme() ? 'true' : 'false'; ?>" title="<?php esc_attr_e( 'Switch between the dark and the light look', 'dadsfam-backups' ); ?>">
+							<span class="dfb-theme-knob" aria-hidden="true"></span>
+							<span class="screen-reader-text"><?php esc_html_e( 'Use the light look', 'dadsfam-backups' ); ?></span>
+						</button>
+						<span class="dfb-version">v<?php echo esc_html( DADSFAM_BACKUPS_VERSION ); ?></span>
 					</div>
 				</div>
-				<span class="dfb-version">v<?php echo esc_html( DADSFAM_BACKUPS_VERSION ); ?></span>
+				<nav class="dfb-tabs dfb-nav" aria-label="<?php esc_attr_e( 'DadsFam Backups sections', 'dadsfam-backups' ); ?>">
+					<?php foreach ( $sections as $slug => $info ) : ?>
+						<a href="<?php echo esc_url( $this->tab_url( $slug ) ); ?>" class="dfb-tab dfb-nav-item <?php echo $section === $slug ? 'is-active' : ''; ?>" <?php echo $section === $slug ? 'aria-current="page"' : ''; ?>>
+							<span class="dashicons <?php echo esc_attr( $info[1] ); ?>" aria-hidden="true"></span>
+							<span class="dfb-nav-label"<?php echo empty( $info[3] ) ? '' : ' data-short="' . esc_attr( $info[3] ) . '"'; ?>><?php echo esc_html( $info[0] ); ?></span>
+						</a>
+					<?php endforeach; ?>
+					<?php
+					// A tab from an add-on this plugin has no section for keeps a place of its own.
+					foreach ( $this->tabs() as $slug => $label ) :
+						if ( isset( $sections[ $slug ] ) || isset( $homes[ $slug ] ) ) {
+							continue;
+						}
+						?>
+						<a href="<?php echo esc_url( $this->tab_url( $slug ) ); ?>" class="dfb-tab dfb-nav-item <?php echo $route['extra'] === $slug ? 'is-active' : ''; ?>">
+							<span class="dashicons dashicons-admin-plugins" aria-hidden="true"></span>
+							<span class="dfb-nav-label"><?php echo esc_html( $label ); ?></span>
+						</a>
+					<?php endforeach; ?>
+				</nav>
 			</div>
 
-			<nav class="dfb-tabs">
-				<?php foreach ( $tabs as $slug => $label ) : ?>
-					<a href="<?php echo esc_url( $this->tab_url( $slug ) ); ?>"
-						class="dfb-tab <?php echo $tab === $slug ? 'is-active' : ''; ?>">
-						<?php echo esc_html( $label ); ?>
-					</a>
-				<?php endforeach; ?>
-			</nav>
-
-			<div class="dfb-body">
+			<div class="dfb-body dfb-section-<?php echo esc_attr( $section ); ?>">
+				<?php if ( isset( $sections[ $section ] ) && '' !== $sections[ $section ][2] ) : ?>
+					<header class="dfb-page-head">
+						<h2><?php echo esc_html( $sections[ $section ][0] ); ?></h2>
+						<p><?php echo esc_html( $sections[ $section ][2] ); ?></p>
+					</header>
+				<?php endif; ?>
 				<?php
-				switch ( $tab ) {
+				switch ( $section ) {
 					case 'dashboard':
 						$this->tab_dashboard();
 						break;
 					case 'backups':
 						$this->tab_backups();
 						break;
+					case 'offsite':
+						$this->tab_offsite();
+						break;
 					case 'schedule':
 						$this->tab_schedule();
 						break;
 					case 'settings':
-						$this->tab_settings();
+						$this->tab_settings( $route['view'] );
 						break;
-					case 'logs':
-						$this->tab_logs();
+					case 'help':
+						$this->tab_help( $route['view'] );
 						break;
 					default:
-						/**
-						 * Render an add-on tab (e.g. DadsFam Backups Pro). The
-						 * active tab slug is passed so the add-on can match it.
-						 *
-						 * @param string $tab Active tab slug.
-						 */
-						do_action( 'dadsfam_backups_render_admin_tab', $tab );
+						do_action( 'dadsfam_backups_render_admin_tab', $route['extra'] );
 				}
 				?>
 			</div>
 
+			<div class="dfb-savebar" id="dfb-savebar" hidden>
+				<span class="dfb-savebar-text" id="dfb-savebar-text"><?php esc_html_e( 'You have unsaved changes', 'dadsfam-backups' ); ?></span>
+				<button type="button" class="dfb-btn dfb-btn-ghost dfb-btn-small" id="dfb-savebar-undo"><?php esc_html_e( 'Discard', 'dadsfam-backups' ); ?></button>
+				<button type="button" class="dfb-btn dfb-btn-primary" id="dfb-savebar-save"><span class="dashicons dashicons-yes" aria-hidden="true"></span><?php esc_html_e( 'Save changes', 'dadsfam-backups' ); ?></button>
+			</div>
+			<div class="dfb-toasts" id="dfb-toasts" aria-live="polite"></div>
+
 			<p class="dfb-footer">
 				<?php
 				printf(
-					/* translators: %s: heart icon */
+					/* translators: %s: separator dot */
 					esc_html__( 'DadsFam Backups %s Built in South Africa.', 'dadsfam-backups' ),
 					'·'
 				);
@@ -461,6 +738,44 @@ class DadsFam_Backups_Admin {
 			</p>
 		</div>
 		<?php
+	}
+
+	/**
+	 * A row of views inside a section, and which one is open.
+	 *
+	 * @param string $section Section slug.
+	 * @param array  $views   View slug => array( label, dashicon ).
+	 * @param string $current Requested view.
+	 * @return string The view that is open.
+	 */
+	private function views_nav( $section, $views, $current ) {
+		if ( ! isset( $views[ $current ] ) ) {
+			$current = (string) key( $views );
+		}
+		echo '<div class="dfb-views" role="tablist" aria-label="' . esc_attr__( 'Parts of this section', 'dadsfam-backups' ) . '">';
+		foreach ( $views as $slug => $info ) {
+			printf(
+				'<a class="dfb-view-tab%1$s" role="tab" aria-selected="%2$s" data-dfb-view="%3$s" href="%4$s"><span class="dashicons %5$s" aria-hidden="true"></span>%6$s</a>',
+				$slug === $current ? ' is-active' : '',
+				$slug === $current ? 'true' : 'false',
+				esc_attr( $slug ),
+				esc_url( $this->tab_url( $section, $slug ) ),
+				esc_attr( $info[1] ),
+				esc_html( $info[0] )
+			);
+		}
+		echo '</div>';
+		return $current;
+	}
+
+	/**
+	 * Open one view's panel.
+	 *
+	 * @param string $slug    View slug.
+	 * @param string $current The view that is open.
+	 */
+	private function view_open( $slug, $current ) {
+		echo '<div class="dfb-view" role="tabpanel" data-dfb-view="' . esc_attr( $slug ) . '"' . ( $slug === $current ? '' : ' hidden' ) . '>';
 	}
 
 	/**
@@ -653,98 +968,6 @@ class DadsFam_Backups_Admin {
 	}
 
 	/**
-	 * The big tap-tiles. Everything the plugin does, as six things you press,
-	 * each showing its own state — instead of six words in a menu bar.
-	 *
-	 * @param array $stats The merged headline stats.
-	 * @param array $sched The schedule stat.
-	 * @param int   $count Number of backups.
-	 * @return void
-	 */
-	private function nav_tiles( $stats, $sched ) {
-		$last  = isset( $stats['last']['value'] ) ? (string) $stats['last']['value'] : '—';
-		$where = isset( $stats['last']['sub'] ) ? (string) $stats['last']['sub'] : '';
-		$count = (int) str_replace( array( ',', ' ' ), '', isset( $stats['stored']['value'] ) ? $stats['stored']['value'] : '0' );
-		$offs  = isset( $stats['stored']['sub'] ) ? (string) $stats['stored']['sub'] : '';
-
-		$tiles = array(
-			array(
-				'tab'   => 'backups',
-				'icon'  => 'dashicons-archive',
-				'tone'  => 'blue',
-				'title' => __( 'Your backups', 'dadsfam-backups' ),
-				'state' => ( $count > 0 )
-					? sprintf(
-						/* translators: %s: number of backups */
-						_n( '%s ready to restore', '%s ready to restore', $count, 'dadsfam-backups' ),
-						number_format_i18n( $count )
-					)
-					: __( 'None yet', 'dadsfam-backups' ),
-				'ok'    => ( $count > 0 ),
-			),
-			array(
-				'tab'   => 'offsite',
-				'icon'  => 'dashicons-cloud',
-				'tone'  => 'teal',
-				'title' => __( 'Off-site copies', 'dadsfam-backups' ),
-				'state' => ( '' !== $offs ) ? $offs : __( 'Not connected', 'dadsfam-backups' ),
-				'ok'    => ( '' !== $offs ),
-			),
-			array(
-				'tab'   => 'schedule',
-				'icon'  => 'dashicons-calendar-alt',
-				'tone'  => 'amber',
-				'title' => __( 'Automatic backups', 'dadsfam-backups' ),
-				'state' => isset( $sched['value'] ) ? (string) $sched['value'] : __( 'Off', 'dadsfam-backups' ),
-				'ok'    => ( isset( $sched['value'] ) && __( 'Off', 'dadsfam-backups' ) !== $sched['value'] ),
-			),
-			array(
-				'tab'   => 'backups',
-				'icon'  => 'dashicons-image-rotate',
-				'tone'  => 'violet',
-				'title' => __( 'Put my site back', 'dadsfam-backups' ),
-				'state' => ( $count > 0 ) ? sprintf( /* translators: %s: time ago */ __( 'Newest is %s', 'dadsfam-backups' ), $last ) : __( 'Nothing to restore yet', 'dadsfam-backups' ),
-				'ok'    => ( $count > 0 ),
-			),
-			array(
-				'tab'   => 'settings',
-				'icon'  => 'dashicons-admin-generic',
-				'tone'  => 'slate',
-				'title' => __( 'Settings', 'dadsfam-backups' ),
-				'state' => __( 'What to include, emails, tidying up', 'dadsfam-backups' ),
-				'ok'    => true,
-			),
-			array(
-				'tab'   => 'support',
-				'icon'  => 'dashicons-sos',
-				'tone'  => 'slate',
-				'title' => __( 'Get help', 'dadsfam-backups' ),
-				'state' => __( 'A real person, not a robot', 'dadsfam-backups' ),
-				'ok'    => true,
-			),
-		);
-		/**
-		 * Filter the dashboard tiles, so the off-site layer and add-ons can
-		 * report their own state rather than have it inferred.
-		 *
-		 * @param array $tiles Ordered list of tiles.
-		 */
-		$tiles = (array) apply_filters( 'dadsfam_backups_dashboard_tiles', $tiles );
-		?>
-		<div class="dfb-tiles">
-			<?php foreach ( $tiles as $tile ) : ?>
-				<a class="dfb-tile dfb-tile-<?php echo esc_attr( $tile['tone'] ); ?>" href="<?php echo esc_url( $this->tab_url( $tile['tab'] ) ); ?>">
-					<span class="dfb-tile-icon" aria-hidden="true"><span class="dashicons <?php echo esc_attr( $tile['icon'] ); ?>"></span></span>
-					<span class="dfb-tile-title"><?php echo esc_html( $tile['title'] ); ?></span>
-					<span class="dfb-tile-state <?php echo $tile['ok'] ? 'is-ok' : 'is-off'; ?>"><?php echo esc_html( $tile['state'] ); ?></span>
-					<span class="dfb-tile-go" aria-hidden="true"><span class="dashicons dashicons-arrow-right-alt2"></span></span>
-				</a>
-			<?php endforeach; ?>
-		</div>
-		<?php
-	}
-
-	/**
 	 * Plain-English answers to the four things that actually go wrong, written
 	 * for somebody reading them in a panic. No jargon, no links to a manual —
 	 * the steps are right here.
@@ -813,137 +1036,33 @@ class DadsFam_Backups_Admin {
 	/* ----------------------------------------------------------------- */
 
 	/**
-	 * The one thing anybody opening this screen actually wants to know:
-	 * if the site died right now, would they be all right?
+	 * The status panel: one plain-English answer to "is my site safe?".
 	 *
-	 * Everything else on the dashboard is detail. This answers it in a
-	 * sentence, in a colour, before any number is read.
-	 *
-	 * @param array $stats   The merged headline stats.
-	 * @param array $sched   The schedule stat.
-	 * @param bool  $zip_ok  Whether ZipArchive is available.
-	 * @param bool  $running Whether a backup is running right now.
-	 * @return void
+	 * @param array $hero    Result of DadsFam_Backups_Status::hero().
+	 * @param bool  $zip_ok  Whether backups can run at all.
+	 * @param bool  $running Whether a backup is running now.
 	 */
-	private function protection_hero( $stats, $sched, $zip_ok, $running ) {
-		$count   = (int) str_replace( array( ',', ' ' ), '', isset( $stats['stored']['value'] ) ? $stats['stored']['value'] : '0' );
-		$last    = isset( $stats['last']['value'] ) ? (string) $stats['last']['value'] : '—';
-		$where   = isset( $stats['last']['sub'] ) ? (string) $stats['last']['sub'] : '';
-		$offs    = isset( $stats['stored']['sub'] ) ? (string) $stats['stored']['sub'] : '';
-		$sched_v = isset( $sched['value'] ) ? (string) $sched['value'] : '';
-
-		if ( ! $zip_ok ) {
-			$state    = 'risk';
-			$headline = __( 'Backups cannot run on this server', 'dadsfam-backups' );
-			$detail   = __( 'The PHP “zip” extension is switched off, so nothing can be backed up until your host turns it on. Send them the note below and it is usually done the same day.', 'dadsfam-backups' );
-		} elseif ( $running ) {
-			$state    = 'busy';
-			$headline = __( 'Backing up your site now', 'dadsfam-backups' );
-			$detail   = __( 'You can close this page. It carries on in the background and finishes on its own.', 'dadsfam-backups' );
-		} elseif ( $count < 1 ) {
-			$state    = 'risk';
-			$headline = __( 'Your site is not backed up yet', 'dadsfam-backups' );
-			$detail   = __( 'If something broke today there would be nothing to go back to. One click on the blue button fixes that — you do not have to decide anything first.', 'dadsfam-backups' );
-		} else {
-			$state    = 'safe';
-			$headline = __( 'Your site is protected', 'dadsfam-backups' );
-			$detail   = ( '' !== $where )
-				? sprintf(
-					/* translators: 1: time ago, e.g. "4 hours", 2: where it is kept */
-					__( 'Your most recent backup was made %1$s and is kept in %2$s. If anything goes wrong, you can put the site back the way it was.', 'dadsfam-backups' ),
-					$last,
-					$where
-				)
-				: sprintf(
-					/* translators: %s: time ago, e.g. "4 hours" */
-					__( 'Your most recent backup was made %s. If anything goes wrong, you can put the site back the way it was.', 'dadsfam-backups' ),
-					$last
-				);
-		}
-
-		/**
-		 * Filter the protection status shown at the top of the dashboard, so
-		 * the off-site layer and add-ons can speak with fuller knowledge than
-		 * the local figures alone.
-		 *
-		 * @param array $hero  array( 'state', 'headline', 'detail' ).
-		 * @param array $ctx   array( 'count', 'last', 'where', 'schedule', 'zip_ok', 'running' ).
-		 */
-		$hero = (array) apply_filters(
-			'dadsfam_backups_protection_state',
-			array(
-				'state'    => $state,
-				'headline' => $headline,
-				'detail'   => $detail,
-			),
-			array(
-				'count'    => $count,
-				'last'     => $last,
-				'where'    => $where,
-				'schedule' => $sched_v,
-				'zip_ok'   => (bool) $zip_ok,
-				'running'  => (bool) $running,
-			)
-		);
-
-		$state    = isset( $hero['state'] ) ? (string) $hero['state'] : 'safe';
-		$headline = isset( $hero['headline'] ) ? (string) $hero['headline'] : '';
-		$detail   = isset( $hero['detail'] ) ? (string) $hero['detail'] : '';
-
-		// Short, scannable facts. Only the ones that are actually true.
-		$facts = array();
-		if ( $count > 0 ) {
-			$facts[] = sprintf(
-				/* translators: %s: number of backups */
-				_n( '%s backup you can restore', '%s backups you can restore', $count, 'dadsfam-backups' ),
-				number_format_i18n( $count )
-			);
-		}
-		if ( '' !== $offs ) {
-			$facts[] = $offs;
-		}
-		if ( '' !== $sched_v && __( 'Off', 'dadsfam-backups' ) !== $sched_v ) {
-			$facts[] = sprintf(
-				/* translators: %s: next scheduled run, e.g. "in 6 hours" */
-				__( 'Next: %s', 'dadsfam-backups' ),
-				$sched_v
-			);
-		}
-
-		$meta   = array(
-			'safe' => array( __( 'Protected', 'dadsfam-backups' ), 'dashicons-shield-alt' ),
-			'busy' => array( __( 'Working', 'dadsfam-backups' ), 'dashicons-update' ),
-			'warn' => array( __( 'Worth a look', 'dadsfam-backups' ), 'dashicons-flag' ),
-			'risk' => array( __( 'Needs attention', 'dadsfam-backups' ), 'dashicons-warning' ),
-		);
-		$chosen = isset( $meta[ $state ] ) ? $meta[ $state ] : $meta['safe'];
-		$badge  = $chosen[0];
-		$icon   = $chosen[1];
+	private function protection_hero( $hero, $zip_ok, $running ) {
 		?>
-		<section class="dfb-hero is-<?php echo esc_attr( $state ); ?>" aria-label="<?php esc_attr_e( 'Backup protection status', 'dadsfam-backups' ); ?>">
+		<section class="dfb-hero is-<?php echo esc_attr( $hero['state'] ); ?>" id="dfb-hero" aria-label="<?php esc_attr_e( 'Backup protection status', 'dadsfam-backups' ); ?>">
 			<div class="dfb-hero-glow" aria-hidden="true"></div>
-
 			<div class="dfb-hero-mark" aria-hidden="true">
 				<svg viewBox="0 0 120 120" class="dfb-hero-ring" role="presentation" focusable="false">
 					<circle class="dfb-ring-track" cx="60" cy="60" r="52" />
 					<circle class="dfb-ring-arc" cx="60" cy="60" r="52" />
 				</svg>
-				<span class="dfb-hero-icon"><span class="dashicons <?php echo esc_attr( $icon ); ?>"></span></span>
+				<span class="dfb-hero-icon"><span class="dashicons <?php echo esc_attr( $hero['icon'] ); ?>"></span></span>
 			</div>
-
 			<div class="dfb-hero-copy">
-				<span class="dfb-hero-badge"><?php echo esc_html( $badge ); ?></span>
-				<h2 class="dfb-hero-headline"><?php echo esc_html( $headline ); ?></h2>
-				<p class="dfb-hero-detail"><?php echo esc_html( $detail ); ?></p>
-				<?php if ( ! empty( $facts ) ) : ?>
-					<ul class="dfb-hero-facts">
-						<?php foreach ( $facts as $fact ) : ?>
-							<li><?php echo esc_html( $fact ); ?></li>
-						<?php endforeach; ?>
-					</ul>
-				<?php endif; ?>
+				<span class="dfb-hero-badge"><?php echo esc_html( $hero['badge'] ); ?></span>
+				<h2 class="dfb-hero-headline"><?php echo esc_html( $hero['headline'] ); ?></h2>
+				<p class="dfb-hero-detail"><?php echo esc_html( $hero['detail'] ); ?></p>
+				<ul class="dfb-hero-facts" id="dfb-hero-facts"<?php echo empty( $hero['facts'] ) ? ' hidden' : ''; ?>>
+					<?php foreach ( $hero['facts'] as $fact ) : ?>
+						<li><?php echo esc_html( $fact ); ?></li>
+					<?php endforeach; ?>
+				</ul>
 			</div>
-
 			<div class="dfb-hero-action">
 				<button type="button" id="dfb-hero-start" class="dfb-hero-btn" <?php disabled( ! $zip_ok || $running ); ?>>
 					<span class="dashicons dashicons-backup"></span>
@@ -956,79 +1075,231 @@ class DadsFam_Backups_Admin {
 	}
 
 	/**
-	 * Dashboard: run a backup + quick stats.
+	 * Under the status panel: the progress of a running backup, and — folded
+	 * away until somebody wants it — the choice of what goes in.
+	 *
+	 * @param array $settings Plugin settings.
+	 * @param bool  $zip_ok   Whether backups can run at all.
+	 * @param bool  $running  Whether a backup is running now.
+	 */
+	private function runner_card( $settings, $zip_ok, $running ) {
+		?>
+		<div class="dfb-card dfb-runner" id="dfb-runner">
+			<div id="dfb-progress" class="dfb-progress-wrap <?php echo $running ? '' : 'dfb-hidden'; ?>">
+				<div class="dfb-progress">
+					<div id="dfb-bar" class="dfb-bar" style="width:0%"></div>
+				</div>
+				<div class="dfb-progress-meta">
+					<span id="dfb-status" class="dfb-status"><?php esc_html_e( 'Working…', 'dadsfam-backups' ); ?></span>
+					<button type="button" id="dfb-cancel" class="dfb-btn dfb-btn-ghost dfb-btn-small"><?php esc_html_e( 'Cancel', 'dadsfam-backups' ); ?></button>
+				</div>
+			</div>
+			<div id="dfb-result" class="dfb-result dfb-hidden"></div>
+			<details class="dfb-choose" id="dfb-choose">
+				<summary>
+					<span class="dashicons dashicons-admin-settings" aria-hidden="true"></span>
+					<span class="dfb-choose-text">
+						<strong><?php esc_html_e( 'Only want part of the site?', 'dadsfam-backups' ); ?></strong>
+						<em><?php esc_html_e( 'Choose what goes into this backup. Leave it alone to back up everything.', 'dadsfam-backups' ); ?></em>
+					</span>
+					<span class="dfb-choose-chev dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>
+				</summary>
+				<div id="dfb-backup-form" class="<?php echo $running ? 'dfb-hidden' : ''; ?>">
+					<?php $this->component_checkboxes( $settings['components'], 'components', 'dfb-dash' ); ?>
+					<div class="dfb-actions">
+						<button type="button" id="dfb-start" class="dfb-btn dfb-btn-primary" <?php disabled( ! $zip_ok ); ?>>
+							<span class="dashicons dashicons-backup"></span>
+							<?php esc_html_e( 'Back up just these', 'dadsfam-backups' ); ?>
+						</button>
+						<span class="dfb-muted"><?php esc_html_e( 'You can leave this page once it starts — it carries on by itself.', 'dadsfam-backups' ); ?></span>
+					</div>
+				</div>
+			</details>
+		</div>
+		<?php
+	}
+
+	/**
+	 * "Where your backups are": this server and every off-site destination,
+	 * each with what it holds and what it is doing right now. Repainted every
+	 * few seconds from the same snapshot that built it.
+	 */
+	private function locations_panel() {
+		$loc     = DadsFam_Backups_Status::locations();
+		$offsite = $loc['offsite'];
+		$icons   = array(
+			'gdrive'   => 'dashicons-google',
+			'onedrive' => 'dashicons-cloud',
+			's3'       => 'dashicons-database',
+			'ftp'      => 'dashicons-admin-network',
+			'sftp'     => 'dashicons-lock',
+		);
+		$on      = 0;
+		foreach ( $offsite['destinations'] as $dest ) {
+			if ( 'off' !== $dest['state'] ) {
+				++$on;
+			}
+		}
+		?>
+		<section class="dfb-card dfb-places" id="dfb-dash-offsite" data-dfb-cold="<?php echo esc_attr( $offsite['cold'] ? '1' : '0' ); ?>" aria-label="<?php esc_attr_e( 'Where your backups are', 'dadsfam-backups' ); ?>">
+			<div class="dfb-card-head">
+				<h2><span class="dashicons dashicons-location" aria-hidden="true"></span> <?php esc_html_e( 'Where your backups are', 'dadsfam-backups' ); ?></h2>
+				<?php if ( $offsite['active'] ) : ?>
+					<a class="dfb-btn dfb-btn-ghost dfb-btn-small" href="<?php echo esc_url( $this->tab_url( 'offsite' ) ); ?>"><?php esc_html_e( 'Manage off-site', 'dadsfam-backups' ); ?></a>
+				<?php endif; ?>
+			</div>
+			<div class="dfb-places-grid">
+				<div class="dfb-place is-<?php echo esc_attr( $loc['local']['count'] > 0 ? 'ok' : 'empty' ); ?>" data-dfb-place="local">
+					<span class="dfb-place-icon" aria-hidden="true"><span class="dashicons dashicons-admin-site-alt3"></span></span>
+					<span class="dfb-place-body">
+						<span class="dfb-place-name"><?php esc_html_e( 'This server', 'dadsfam-backups' ); ?></span>
+						<span class="dfb-place-line" data-dfb-line><?php echo esc_html( $loc['local']['line'] ); ?></span>
+					</span>
+					<span class="dfb-place-dot" aria-hidden="true"></span>
+				</div>
+				<?php foreach ( $offsite['destinations'] as $dest ) : ?>
+					<?php
+					if ( 'off' === $dest['state'] && $on > 0 ) {
+						continue; // Something is connected: the ones that are not are on the Off-site screen.
+					}
+					$icon = isset( $icons[ $dest['key'] ] ) ? $icons[ $dest['key'] ] : 'dashicons-cloud';
+					?>
+					<a class="dfb-place is-<?php echo esc_attr( $dest['state'] ); ?>" data-dfb-place="<?php echo esc_attr( $dest['key'] ); ?>" href="<?php echo esc_url( $this->tab_url( 'offsite' ) ); ?>">
+						<span class="dfb-place-icon" aria-hidden="true"><span class="dashicons <?php echo esc_attr( $icon ); ?>"></span></span>
+						<span class="dfb-place-body">
+							<span class="dfb-place-name"><?php echo esc_html( $dest['label'] ); ?></span>
+							<span class="dfb-place-line" data-dfb-line><?php echo esc_html( $dest['line'] ); ?></span>
+							<span class="dfb-place-bar" aria-hidden="true"><i data-dfb-bar style="width:<?php echo esc_attr( (string) (int) $dest['pct'] ); ?>%"></i></span>
+						</span>
+						<span class="dfb-place-dot" aria-hidden="true"></span>
+					</a>
+				<?php endforeach; ?>
+			</div>
+			<?php if ( $offsite['active'] && 0 === $on ) : ?>
+				<p class="dfb-places-warn">
+					<span class="dashicons dashicons-warning" aria-hidden="true"></span>
+					<?php esc_html_e( 'Every backup is on the same server as your site. If the server is lost, so are they. Connecting one of these takes a minute.', 'dadsfam-backups' ); ?>
+				</p>
+			<?php endif; ?>
+			<div class="dfb-offsite-live dfb-hidden" id="dfb-offsite-live">
+				<div class="dfb-progress">
+					<div class="dfb-bar" id="dfb-offsite-live-bar" style="width:0%"></div>
+				</div>
+				<div class="dfb-progress-meta">
+					<span class="dfb-status" id="dfb-offsite-live-text"></span>
+					<span class="dfb-status" id="dfb-offsite-live-pct"></span>
+				</div>
+			</div>
+			<p class="dfb-places-note">
+				<span id="dfb-places-pending"><?php echo esc_html( $offsite['pending_line'] ); ?></span>
+				<span id="dfb-places-checked"><?php echo esc_html( $offsite['checked'] ); ?></span>
+			</p>
+		</section>
+		<?php
+	}
+
+	/**
+	 * The last few things that happened, in the plugin's own words.
+	 */
+	private function recent_activity() {
+		$log = array_slice( (array) DadsFam_Backups_Logger::get(), 0, 6 );
+		?>
+		<section class="dfb-card dfb-recent">
+			<div class="dfb-card-head">
+				<h2><span class="dashicons dashicons-list-view" aria-hidden="true"></span> <?php esc_html_e( 'What has been happening', 'dadsfam-backups' ); ?></h2>
+				<a class="dfb-btn dfb-btn-ghost dfb-btn-small" href="<?php echo esc_url( $this->tab_url( 'help', 'activity' ) ); ?>"><?php esc_html_e( 'See everything', 'dadsfam-backups' ); ?></a>
+			</div>
+			<?php if ( empty( $log ) ) : ?>
+				<p class="dfb-muted"><?php esc_html_e( 'Nothing yet. Your first backup shows up here.', 'dadsfam-backups' ); ?></p>
+			<?php else : ?>
+				<ul class="dfb-recent-list">
+					<?php foreach ( $log as $entry ) : ?>
+						<?php
+						$level = isset( $entry['level'] ) && in_array( $entry['level'], array( 'info', 'success', 'warning', 'error' ), true ) ? $entry['level'] : 'info';
+						?>
+						<li class="is-<?php echo esc_attr( $level ); ?>">
+							<span class="dfb-recent-dot" aria-hidden="true"></span>
+							<span class="dfb-recent-msg"><?php echo esc_html( isset( $entry['message'] ) ? $entry['message'] : '' ); ?></span>
+							<span class="dfb-recent-when"><?php echo esc_html( DadsFam_Backups_Status::ago( isset( $entry['time'] ) ? (int) $entry['time'] : 0 ) ); ?></span>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</section>
+		<?php
+	}
+
+	/**
+	 * What changed in this version, shown once to a site that was updated.
+	 *
+	 * @param bool $always Show it whether or not it has been dismissed (Help & tools).
+	 */
+	private function whats_new( $always = false ) {
+		if ( ! $always && ! get_option( 'dadsfam_backups_whats_new' ) ) {
+			return;
+		}
+		$moved = array(
+			__( 'Logs', 'dadsfam-backups' )    => __( 'Help & tools → Activity', 'dadsfam-backups' ),
+			__( 'Support', 'dadsfam-backups' ) => __( 'Help & tools → Get help', 'dadsfam-backups' ),
+		);
+		// An add-on tab that is now shown inside a section says so too.
+		$tabs     = $this->tabs();
+		$sections = $this->sections();
+		foreach ( $this->tab_homes() as $tab => $home ) {
+			if ( isset( $tabs[ $tab ], $sections[ $home ] ) && ! in_array( $tab, array( 'logs', 'support' ), true ) ) {
+				$moved[ (string) $tabs[ $tab ] ] = $sections[ $home ][0];
+			}
+		}
+		/**
+		 * Filter the "where things moved to" list in the What's New panel.
+		 *
+		 * @since 2.0.0
+		 *
+		 * @param array $moved Old tab name => where it is now.
+		 */
+		$moved = (array) apply_filters( 'dadsfam_backups_whats_new_moved', $moved );
+		?>
+		<section class="dfb-card dfb-news" id="dfb-news">
+			<div class="dfb-card-head">
+				<h2><span class="dashicons dashicons-megaphone" aria-hidden="true"></span> <?php esc_html_e( 'New in version 2.0', 'dadsfam-backups' ); ?></h2>
+				<?php if ( ! $always ) : ?>
+					<button type="button" class="dfb-btn dfb-btn-ghost dfb-btn-small" id="dfb-news-dismiss"><?php esc_html_e( 'Got it', 'dadsfam-backups' ); ?></button>
+				<?php endif; ?>
+			</div>
+			<ul class="dfb-news-list">
+				<li><strong><?php esc_html_e( 'A new look, dark or light.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'Every screen has been redrawn. The switch at the top of the screen changes between the dark and the light version, and remembers which one you like.', 'dadsfam-backups' ); ?></li>
+				<li><strong><?php esc_html_e( 'Everything has a simpler home.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'Six sections instead of a double row of tabs, each named for what you go there to do. Nothing was removed, and your settings are exactly as you left them.', 'dadsfam-backups' ); ?></li>
+				<li><strong><?php esc_html_e( 'Backups are several times faster and far lighter on your server.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'The backup file is now written once instead of being rewritten at every step, and the database is read in a way that does not slow down on big tables.', 'dadsfam-backups' ); ?></li>
+				<li><strong><?php esc_html_e( 'Scheduled backups finish in one go', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'instead of a little at a time between visits.', 'dadsfam-backups' ); ?></li>
+				<li><strong><?php esc_html_e( 'Nothing added to your visitors’ page loads.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'When no backup is running, the plugin no longer asks your database anything as a page loads. It used to ask four times on every page view.', 'dadsfam-backups' ); ?></li>
+				<li><strong><?php esc_html_e( 'One Save button.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'It appears at the bottom of the screen the moment you change something.', 'dadsfam-backups' ); ?></li>
+			</ul>
+			<p class="dfb-news-moved">
+				<strong><?php esc_html_e( 'Looking for something?', 'dadsfam-backups' ); ?></strong>
+				<?php
+				$bits = array();
+				foreach ( $moved as $old => $now ) {
+					/* translators: 1: the old tab name, 2: where it is now */
+					$bits[] = sprintf( __( '%1$s is now under %2$s', 'dadsfam-backups' ), $old, $now );
+				}
+				echo esc_html( implode( ' · ', $bits ) . '.' );
+				?>
+			</p>
+		</section>
+		<?php
+	}
+
+	/**
+	 * Home: is the site safe, one button to make it so, and where the backups are.
 	 */
 	private function tab_dashboard() {
-		$settings  = dadsfam_backups_get_settings();
-		$fs        = DadsFam_Backups_Filesystem::instance();
-		$backups   = $fs->list_backups();
-		$count     = count( $backups );
-		$last      = $count ? reset( $backups ) : null;
-		$zip_ok    = DadsFam_Backups_Archiver::available();
-		$scheduler = DadsFam_Backups_Scheduler::instance();
-		$running   = DadsFam_Backups_Engine::instance()->is_running();
-
-		/**
-		 * Filter the "Next scheduled" quick stat so add-ons (Pro advanced
-		 * schedules) can report their own schedule instead of "Off".
-		 *
-		 * @param array $sched_stat array( 'value' => string, 'label' => string, 'note' => string ).
-		 */
-		$sched_stat = apply_filters(
-			'dadsfam_backups_dashboard_schedule_stat',
-			array(
-				'value' => ! empty( $settings['schedule_enabled'] ) ? $scheduler->next_run_human() : __( 'Off', 'dadsfam-backups' ),
-				'label' => __( 'Next scheduled', 'dadsfam-backups' ),
-				'note'  => '',
-			)
-		);
-
-		// Local defaults for the three headline stats. Add-ons (Pro off-site
-		// backups) enrich these through the dadsfam_backups_dashboard_stats filter so the
-		// figures reflect copies stored off-site as well, not only what is
-		// currently sitting on this server.
-		$last_when = ( $last && isset( $last['created'] ) )
-			? human_time_diff( (int) $last['created'], time() ) . ' ' . __( 'ago', 'dadsfam-backups' )
-			: '—';
-		$last_size = ( $last && isset( $last['size'] ) )
-			? DadsFam_Backups_Filesystem::human_size( (int) $last['size'] )
-			: '—';
-
-		/**
-		 * Filter the three headline dashboard stats: stored, last, size.
-		 *
-		 * Each entry is array( 'value' => string, 'label' => string, 'sub' => string ),
-		 * where 'sub' is an optional small line shown under the number (empty by
-		 * default). This lets the Pro add-on fold in what is stored off-site.
-		 *
-		 * @param array $stats Local-only defaults.
-		 * @param array $ctx   array( 'count' => int, 'last' => array|null, 'backups' => array ).
-		 */
-		$data_stats = apply_filters(
-			'dadsfam_backups_dashboard_stats',
-			array(
-				'stored' => array(
-					'value' => number_format_i18n( $count ),
-					'label' => __( 'Backups stored', 'dadsfam-backups' ),
-					'sub'   => '',
-				),
-				'last'   => array(
-					'value' => $last_when,
-					'label' => __( 'Last backup', 'dadsfam-backups' ),
-					'sub'   => '',
-				),
-				'size'   => array(
-					'value' => $last_size,
-					'label' => __( 'Last size', 'dadsfam-backups' ),
-					'sub'   => '',
-				),
-			),
-			array(
-				'count'   => $count,
-				'last'    => $last,
-				'backups' => $backups,
-			)
-		);
+		$settings   = dadsfam_backups_get_settings();
+		$d          = DadsFam_Backups_Status::dashboard();
+		$hero       = DadsFam_Backups_Status::hero( $d );
+		$zip_ok     = $d['zip_ok'];
+		$running    = $d['running'];
+		$data_stats = $d['stats'];
+		$sched_stat = $d['sched'];
 		?>
 		<?php if ( ! $zip_ok ) : ?>
 			<div class="dfb-notice dfb-notice-error">
@@ -1036,15 +1307,17 @@ class DadsFam_Backups_Admin {
 				<?php esc_html_e( 'PHP ZipArchive is not enabled on this server, so backups cannot run. Please ask your host to enable the PHP “zip” extension.', 'dadsfam-backups' ); ?>
 			</div>
 		<?php endif; ?>
-
 		<?php
 		DadsFam_Backups_Protect_Admin::undo_banner( 'dashboard' );
-		$this->protection_hero( $data_stats, $sched_stat, $zip_ok, $running );
+		$this->whats_new();
+		$this->protection_hero( $hero, $zip_ok, $running );
+		$this->runner_card( $settings, $zip_ok, $running );
+		// The three-step guide comes straight after the big button for as long
+		// as there is a step left to do, and prints nothing once there is not.
 		$this->safety_steps( $data_stats, $sched_stat );
-		$this->nav_tiles( $data_stats, $sched_stat );
+		$this->locations_panel();
 		?>
-
-		<div class="dfb-grid dfb-grid-stats dfb-grid-compact">
+		<div class="dfb-grid dfb-grid-stats dfb-grid-compact" id="dfb-stats">
 			<?php
 			$data_stats['sched'] = $sched_stat;
 			$stat_icons          = array(
@@ -1069,60 +1342,31 @@ class DadsFam_Backups_Admin {
 				</div>
 			<?php endforeach; ?>
 		</div>
-
 		<?php if ( ! empty( $sched_stat['note'] ) ) : ?>
 			<p class="dfb-muted dfb-schedule-note"><?php echo esc_html( $sched_stat['note'] ); ?></p>
 		<?php endif; ?>
-
 		<?php
 		/**
-		 * Fires on the dashboard tab straight after the quick stats.
-		 * The Pro add-on renders its "Off-site backups" panel here.
+		 * Fires on the dashboard after the stat cards.
+		 *
+		 * @since 1.4.0
 		 */
 		do_action( 'dadsfam_backups_dashboard_after_stats' );
-		?>
 
-		<div class="dfb-card">
-			<h2><?php esc_html_e( 'Create a backup', 'dadsfam-backups' ); ?></h2>
-			<p class="dfb-muted"><?php esc_html_e( 'Choose what to include, then start. You can safely leave this page once it begins — large sites are backed up in small, resumable steps so they never time out.', 'dadsfam-backups' ); ?></p>
-
-			<div id="dfb-backup-form" class="<?php echo $running ? 'dfb-hidden' : ''; ?>">
-				<?php $this->component_checkboxes( $settings['components'], 'components', 'dfb-dash' ); ?>
-				<div class="dfb-actions">
-					<button type="button" id="dfb-start" class="dfb-btn dfb-btn-primary" <?php disabled( ! $zip_ok ); ?>>
-						<span class="dashicons dashicons-backup"></span>
-						<?php esc_html_e( 'Back Up Now', 'dadsfam-backups' ); ?>
-					</button>
-				</div>
-			</div>
-
-			<div id="dfb-progress" class="dfb-progress-wrap <?php echo $running ? '' : 'dfb-hidden'; ?>">
-				<div class="dfb-progress">
-					<div id="dfb-bar" class="dfb-bar" style="width:0%"></div>
-				</div>
-				<div class="dfb-progress-meta">
-					<span id="dfb-status" class="dfb-status"><?php esc_html_e( 'Working…', 'dadsfam-backups' ); ?></span>
-					<button type="button" id="dfb-cancel" class="dfb-btn dfb-btn-ghost dfb-btn-small"><?php esc_html_e( 'Cancel', 'dadsfam-backups' ); ?></button>
-				</div>
-			</div>
-
-			<div id="dfb-result" class="dfb-result dfb-hidden"></div>
-		</div>
-
-		<?php
 		/**
-		 * Fires right after the "Create a backup" card on the dashboard. The Pro
-		 * add-on renders its off-site upload panel + progress bar here, so the
-		 * upload status sits directly beneath the backup you just made.
+		 * Fires on the dashboard after the backup card.
 		 */
 		do_action( 'dadsfam_backups_dashboard_after_backup_card' );
-		$this->recovery_plan();
-		$this->server_space_card();
-		DadsFam_Backups_Protect_Admin::dashboard_extras();
 		?>
-
-		<?php $this->upsell_banner( 'dashboard' ); ?>
+		<div class="dfb-cols">
+			<?php
+			$this->recent_activity();
+			$this->recovery_plan();
+			?>
+		</div>
 		<?php
+		DadsFam_Backups_Protect_Admin::dashboard_extras();
+		$this->upsell_banner( 'dashboard' );
 	}
 
 	/**
@@ -1252,11 +1496,27 @@ class DadsFam_Backups_Admin {
 	}
 
 	/**
-	 * Backups list + restore.
+	 * Is this server meant to hold no backups — each one removed from here as
+	 * soon as it is safely off-site?
+	 *
+	 * @since 2.0.0
+	 *
+	 * @return bool
+	 */
+	private function local_copies_move_on() {
+		if ( ! class_exists( 'DadsFam_Backups_Offsite' ) || ! function_exists( 'dadsfam_backups_offsite_active' ) || ! dadsfam_backups_offsite_active() ) {
+			return false;
+		}
+		$settings = dadsfam_backups_offsite_settings();
+		return ! empty( $settings['delete_local_after_upload'] ) && ! empty( DadsFam_Backups_Offsite::instance()->enabled_destinations() );
+	}
+
+	/**
+	 * Backups: the list first, then everything else you can do with one.
 	 */
 	private function tab_backups() {
-		$fs      = DadsFam_Backups_Filesystem::instance();
-		$backups = $fs->list_backups();
+		$fs              = DadsFam_Backups_Filesystem::instance();
+		$backups         = $fs->list_backups();
 		$restore_running = DadsFam_Backups_Restore::instance()->is_running();
 		DadsFam_Backups_Protect_Admin::undo_banner( 'backups' );
 		DadsFam_Backups_Tools_Admin::putback_banner();
@@ -1271,53 +1531,9 @@ class DadsFam_Backups_Admin {
 				<button type="button" id="dfb-restore-cancel" class="dfb-btn dfb-btn-ghost dfb-btn-small"><?php esc_html_e( 'Cancel', 'dadsfam-backups' ); ?></button>
 			</div>
 		</div>
-
 		<div class="dfb-card">
 			<div class="dfb-card-head">
-				<h2><span class="dashicons dashicons-upload"></span> <?php esc_html_e( 'Import a backup', 'dadsfam-backups' ); ?></h2>
-			</div>
-			<p class="dfb-muted"><?php esc_html_e( 'Upload a backup created by DadsFam Backups — even a large one, or one from another site — to add it here so you can restore it. Encrypted off-site copies (.zip.enc) are fine too; they are unlocked automatically using this site’s passphrase. Big files are sent in small pieces, so your host’s upload limits don’t matter.', 'dadsfam-backups' ); ?></p>
-			<details class="dfb-clone-guide">
-				<summary><span class="dashicons dashicons-migrate"></span> <?php esc_html_e( 'Copying your LIVE site onto this one? Read this — 30 seconds', 'dadsfam-backups' ); ?></summary>
-				<ol>
-					<li><?php esc_html_e( 'On your LIVE site: Back up now with Database + Uploads + Plugins + Themes ticked, and “WordPress core” left OFF. Download the .zip.', 'dadsfam-backups' ); ?></li>
-					<li><?php esc_html_e( 'On THIS site: choose that .zip below and click “Upload & import”.', 'dadsfam-backups' ); ?></li>
-					<li><?php esc_html_e( 'Click the big “Clone onto this site now” button that appears, and confirm once.', 'dadsfam-backups' ); ?></li>
-				</ol>
-				<p><?php esc_html_e( 'That’s it. This site becomes an exact copy of the live one, with every link and image pointed at this address automatically — no wp-config edits, no search-and-replace tools. Afterwards, log in with your LIVE site’s username and password.', 'dadsfam-backups' ); ?></p>
-			</details>
-			<div class="dfb-import-row">
-				<input type="file" id="dfb-import-file" accept=".zip,.enc,application/zip,application/octet-stream" />
-				<button type="button" id="dfb-import-start" class="dfb-btn dfb-btn-primary"><span class="dashicons dashicons-upload"></span> <?php esc_html_e( 'Upload &amp; import', 'dadsfam-backups' ); ?></button>
-			</div>
-			<div id="dfb-import-progress" class="dfb-progress dfb-hidden">
-				<div id="dfb-import-bar" class="dfb-bar" style="width:0%"></div>
-			</div>
-			<div id="dfb-import-live" class="dfb-import-live dfb-hidden">
-				<p class="dfb-import-live__head"><?php esc_html_e( 'While this is running', 'dadsfam-backups' ); ?></p>
-				<ul class="dfb-import-live__list">
-					<li><?php esc_html_e( 'Keep this tab open. The upload happens in your browser, so it pauses if you close it.', 'dadsfam-backups' ); ?></li>
-					<li><?php esc_html_e( 'If it does stop — closed tab, dropped wifi, flat battery — nothing is lost. Choose the same file again and it carries on from where it got to.', 'dadsfam-backups' ); ?></li>
-					<li><?php esc_html_e( 'The file is sent in pieces, and the size adjusts itself to your connection. A short pause between pieces is normal.', 'dadsfam-backups' ); ?></li>
-					<li><?php esc_html_e( 'Nothing on this site changes yet. Uploading only adds the backup to your list — you choose separately whether to restore it.', 'dadsfam-backups' ); ?></li>
-				</ul>
-			</div>
-			<div id="dfb-import-status" class="dfb-status dfb-import-status"></div>
-			<div class="dfb-scan-row">
-				<p class="dfb-muted dfb-scan-help"><?php esc_html_e( 'Already put a backup on the server (via cPanel File Manager, FTP, or copied from off-site)? Drop the .zip into this folder, then click Scan — no need to fiddle with the database:', 'dadsfam-backups' ); ?></p>
-				<code class="dfb-drop-path"><?php echo esc_html( DadsFam_Backups_Filesystem::instance()->dir() ); ?></code>
-				<div class="dfb-scan-btn-row">
-					<button type="button" id="dfb-scan-server" class="dfb-btn dfb-btn-secondary"><span class="dashicons dashicons-search"></span> <?php esc_html_e( 'Scan for backups on the server', 'dadsfam-backups' ); ?></button>
-				</div>
-				<div id="dfb-scan-status" class="dfb-status"></div>
-			</div>
-		</div>
-
-		<?php DadsFam_Backups_Tools_Admin::import_cards(); ?>
-
-		<div class="dfb-card">
-			<div class="dfb-card-head">
-				<h2><?php esc_html_e( 'Your backups', 'dadsfam-backups' ); ?></h2>
+				<h2><span class="dashicons dashicons-admin-site-alt3" aria-hidden="true"></span> <?php esc_html_e( 'On this server', 'dadsfam-backups' ); ?></h2>
 				<a href="<?php echo esc_url( $this->tab_url( 'dashboard' ) ); ?>" class="dfb-btn dfb-btn-primary dfb-btn-small">
 					<span class="dashicons dashicons-plus-alt2"></span><?php esc_html_e( 'New backup', 'dadsfam-backups' ); ?>
 				</a>
@@ -1326,10 +1542,14 @@ class DadsFam_Backups_Admin {
 			<?php if ( empty( $backups ) ) : ?>
 				<div class="dfb-empty">
 					<span class="dashicons dashicons-archive"></span>
-					<p><?php esc_html_e( 'No backups yet. Head to the Dashboard and create your first one.', 'dadsfam-backups' ); ?></p>
+					<?php if ( $this->local_copies_move_on() ) : ?>
+						<p><?php esc_html_e( 'Nothing is kept on this server, and that is how you have set it: each backup is removed from here once it is safely off-site. Your backups are under “Kept off-site” below.', 'dadsfam-backups' ); ?></p>
+					<?php else : ?>
+						<p><?php esc_html_e( 'No backups are kept on this server right now. Press “Back Up Now” on the Home screen and one appears here.', 'dadsfam-backups' ); ?></p>
+					<?php endif; ?>
 				</div>
 			<?php else : ?>
-				<table class="dfb-table">
+				<table class="dfb-table dfb-backups-table">
 					<thead>
 						<tr>
 							<th><?php esc_html_e( 'Date', 'dadsfam-backups' ); ?></th>
@@ -1401,6 +1621,7 @@ class DadsFam_Backups_Admin {
 								</td>
 								<td><?php echo esc_html( isset( $meta['size'] ) ? DadsFam_Backups_Filesystem::human_size( $meta['size'] ) : '—' ); ?></td>
 								<td class="dfb-col-actions">
+									<div class="dfb-row-actions">
 									<?php DadsFam_Backups_Protect_Admin::row_buttons( $id, $meta ); ?>
 									<?php DadsFam_Backups_Tools_Admin::row_buttons( $id, $meta ); ?>
 									<a class="dfb-btn dfb-btn-secondary dfb-btn-small" href="<?php echo esc_url( $download_url ); ?>">
@@ -1409,14 +1630,15 @@ class DadsFam_Backups_Admin {
 									<button type="button" class="dfb-btn dfb-btn-secondary dfb-btn-small dfb-verify" data-id="<?php echo esc_attr( $id ); ?>">
 										<span class="dashicons dashicons-yes-alt"></span><?php esc_html_e( 'Verify', 'dadsfam-backups' ); ?>
 									</button>
-									<button type="button" class="dfb-btn dfb-btn-secondary dfb-btn-small dfb-restore-open"
+									<button type="button" class="dfb-btn dfb-btn-primary dfb-btn-small dfb-restore-open"
 										data-id="<?php echo esc_attr( $id ); ?>"
 										data-has-db="<?php echo ! empty( $meta['components']['database'] ) ? '1' : '0'; ?>" data-foreign="<?php $dadsfam_backups_origin = ! empty( $meta['origin_site'] ) ? $meta['origin_site'] : ( ! empty( $meta['site_url'] ) ? $meta['site_url'] : '' ); echo ( '' !== $dadsfam_backups_origin && untrailingslashit( $dadsfam_backups_origin ) !== untrailingslashit( site_url() ) ) ? '1' : '0'; ?>" data-origin="<?php echo esc_attr( $dadsfam_backups_origin ); ?>" data-components="<?php $dadsfam_backups_present = array(); foreach ( array( 'database', 'plugins', 'themes', 'uploads', 'content', 'core' ) as $dadsfam_backups_c ) { if ( ! empty( $meta['components'][ $dadsfam_backups_c ] ) ) { $dadsfam_backups_present[] = $dadsfam_backups_c; } } echo esc_attr( implode( ',', $dadsfam_backups_present ) ); ?>">
 										<span class="dashicons <?php echo ( ! empty( $dadsfam_backups_origin ) && untrailingslashit( $dadsfam_backups_origin ) !== untrailingslashit( site_url() ) ) ? 'dashicons-migrate' : 'dashicons-update'; ?>"></span><?php echo ( ! empty( $dadsfam_backups_origin ) && untrailingslashit( $dadsfam_backups_origin ) !== untrailingslashit( site_url() ) ) ? esc_html__( 'Clone here', 'dadsfam-backups' ) : esc_html__( 'Restore', 'dadsfam-backups' ); ?>
 									</button>
-									<button type="button" class="dfb-btn dfb-btn-danger dfb-btn-small dfb-delete" data-id="<?php echo esc_attr( $id ); ?>">
-										<span class="dashicons dashicons-trash"></span>
+									<button type="button" class="dfb-btn dfb-btn-danger dfb-btn-small dfb-delete" data-id="<?php echo esc_attr( $id ); ?>" aria-label="<?php esc_attr_e( 'Delete this backup', 'dadsfam-backups' ); ?>" title="<?php esc_attr_e( 'Delete this backup', 'dadsfam-backups' ); ?>">
+										<span class="dashicons dashicons-trash" aria-hidden="true"></span>
 									</button>
+									</div>
 								</td>
 							</tr>
 						<?php endforeach; ?>
@@ -1424,8 +1646,69 @@ class DadsFam_Backups_Admin {
 				</table>
 			<?php endif; ?>
 		</div>
+		<?php
+		/**
+		 * Fires on the Backups screen after the list of backups on this server.
+		 *
+		 * @since 2.0.0
+		 */
+		do_action( 'dadsfam_backups_backups_after_list' );
 
-		<?php DadsFam_Backups_Protect_Admin::safety_card(); ?>
+		DadsFam_Backups_Protect_Admin::safety_card();
+		?>
+		<details class="dfb-fold" id="dfb-bring-in" <?php echo empty( $backups ) ? 'open' : ''; ?>>
+			<summary>
+				<span class="dfb-fold-icon" aria-hidden="true"><span class="dashicons dashicons-upload"></span></span>
+				<span class="dfb-fold-text">
+					<strong><?php esc_html_e( 'Bring a backup in from somewhere else', 'dadsfam-backups' ); ?></strong>
+					<em><?php esc_html_e( 'Upload a backup file, fetch one from a link, or convert one made by another plugin.', 'dadsfam-backups' ); ?></em>
+				</span>
+				<span class="dfb-fold-chev dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>
+			</summary>
+			<div class="dfb-fold-body">
+		<div class="dfb-card">
+			<div class="dfb-card-head">
+				<h2><span class="dashicons dashicons-upload"></span> <?php esc_html_e( 'Import a backup', 'dadsfam-backups' ); ?></h2>
+			</div>
+			<p class="dfb-muted"><?php esc_html_e( 'Upload a backup created by DadsFam Backups — even a large one, or one from another site — to add it here so you can restore it. Encrypted off-site copies (.zip.enc) are fine too; they are unlocked automatically using this site’s passphrase. Big files are sent in small pieces, so your host’s upload limits don’t matter.', 'dadsfam-backups' ); ?></p>
+			<details class="dfb-clone-guide">
+				<summary><span class="dashicons dashicons-migrate"></span> <?php esc_html_e( 'Copying your LIVE site onto this one? Read this — 30 seconds', 'dadsfam-backups' ); ?></summary>
+				<ol>
+					<li><?php esc_html_e( 'On your LIVE site: Back up now with Database + Uploads + Plugins + Themes ticked, and “WordPress core” left OFF. Download the .zip.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'On THIS site: choose that .zip below and click “Upload & import”.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'Click the big “Clone onto this site now” button that appears, and confirm once.', 'dadsfam-backups' ); ?></li>
+				</ol>
+				<p><?php esc_html_e( 'That’s it. This site becomes an exact copy of the live one, with every link and image pointed at this address automatically — no wp-config edits, no search-and-replace tools. Afterwards, log in with your LIVE site’s username and password.', 'dadsfam-backups' ); ?></p>
+			</details>
+			<div class="dfb-import-row">
+				<input type="file" id="dfb-import-file" accept=".zip,.enc,application/zip,application/octet-stream" />
+				<button type="button" id="dfb-import-start" class="dfb-btn dfb-btn-primary"><span class="dashicons dashicons-upload"></span> <?php esc_html_e( 'Upload &amp; import', 'dadsfam-backups' ); ?></button>
+			</div>
+			<div id="dfb-import-progress" class="dfb-progress dfb-hidden">
+				<div id="dfb-import-bar" class="dfb-bar" style="width:0%"></div>
+			</div>
+			<div id="dfb-import-live" class="dfb-import-live dfb-hidden">
+				<p class="dfb-import-live__head"><?php esc_html_e( 'While this is running', 'dadsfam-backups' ); ?></p>
+				<ul class="dfb-import-live__list">
+					<li><?php esc_html_e( 'Keep this tab open. The upload happens in your browser, so it pauses if you close it.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'If it does stop — closed tab, dropped wifi, flat battery — nothing is lost. Choose the same file again and it carries on from where it got to.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'The file is sent in pieces, and the size adjusts itself to your connection. A short pause between pieces is normal.', 'dadsfam-backups' ); ?></li>
+					<li><?php esc_html_e( 'Nothing on this site changes yet. Uploading only adds the backup to your list — you choose separately whether to restore it.', 'dadsfam-backups' ); ?></li>
+				</ul>
+			</div>
+			<div id="dfb-import-status" class="dfb-status dfb-import-status"></div>
+			<div class="dfb-scan-row">
+				<p class="dfb-muted dfb-scan-help"><?php esc_html_e( 'Already put a backup on the server (via cPanel File Manager, FTP, or copied from off-site)? Drop the .zip into this folder, then click Scan — no need to fiddle with the database:', 'dadsfam-backups' ); ?></p>
+				<code class="dfb-drop-path"><?php echo esc_html( DadsFam_Backups_Filesystem::instance()->dir() ); ?></code>
+				<div class="dfb-scan-btn-row">
+					<button type="button" id="dfb-scan-server" class="dfb-btn dfb-btn-secondary"><span class="dashicons dashicons-search"></span> <?php esc_html_e( 'Scan for backups on the server', 'dadsfam-backups' ); ?></button>
+				</div>
+				<div id="dfb-scan-status" class="dfb-status"></div>
+			</div>
+		</div>
+				<?php DadsFam_Backups_Tools_Admin::import_cards(); ?>
+			</div>
+		</details>
 
 		<?php DadsFam_Backups_Tools_Admin::move_card(); ?>
 
@@ -1473,14 +1756,58 @@ class DadsFam_Backups_Admin {
 	}
 
 	/**
-	 * Schedule tab.
+	 * Off-site: where copies go, and what happens to them.
+	 */
+	private function tab_offsite() {
+		$embeds = $this->embeds( 'offsite' );
+		$own    = array_key_exists( 'offsite', $this->tabs() );
+		if ( $own ) {
+			do_action( 'dadsfam_backups_render_admin_tab', 'offsite' );
+		}
+		foreach ( $embeds as $tab ) {
+			$this->embed( $tab );
+		}
+		if ( ! $own && empty( $embeds ) ) {
+			?>
+			<div class="dfb-card">
+				<div class="dfb-empty">
+					<span class="dashicons dashicons-cloud"></span>
+					<p><?php esc_html_e( 'Off-site storage is not available on this site right now.', 'dadsfam-backups' ); ?></p>
+				</div>
+			</div>
+			<?php
+		}
+		$this->upsell_banner( 'offsite' );
+	}
+
+	/**
+	 * Schedule: when backups happen on their own, and how many are kept.
 	 */
 	private function tab_schedule() {
 		$settings  = dadsfam_backups_get_settings();
 		$scheduler = DadsFam_Backups_Scheduler::instance();
+		$d         = DadsFam_Backups_Status::dashboard();
+		$next      = isset( $d['sched']['value'] ) ? (string) $d['sched']['value'] : '';
+		$is_on     = ( '' !== $next && __( 'Off', 'dadsfam-backups' ) !== $next );
 		?>
-		<div class="dfb-card">
-			<h2><?php esc_html_e( 'Automatic backups', 'dadsfam-backups' ); ?></h2>
+		<div class="dfb-banner is-<?php echo $is_on ? 'ok' : 'warn'; ?>">
+			<span class="dfb-banner-icon" aria-hidden="true"><span class="dashicons <?php echo $is_on ? 'dashicons-yes-alt' : 'dashicons-warning'; ?>"></span></span>
+			<span class="dfb-banner-text">
+				<?php if ( $is_on ) : ?>
+					<strong><?php esc_html_e( 'Backups are running on their own.', 'dadsfam-backups' ); ?></strong>
+					<?php
+					/* translators: %s: when the next backup runs */
+					echo esc_html( sprintf( __( 'Next one: %s.', 'dadsfam-backups' ), $next ) );
+					?>
+				<?php else : ?>
+					<strong><?php esc_html_e( 'Automatic backups are off.', 'dadsfam-backups' ); ?></strong>
+					<?php esc_html_e( 'Right now a backup only happens when somebody remembers to press the button. Switch it on below and forget about it.', 'dadsfam-backups' ); ?>
+				<?php endif; ?>
+			</span>
+		</div>
+
+		<div class="dfb-card" data-dfb-settings>
+			<h2><span class="dashicons dashicons-backup" aria-hidden="true"></span> <?php esc_html_e( 'Automatic backups', 'dadsfam-backups' ); ?></h2>
 			<p class="dfb-muted"><?php esc_html_e( 'Let DadsFam Backups run on its own. No server cron setup needed — it runs through WordPress and resumes itself until each backup is finished.', 'dadsfam-backups' ); ?></p>
 
 			<div class="dfb-field dfb-field-toggle">
@@ -1491,39 +1818,32 @@ class DadsFam_Backups_Admin {
 				<span><?php esc_html_e( 'Enable scheduled backups', 'dadsfam-backups' ); ?></span>
 			</div>
 
-			<div class="dfb-field">
-				<label for="dfb-schedule-freq"><?php esc_html_e( 'How often', 'dadsfam-backups' ); ?></label>
-				<select id="dfb-schedule-freq">
-					<option value="daily" <?php selected( $settings['schedule_freq'], 'daily' ); ?>><?php esc_html_e( 'Daily', 'dadsfam-backups' ); ?></option>
-					<option value="weekly" <?php selected( $settings['schedule_freq'], 'weekly' ); ?>><?php esc_html_e( 'Weekly', 'dadsfam-backups' ); ?></option>
-					<option value="monthly" <?php selected( $settings['schedule_freq'], 'monthly' ); ?>><?php esc_html_e( 'Monthly', 'dadsfam-backups' ); ?></option>
-				</select>
-				<p class="dfb-help"><?php esc_html_e( 'Need hourly or twice-daily backups? That’s available in Pro.', 'dadsfam-backups' ); ?></p>
-			</div>
+			<div class="dfb-grid dfb-grid-2">
+				<div class="dfb-field">
+					<label for="dfb-schedule-freq"><?php esc_html_e( 'How often', 'dadsfam-backups' ); ?></label>
+					<select id="dfb-schedule-freq">
+						<option value="daily" <?php selected( $settings['schedule_freq'], 'daily' ); ?>><?php esc_html_e( 'Daily', 'dadsfam-backups' ); ?></option>
+						<option value="weekly" <?php selected( $settings['schedule_freq'], 'weekly' ); ?>><?php esc_html_e( 'Weekly', 'dadsfam-backups' ); ?></option>
+						<option value="monthly" <?php selected( $settings['schedule_freq'], 'monthly' ); ?>><?php esc_html_e( 'Monthly', 'dadsfam-backups' ); ?></option>
+					</select>
+					<?php if ( ! apply_filters( 'dadsfam_backups_hide_upsell', false ) ) : ?>
+						<p class="dfb-help"><?php esc_html_e( 'Need hourly or twice-daily backups? That’s available in Pro.', 'dadsfam-backups' ); ?></p>
+					<?php endif; ?>
+				</div>
 
-			<div class="dfb-field">
-				<label for="dfb-schedule-time"><?php esc_html_e( 'Preferred time of day', 'dadsfam-backups' ); ?></label>
-				<input type="time" id="dfb-schedule-time" value="<?php echo esc_attr( $settings['schedule_time'] ); ?>" />
-				<p class="dfb-help">
-					<?php
-					printf(
-						/* translators: %s: timezone string */
-						esc_html__( 'Your site timezone is %s.', 'dadsfam-backups' ),
-						'<code>' . esc_html( wp_timezone_string() ) . '</code>'
-					);
-					?>
-				</p>
-			</div>
-
-			<?php $local_rule = DadsFam_Backups_Retention::rule_note( 'local' ); ?>
-			<div class="dfb-field">
-				<label for="dfb-retention"><?php esc_html_e( 'Keep this many recent backups', 'dadsfam-backups' ); ?></label>
-				<input type="number" id="dfb-retention" min="0" step="1" value="<?php echo esc_attr( (int) $settings['retention'] ); ?>" <?php disabled( '' !== $local_rule ); ?> />
-				<?php if ( '' !== $local_rule ) : ?>
-					<p class="dfb-help dfb-help-rule"><span class="dashicons dashicons-info-outline" aria-hidden="true"></span> <?php echo esc_html( $local_rule ); ?></p>
-				<?php else : ?>
-					<p class="dfb-help"><?php esc_html_e( 'Older backups beyond this number are deleted automatically. Set to 0 to keep everything.', 'dadsfam-backups' ); ?></p>
-				<?php endif; ?>
+				<div class="dfb-field">
+					<label for="dfb-schedule-time"><?php esc_html_e( 'Preferred time of day', 'dadsfam-backups' ); ?></label>
+					<input type="time" id="dfb-schedule-time" value="<?php echo esc_attr( $settings['schedule_time'] ); ?>" />
+					<p class="dfb-help">
+						<?php
+						printf(
+							/* translators: %s: timezone string */
+							esc_html__( 'Your site timezone is %s.', 'dadsfam-backups' ),
+							'<code>' . esc_html( wp_timezone_string() ) . '</code>'
+						);
+						?>
+					</p>
+				</div>
 			</div>
 
 			<div class="dfb-next-run">
@@ -1537,44 +1857,94 @@ class DadsFam_Backups_Admin {
 				?>
 			</div>
 
-			<div class="dfb-actions">
+			<div class="dfb-actions dfb-proxy">
 				<button type="button" class="dfb-btn dfb-btn-primary dfb-save-settings"><?php esc_html_e( 'Save schedule', 'dadsfam-backups' ); ?></button>
 				<span class="dfb-save-status" aria-live="polite"></span>
 			</div>
 		</div>
 
-		<?php DadsFam_Backups_Protect_Admin::schedule_card(); ?>
+		<div data-dfb-settings>
+			<?php DadsFam_Backups_Protect_Admin::schedule_card(); ?>
+		</div>
 
-		<?php $this->upsell_banner( 'schedule' ); ?>
+		<?php $local_rule = DadsFam_Backups_Retention::rule_note( 'local' ); ?>
+		<div class="dfb-card" data-dfb-settings>
+			<h2><span class="dashicons dashicons-archive" aria-hidden="true"></span> <?php esc_html_e( 'How many to keep on this server', 'dadsfam-backups' ); ?></h2>
+			<p class="dfb-muted"><?php esc_html_e( 'Old backups make room for new ones, so the disk never fills up. A backup you have pinned is never removed.', 'dadsfam-backups' ); ?></p>
+			<div class="dfb-field">
+				<label for="dfb-retention"><?php esc_html_e( 'Keep this many recent backups', 'dadsfam-backups' ); ?></label>
+				<input type="number" id="dfb-retention" min="0" step="1" value="<?php echo esc_attr( (int) $settings['retention'] ); ?>" <?php disabled( '' !== $local_rule ); ?> />
+				<?php if ( '' !== $local_rule ) : ?>
+					<p class="dfb-help dfb-help-rule"><span class="dashicons dashicons-info-outline" aria-hidden="true"></span> <?php echo esc_html( $local_rule ); ?></p>
+				<?php else : ?>
+					<p class="dfb-help"><?php esc_html_e( 'Older backups beyond this number are deleted automatically. Set to 0 to keep everything.', 'dadsfam-backups' ); ?></p>
+				<?php endif; ?>
+			</div>
+		</div>
+
 		<?php
+		/**
+		 * Fires at the end of the Schedule screen, before any add-on tabs shown there.
+		 *
+		 * @since 2.0.0
+		 */
+		do_action( 'dadsfam_backups_schedule_cards' );
+
+		foreach ( $this->embeds( 'schedule' ) as $tab ) {
+			$this->embed( $tab );
+		}
+		$this->upsell_banner( 'schedule' );
 	}
 
 	/**
-	 * Settings tab.
+	 * Settings, in a few plain groups.
+	 *
+	 * @param string $view Requested view.
 	 */
-	private function tab_settings() {
+	private function tab_settings( $view = '' ) {
 		$settings = dadsfam_backups_get_settings();
-		?>
-		<div class="dfb-find" id="dfb-find">
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 105.3 14l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0010 2zm0 2a6 6 0 110 12 6 6 0 010-12z"/></svg>
-			<input type="search" id="dfb-find-input" placeholder="<?php esc_attr_e( 'Find a setting… e.g. email, exclude, download link', 'dadsfam-backups' ); ?>" autocomplete="off" />
-		</div>
-		<div class="dfb-find-empty" id="dfb-find-empty" hidden><?php esc_html_e( 'No setting matches that. Try another word.', 'dadsfam-backups' ); ?></div>
+		$embeds   = $this->embeds( 'settings' );
+		$views    = array(
+			'backup'  => array( __( 'What to back up', 'dadsfam-backups' ), 'dashicons-category' ),
+			'email'   => array( __( 'Emails', 'dadsfam-backups' ), 'dashicons-email' ),
+			'speed'   => array( __( 'Speed & server', 'dadsfam-backups' ), 'dashicons-performance' ),
+			'privacy' => array( __( 'Reminders & privacy', 'dadsfam-backups' ), 'dashicons-shield' ),
+		);
+		if ( in_array( 'dfbp_license', $embeds, true ) ) {
+			$views['licence'] = array( __( 'License', 'dadsfam-backups' ), 'dashicons-admin-network' );
+		}
+		/**
+		 * Filter the views shown on the Settings screen.
+		 *
+		 * Print a view's contents on `dadsfam_backups_settings_view_{slug}`.
+		 *
+		 * @since 2.0.0
+		 *
+		 * @param array $views Slug => array( label, dashicon class ).
+		 */
+		$views = (array) apply_filters( 'dadsfam_backups_settings_views', $views );
+		$mode  = isset( $settings['perf_mode'] ) ? (string) $settings['perf_mode'] : 'auto';
+		$view  = $this->views_nav( 'settings', $views, $view );
 
-		<div class="dfb-card">
-			<h2><?php esc_html_e( 'What to back up by default', 'dadsfam-backups' ); ?></h2>
+		$this->view_open( 'backup', $view );
+		?>
+		<div class="dfb-card" data-dfb-settings>
+			<h2><span class="dashicons dashicons-category" aria-hidden="true"></span> <?php esc_html_e( 'What to back up by default', 'dadsfam-backups' ); ?></h2>
 			<p class="dfb-muted"><?php esc_html_e( 'These are the defaults for scheduled backups and the dashboard.', 'dadsfam-backups' ); ?></p>
 			<?php $this->component_checkboxes( $settings['components'], 'settings_components', 'dfb-set' ); ?>
 		</div>
 
-		<div class="dfb-card">
-			<h2><?php esc_html_e( 'Exclude files &amp; folders', 'dadsfam-backups' ); ?></h2>
+		<div class="dfb-card" data-dfb-settings>
+			<h2><span class="dashicons dashicons-hidden" aria-hidden="true"></span> <?php esc_html_e( 'Exclude files &amp; folders', 'dadsfam-backups' ); ?></h2>
 			<p class="dfb-muted"><?php esc_html_e( 'One pattern per line. You can use names (node_modules), paths (wp-content/cache) or wildcards (*.log). Lines starting with # are ignored.', 'dadsfam-backups' ); ?></p>
 			<textarea id="dfb-exclusions" rows="6" class="dfb-textarea"><?php echo esc_textarea( $settings['exclusions'] ); ?></textarea>
 		</div>
+		</div>
 
+		<?php $this->view_open( 'email', $view ); ?>
+		<div data-dfb-settings>
 		<div class="dfb-card">
-			<h2><?php esc_html_e( 'Email notifications', 'dadsfam-backups' ); ?></h2>
+			<h2><span class="dashicons dashicons-email" aria-hidden="true"></span> <?php esc_html_e( 'Email notifications', 'dadsfam-backups' ); ?></h2>
 			<div class="dfb-field dfb-field-toggle">
 				<label class="dfb-switch">
 					<input type="checkbox" id="dfb-email-enabled" <?php checked( ! empty( $settings['email_enabled'] ) ); ?> />
@@ -1595,7 +1965,7 @@ class DadsFam_Backups_Admin {
 				</select>
 			</div>
 
-			<div class="dfb-field dfb-field-toggle" style="margin-top:6px;">
+			<div class="dfb-field dfb-field-toggle">
 				<label class="dfb-switch">
 					<input type="checkbox" id="dfb-email-download-link" <?php checked( ! empty( $settings['email_download_link'] ) ); ?> />
 					<span class="dfb-slider"></span>
@@ -1619,17 +1989,43 @@ class DadsFam_Backups_Admin {
 				</div>
 			</div>
 
-			<div class="dfb-field" style="margin-top:8px;">
+			<div class="dfb-field">
 				<button type="button" class="dfb-btn dfb-btn-secondary" id="dfb-test-email">
 					<span class="dashicons dashicons-email"></span><?php esc_html_e( 'Send test email', 'dadsfam-backups' ); ?>
 				</button>
 				<p class="dfb-help"><?php esc_html_e( 'Sends a sample notification to the address above so you can confirm delivery and see the design. Save your settings first if you changed the address.', 'dadsfam-backups' ); ?></p>
 			</div>
 		</div>
+		</div>
+		</div>
 
-		<details class="dfb-card dfb-advanced">
-			<summary><?php esc_html_e( 'Performance (advanced)', 'dadsfam-backups' ); ?></summary>
-			<p class="dfb-muted"><?php esc_html_e( 'Defaults work well for almost everyone. Lower these if your host has very tight limits; raise them on a powerful server to finish faster.', 'dadsfam-backups' ); ?></p>
+		<?php $this->view_open( 'speed', $view ); ?>
+		<div class="dfb-card" data-dfb-settings>
+			<h2><span class="dashicons dashicons-performance" aria-hidden="true"></span> <?php esc_html_e( 'How hard should backups work your server?', 'dadsfam-backups' ); ?></h2>
+			<p class="dfb-muted"><?php esc_html_e( 'A backup is done in short steps so no host can time it out. Pick how those steps are sized — if you are not sure, leave it on Automatic.', 'dadsfam-backups' ); ?></p>
+			<input type="hidden" id="dfb-perf-mode" data-dfb-setting="perf_mode" value="<?php echo esc_attr( $mode ); ?>" />
+			<div class="dfb-modes" role="radiogroup" aria-label="<?php esc_attr_e( 'How hard backups work the server', 'dadsfam-backups' ); ?>">
+				<?php
+				$modes = array(
+					'auto'   => array( __( 'Automatic', 'dadsfam-backups' ), __( 'Recommended. Tunes itself to your server and finishes as fast as it safely can.', 'dadsfam-backups' ), 'dashicons-superhero' ),
+					'gentle' => array( __( 'Gentle', 'dadsfam-backups' ), __( 'Slower backups that step aside for your visitors. For a small or busy server.', 'dadsfam-backups' ), 'dashicons-heart' ),
+					'custom' => array( __( 'Custom', 'dadsfam-backups' ), __( 'Set the step sizes yourself. For a host with unusual limits.', 'dadsfam-backups' ), 'dashicons-admin-tools' ),
+				);
+				foreach ( $modes as $key => $info ) :
+					?>
+					<label class="dfb-mode">
+						<input type="radio" name="dfb-perf-mode-choice" value="<?php echo esc_attr( $key ); ?>" <?php checked( $mode, $key ); ?> />
+						<span class="dfb-mode-card">
+							<span class="dfb-mode-icon" aria-hidden="true"><span class="dashicons <?php echo esc_attr( $info[2] ); ?>"></span></span>
+							<strong><?php echo esc_html( $info[0] ); ?></strong>
+							<em><?php echo esc_html( $info[1] ); ?></em>
+						</span>
+					</label>
+				<?php endforeach; ?>
+			</div>
+
+			<div class="dfb-custom-perf" id="dfb-custom-perf"<?php echo 'custom' === $mode ? '' : ' hidden'; ?>>
+				<p class="dfb-muted"><?php esc_html_e( 'Defaults work well for almost everyone. Lower these if your host has very tight limits; raise them on a powerful server to finish faster.', 'dadsfam-backups' ); ?></p>
 			<div class="dfb-grid dfb-grid-2">
 				<div class="dfb-field">
 					<label for="dfb-tick-seconds"><?php esc_html_e( 'Seconds of work per step', 'dadsfam-backups' ); ?></label>
@@ -1652,20 +2048,251 @@ class DadsFam_Backups_Admin {
 					<p class="dfb-help"><?php esc_html_e( 'How many database rows are read at a time. Lower it if the database export step runs out of memory on a huge table.', 'dadsfam-backups' ); ?></p>
 				</div>
 			</div>
-		</details>
+			</div>
 
-		<?php DadsFam_Backups_Protect_Admin::settings_card(); ?>
+			<details class="dfb-more">
+				<summary><?php esc_html_e( 'Troubleshooting', 'dadsfam-backups' ); ?></summary>
+				<div class="dfb-field dfb-field-toggle">
+					<label class="dfb-switch">
+						<input type="checkbox" id="dfb-engine-classic" data-dfb-setting="engine_classic" <?php checked( ! empty( $settings['engine_classic'] ) ); ?> />
+						<span class="dfb-slider"></span>
+					</label>
+					<span><?php esc_html_e( 'Use the classic archive builder', 'dadsfam-backups' ); ?></span>
+				</div>
+				<p class="dfb-help"><?php esc_html_e( 'Leave this off unless support asks you to switch it on. The classic builder rewrites the whole backup file at every step, which is slower and needs twice the free space. The plugin switches to it by itself if the fast builder ever fails its own check on your server.', 'dadsfam-backups' ); ?></p>
+				<p class="dfb-help">
+					<?php
+					echo esc_html(
+						'stream' === DadsFam_Backups_Engine::zip_mode()
+							? __( 'In use right now: the fast builder.', 'dadsfam-backups' )
+							: __( 'In use right now: the classic builder.', 'dadsfam-backups' )
+					);
+					?>
+				</p>
+			</details>
+		</div>
+		</div>
 
-		<div class="dfb-card dfb-save-bar" id="dfb-save-bar">
-			<span class="dfb-save-hint" id="dfb-save-hint"><?php esc_html_e( 'Changes are only applied when you save.', 'dadsfam-backups' ); ?></span>
-			<span class="dfb-save-status" aria-live="polite"></span>
+		<?php $this->view_open( 'privacy', $view ); ?>
+		<div data-dfb-settings>
+			<?php DadsFam_Backups_Protect_Admin::settings_card(); ?>
+		</div>
+		</div>
+
+		<?php
+		foreach ( $views as $slug => $info ) {
+			if ( in_array( $slug, array( 'backup', 'email', 'speed', 'privacy' ), true ) ) {
+				continue;
+			}
+			$this->view_open( $slug, $view );
+			if ( 'licence' === $slug && in_array( 'dfbp_license', $embeds, true ) ) {
+				$this->embed( 'dfbp_license' );
+			}
+			/**
+			 * Fires inside an add-on's view on the Settings screen.
+			 *
+			 * @since 2.0.0
+			 */
+			do_action( 'dadsfam_backups_settings_view_' . $slug );
+			echo '</div>';
+		}
+		// Any other add-on tab that belongs here, below the views.
+		foreach ( $embeds as $tab ) {
+			if ( 'dfbp_license' !== $tab ) {
+				$this->embed( $tab );
+			}
+		}
+		?>
+		<div class="dfb-proxy">
 			<button type="button" class="dfb-btn dfb-btn-primary dfb-save-settings"><?php esc_html_e( 'Save settings', 'dadsfam-backups' ); ?></button>
+			<span class="dfb-save-status" aria-live="polite"></span>
 		</div>
 		<?php
 	}
 
 	/**
-	 * Logs tab.
+	 * Help & tools: is everything healthy, what has happened, and who to ask.
+	 *
+	 * @param string $view Requested view.
+	 */
+	private function tab_help( $view = '' ) {
+		$embeds = $this->embeds( 'help' );
+		$views  = array(
+			'health'   => array( __( 'Health check', 'dadsfam-backups' ), 'dashicons-heart' ),
+			'activity' => array( __( 'Activity', 'dadsfam-backups' ), 'dashicons-list-view' ),
+		);
+		if ( in_array( 'dfbp_tools', $embeds, true ) ) {
+			$views['tools'] = array( __( 'Tools', 'dadsfam-backups' ), 'dashicons-admin-tools' );
+		}
+		$views['support'] = array( __( 'Get help', 'dadsfam-backups' ), 'dashicons-sos' );
+		/**
+		 * Filter the views shown on the Help & tools screen.
+		 *
+		 * Print a view's contents on `dadsfam_backups_help_view_{slug}`.
+		 *
+		 * @since 2.0.0
+		 *
+		 * @param array $views Slug => array( label, dashicon class ).
+		 */
+		$views = (array) apply_filters( 'dadsfam_backups_help_views', $views );
+		$view  = $this->views_nav( 'help', $views, $view );
+
+		$this->view_open( 'health', $view );
+		$this->health_card();
+		$this->server_space_card();
+		echo '</div>';
+
+		$this->view_open( 'activity', $view );
+		$this->tab_logs();
+		echo '</div>';
+
+		foreach ( $views as $slug => $info ) {
+			if ( in_array( $slug, array( 'health', 'activity' ), true ) ) {
+				continue;
+			}
+			$this->view_open( $slug, $view );
+			if ( 'tools' === $slug && in_array( 'dfbp_tools', $embeds, true ) ) {
+				$this->embed( 'dfbp_tools' );
+			}
+			if ( 'support' === $slug ) {
+				if ( array_key_exists( 'support', $this->tabs() ) ) {
+					do_action( 'dadsfam_backups_render_admin_tab', 'support' );
+				}
+				$this->whats_new( true );
+			}
+			/**
+			 * Fires inside an add-on's view on the Help & tools screen.
+			 *
+			 * @since 2.0.0
+			 */
+			do_action( 'dadsfam_backups_help_view_' . $slug );
+			echo '</div>';
+		}
+		foreach ( $embeds as $tab ) {
+			if ( 'dfbp_tools' !== $tab ) {
+				$this->embed( $tab );
+			}
+		}
+	}
+
+	/**
+	 * Health check: every test the plugin runs on itself, in one list.
+	 */
+	private function health_card() {
+		$h      = DadsFam_Backups_Operations::get_health();
+		$h      = is_array( $h ) ? $h : array();
+		$checks = array();
+		$add    = static function ( $status, $label, $detail ) use ( &$checks ) {
+			$checks[] = array(
+				'status' => $status,
+				'label'  => $label,
+				'detail' => $detail,
+			);
+		};
+
+		$zip_ok = ! empty( $h['zip_available'] );
+		$add(
+			$zip_ok ? 'ok' : 'fail',
+			$zip_ok ? __( 'Backups can run on this server', 'dadsfam-backups' ) : __( 'Backups cannot run on this server', 'dadsfam-backups' ),
+			$zip_ok ? __( 'The PHP “zip” extension is switched on.', 'dadsfam-backups' ) : __( 'The PHP “zip” extension is switched off. Ask your host to turn it on — it is usually done the same day.', 'dadsfam-backups' )
+		);
+		$dir_ok = ! empty( $h['dir_writable'] );
+		$add(
+			$dir_ok ? 'ok' : 'fail',
+			$dir_ok ? __( 'The backups folder can be written to', 'dadsfam-backups' ) : __( 'The backups folder cannot be written to', 'dadsfam-backups' ),
+			$dir_ok ? __( 'New backups have somewhere to go.', 'dadsfam-backups' ) : __( 'The folder is missing or locked. Ask your host to make wp-content/uploads writable.', 'dadsfam-backups' )
+		);
+		if ( isset( $h['space_for_next'] ) && null !== $h['space_for_next'] ) {
+			$room = ! empty( $h['space_for_next'] );
+			$free = isset( $h['disk_free_human'] ) ? (string) $h['disk_free_human'] : '';
+			$add(
+				$room ? 'ok' : 'warn',
+				$room ? __( 'There is room for the next backup', 'dadsfam-backups' ) : __( 'Disk space is getting tight', 'dadsfam-backups' ),
+				/* translators: %s: free disk space, e.g. "12 GB" */
+				sprintf( __( '%s free on the disk.', 'dadsfam-backups' ), $free )
+			);
+		}
+
+		$map = array(
+			'good'        => 'ok',
+			'recommended' => 'warn',
+			'critical'    => 'fail',
+		);
+		foreach ( array( 'test_recent', 'test_offsite', 'test_private' ) as $test ) {
+			$r = call_user_func( array( 'DadsFam_Backups_Health', $test ) );
+			if ( ! is_array( $r ) || empty( $r['label'] ) ) {
+				continue;
+			}
+			$add(
+				isset( $map[ $r['status'] ] ) ? $map[ $r['status'] ] : 'warn',
+				(string) $r['label'],
+				isset( $r['description'] ) ? wp_strip_all_tags( (string) $r['description'] ) : ''
+			);
+		}
+
+		$settings = dadsfam_backups_get_settings();
+		$off      = get_option( 'dadsfam_backups_stream_off', array() );
+		if ( 'stream' === DadsFam_Backups_Engine::zip_mode() ) {
+			$add( 'ok', __( 'The fast backup builder is in use', 'dadsfam-backups' ), __( 'Each backup file is written once, start to finish, instead of being rewritten at every step.', 'dadsfam-backups' ) );
+		} elseif ( ! empty( $settings['engine_classic'] ) ) {
+			$add( 'ok', __( 'The classic backup builder is in use', 'dadsfam-backups' ), __( 'Chosen in Settings → Speed & server. Backups are slower and need more free space this way.', 'dadsfam-backups' ) );
+		} elseif ( is_array( $off ) && ! empty( $off['time'] ) ) {
+			$add(
+				'warn',
+				__( 'The classic backup builder is in use', 'dadsfam-backups' ),
+				/* translators: %s: how long ago */
+				sprintf( __( 'The fast builder did not pass its own check on this server %s, so the plugin switched itself back. Your backups are fine — they just take longer. It is tried again after the next update.', 'dadsfam-backups' ), DadsFam_Backups_Status::ago( (int) $off['time'] ) )
+			);
+		} else {
+			$add( 'ok', __( 'The classic backup builder is in use', 'dadsfam-backups' ), __( 'This server is missing something the fast builder needs, so the tried-and-tested one is doing the job.', 'dadsfam-backups' ) );
+		}
+
+		$bad = 0;
+		foreach ( $checks as $check ) {
+			if ( 'ok' !== $check['status'] ) {
+				++$bad;
+			}
+		}
+		$icons = array(
+			'ok'   => 'dashicons-yes-alt',
+			'warn' => 'dashicons-flag',
+			'fail' => 'dashicons-warning',
+		);
+		?>
+		<div class="dfb-card dfb-health">
+			<div class="dfb-card-head">
+				<h2><span class="dashicons dashicons-heart" aria-hidden="true"></span> <?php esc_html_e( 'Health check', 'dadsfam-backups' ); ?></h2>
+				<span class="dfb-badge dfb-badge-<?php echo $bad ? 'warning' : 'success'; ?>">
+					<?php
+					echo esc_html(
+						$bad
+							? sprintf(
+								/* translators: %s: number of checks */
+								_n( '%s thing to look at', '%s things to look at', $bad, 'dadsfam-backups' ),
+								number_format_i18n( $bad )
+							)
+							: __( 'All good', 'dadsfam-backups' )
+					);
+					?>
+				</span>
+			</div>
+			<ul class="dfb-health-list">
+				<?php foreach ( $checks as $check ) : ?>
+					<li class="is-<?php echo esc_attr( $check['status'] ); ?>">
+						<span class="dashicons <?php echo esc_attr( $icons[ $check['status'] ] ); ?>" aria-hidden="true"></span>
+						<span class="dfb-health-body">
+							<strong><?php echo esc_html( $check['label'] ); ?></strong>
+							<em><?php echo esc_html( $check['detail'] ); ?></em>
+						</span>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Activity log.
 	 */
 	private function tab_logs() {
 		$log = DadsFam_Backups_Logger::get();

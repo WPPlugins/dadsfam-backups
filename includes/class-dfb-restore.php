@@ -1269,6 +1269,11 @@ class DadsFam_Backups_Restore {
 		// possibly an old restore record. Neither may survive into this site.
 		$marker = defined( 'DADSFAM_BACKUPS_OPT_JOB' ) ? DADSFAM_BACKUPS_OPT_JOB : 'dadsfam_backups_active_job';
 		$wpdb->delete( $opt, array( 'option_name' => $marker ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
+		// The same snapshot holds the lock that backup was working under
+		// (2.0.0). It belongs to a step that finished long ago; left in place
+		// it would make the next backup wait out its 45 seconds for nobody.
+		$wpdb->delete( $opt, array( 'option_name' => 'dadsfam_backups_tick_lock' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
+		$wpdb->delete( $opt, array( 'option_name' => 'dadsfam_backups_start_lock' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
 		$wpdb->delete( $opt, array( 'option_name' => self::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the file holds the live record.
 
 		wp_cache_flush();

@@ -41,10 +41,7 @@ class DadsFam_Backups_Archiver {
 		if ( null === $exts ) {
 			$exts = array();
 			if ( method_exists( $zip, 'setCompressionName' ) && defined( 'ZipArchive::CM_STORE' ) && apply_filters( 'dadsfam_backups_store_compressed', true ) ) {
-				$list = (array) apply_filters(
-					'dadsfam_backups_store_extensions',
-					array( 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'heif', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'woff', 'woff2', 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'epub', 'wpress' )
-				);
+				$list = self::stored_extensions();
 				$exts = array_flip( array_map( 'strtolower', $list ) );
 			}
 		}
@@ -55,6 +52,25 @@ class DadsFam_Backups_Archiver {
 		if ( '' !== $ext && isset( $exts[ $ext ] ) ) {
 			$zip->setCompressionName( $local, ZipArchive::CM_STORE );
 		}
+	}
+
+	/**
+	 * File types that are already compressed and are stored as they are.
+	 *
+	 * @since 2.0.0
+	 *
+	 * @return array Lower-case extensions.
+	 */
+	public static function stored_extensions() {
+		/**
+		 * Filter the file extensions stored in the archive without compression.
+		 *
+		 * @param array $extensions Extensions, without the dot.
+		 */
+		return (array) apply_filters(
+			'dadsfam_backups_store_extensions',
+			array( 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'heif', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'woff', 'woff2', 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'epub', 'wpress' )
+		);
 	}
 
 	/**

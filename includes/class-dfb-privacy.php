@@ -155,7 +155,7 @@ class DadsFam_Backups_Privacy {
 
 		update_option( self::OPT, $result, false );
 		if ( 'exposed' === $result['status'] ) {
-			DadsFam_Backups_Logger::log( __( 'Privacy check: the backups folder can be reached from the internet. See Settings → Privacy for the fix.', 'dadsfam-backups' ), 'error' );
+			DadsFam_Backups_Logger::log( __( 'Privacy check: the backups folder can be reached from the internet. The Home screen has the fix.', 'dadsfam-backups' ), 'error' );
 		}
 		return $result;
 	}

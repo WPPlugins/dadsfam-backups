@@ -11,6 +11,23 @@
 	var CFG = window.DadsFamBackupsOffsite || {};
 	var i18n = CFG.i18n || {};
 
+	// Questions and messages belong to the page (2.0.0), with the browser's
+	// own as the fallback if the interface layer is not there.
+	function sure(msg, yes, opts) {
+		if (window.DFBUI && window.DFBUI.confirm) {
+			window.DFBUI.confirm(msg, yes, opts);
+		} else if (window.confirm(msg)) {
+			yes();
+		}
+	}
+	function say(msg, opts) {
+		if (window.DFBUI && window.DFBUI.alert) {
+			window.DFBUI.alert(msg, opts);
+		} else {
+			window.alert(msg);
+		}
+	}
+
 	var DEST_LABELS = {
 		gdrive: 'Google Drive',
 		onedrive: 'OneDrive',
@@ -210,7 +227,7 @@
 	}
 
 	function upCancel() {
-		if (!window.confirm(i18n.confirmCancel)) { return; }
+		sure(i18n.confirmCancel, function () {
 		upStop = true;
 		if (upTimer) { window.clearTimeout(upTimer); }
 		post('dadsfam_backups_offsite_cancel', {}).always(function (res) {
@@ -219,6 +236,7 @@
 			$('#dfb-offsite-upload').prop('disabled', false);
 			setStatus($('#dfb-offsite-upload-status'), (res && res.data && res.data.message) || '', '');
 		});
+		}.bind(this), { danger: true });
 	}
 
 	/* ---------------------------------------------------------------- */
@@ -274,7 +292,7 @@
 			'<div class="dfb-restore-row" role="radio" tabindex="0" aria-checked="false" data-index="' + index + '">' +
 				'<span class="dfb-restore-mark" aria-hidden="true"></span>' +
 				'<span class="dfb-restore-main">' +
-					'<span class="dfb-restore-when">' + esc(whenText(p.mtime)) + '</span>' +
+					'<span class="dfb-restore-when">' + esc(p.when || whenText(p.mtime)) + '</span>' +
 					'<span class="dfb-restore-tags">' + tags + '</span>' +
 				'</span>' +
 				'<span class="dfb-restore-size">' + esc(p.size ? fmtBytes(p.size) : '') + '</span>' +

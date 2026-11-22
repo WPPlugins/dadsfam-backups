@@ -317,7 +317,7 @@ class DadsFam_Backups_Offsite_Ajax {
 				array(
 					'message' => sprintf(
 						/* translators: %s: error message */
-						__( 'The upload stopped with an error: %s. The Logs tab has the detail.', 'dadsfam-backups' ),
+						__( 'The upload stopped with an error: %s. Help & tools → Activity has the detail.', 'dadsfam-backups' ),
 						$error
 					),
 				)
