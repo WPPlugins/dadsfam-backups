@@ -2407,15 +2407,6 @@ class DadsFam_Backups_Offsite {
 							// Give up on this file cleanly rather than loop.
 							++$result['failed'];
 							$result['messages'][] = $label . ': ' . __( 'upload could not make progress', 'dadsfam-backups' );
-							/**
-							 * Fires when a copy does not reach a destination.
-							 *
-							 * @since 2.1.0
-							 *
-							 * @param string $id  Backup ID.
-							 * @param string $key Destination key (s3, ftp, sftp, gdrive, onedrive).
-							 */
-							do_action( 'dadsfam_backups_offsite_trouble', $id, $key );
 							DadsFam_Backups_Logger::log( sprintf( /* translators: 1: file 2: dest */ __( 'Off-site upload of %1$s to %2$s got no further in three goes in a row, so it was stopped for now.', 'dadsfam-backups' ), $remote_name, $label ), 'error' );
 							if ( isset( $queue[ $id ]['offsets'] ) ) {
 								unset( $queue[ $id ]['offsets'][ $key ], $queue[ $id ]['offsets'][ $stall_key ] );
@@ -2465,8 +2456,6 @@ class DadsFam_Backups_Offsite {
 				if ( is_wp_error( $res ) ) {
 					++$result['failed'];
 					$result['messages'][] = $label . ': ' . $res->get_error_message();
-					/** This action is documented in includes/class-dfb-offsite.php */
-					do_action( 'dadsfam_backups_offsite_trouble', $id, $key );
 					DadsFam_Backups_Logger::log( sprintf( /* translators: 1: dest 2: error */ __( 'Off-site upload to %1$s failed: %2$s', 'dadsfam-backups' ), $label, $res->get_error_message() ), 'error' );
 					continue;
 				}

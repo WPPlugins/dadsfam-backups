@@ -463,7 +463,6 @@ class DadsFam_Backups_Engine {
 				// A failed safety copy is reported on screen, where the restore
 				// that needed it was stopped; it is not a failed site backup.
 				'safety' => ( isset( $job['type'] ) && 'safety' === $job['type'] ),
-				'type'   => isset( $job['type'] ) ? (string) $job['type'] : '',
 			);
 		}
 
@@ -614,9 +613,6 @@ class DadsFam_Backups_Engine {
 			if ( empty( $work['safety'] ) ) {
 				DadsFam_Backups_Notifications::backup_failed( $work['failed'] );
 			}
-			if ( empty( $work['safety'] ) ) {
-				$this->say_failed( $work );
-			}
 			return;
 		}
 
@@ -667,34 +663,6 @@ class DadsFam_Backups_Engine {
 		 * @param array $meta Backup metadata (includes 'id').
 		 */
 		$this->after_finish( 'dadsfam_backups_backup_complete', $meta );
-	}
-
-	/**
-	 * Tell whoever is listening that a backup of the site failed. A listener
-	 * that stops with an error must not make a failed backup any worse.
-	 *
-	 * @since 2.1.0
-	 *
-	 * @param array $work failed (what the server said), log (the line written to the activity log), type (manual, scheduled…).
-	 */
-	private function say_failed( array $work ) {
-		try {
-			/**
-			 * Fires when a backup of the site fails.
-			 *
-			 * @since 2.1.0
-			 *
-			 * @param string $message What the server said.
-			 * @param array  $work    Details: log, type.
-			 */
-			do_action( 'dadsfam_backups_backup_failed', isset( $work['failed'] ) ? (string) $work['failed'] : '', $work );
-		} catch ( \Throwable $e ) {
-			DadsFam_Backups_Logger::log(
-				/* translators: %s: error message */
-				sprintf( __( 'A step that runs after a failed backup stopped with an error of its own: %s', 'dadsfam-backups' ), $e->getMessage() ),
-				'warning'
-			);
-		}
 	}
 
 	/**
@@ -989,14 +957,6 @@ class DadsFam_Backups_Engine {
 		$this->save_job( $job );
 		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
 			DadsFam_Backups_Logger::log( __( 'Backup stopped by a server limit: ', 'dadsfam-backups' ) . $raw, 'error' );
-		}
-		if ( ! isset( $job['type'] ) || 'safety' !== $job['type'] ) {
-			$work = array(
-				'failed' => $raw,
-				'log'    => $job['message'],
-				'type'   => isset( $job['type'] ) ? (string) $job['type'] : '',
-			);
-			$this->say_failed( $work );
 		}
 		$this->watchdog_job_id = '';
 	}

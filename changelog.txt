@@ -4,21 +4,6 @@ DadsFam Backups — full changelog
 The readme on WordPress.org shows the latest releases. This file keeps every
 release, newest first.
 
-= 2.1.0 =
-* **New: Autopilot — the plugin looking after itself.** It runs on your own server: no outside service, no account, no key, and no language model. It does four things, each with its own switch under Help & tools → Autopilot.
-* **It learns your site.** After each backup it keeps a few figures — how long it took, how big it was, how many files and database rows — and works out what is normal here. A site that already has backups is known from the first minute, from the history the plugin has kept all along.
-* **It notices.** A backup that comes out a quarter smaller than usual, or with far fewer files or database rows, is flagged on the Home screen — often the first sign that something on the site was deleted or broke. It also says when the server will run out of room at the rate the site is growing, when a destination has stopped taking copies, and when one has become much slower than it used to be.
-* **It puts right what it safely can.** Once an hour it looks the plugin over. A schedule that has lost its booking is booked again. A scheduled backup that has still not run a few hours after it was due is made up — the site's own scheduler is always given the first go. Leftovers from interrupted work are cleared. A backup that failed for lack of memory or time is tried once more, in smaller steps. It never deletes a backup and never restores anything. Every repair is written to the activity log, and one that fails twice running is handed to you instead of being tried again.
-* **It answers questions.** "When was my last backup?", "Why did it fail?", "How do I restore?" — typed in plain English on the Home screen and answered from this site's own figures. When it is not sure what you mean it says so and offers choices; it does not guess. The thumbs under an answer teach it how you ask, on this site only.
-* **Keeping itself up to date** is WordPress's own switch for this plugin, now also on the Autopilot screen. It is off unless you turn it on.
-* "How it works — no magic" on the Autopilot screen says exactly what each part does.
-* **Lighter, quicker screens.** The Backups screens kept the processor busy even while nothing was happening, which made them feel heavy — worst on older computers and laptops on battery. Same look, a fraction of the work: in our tests an idle Backups screen went from keeping a whole processor core busy to under a tenth of one (about a third on the Home screen while its ring turns), and scrolling no longer drops frames. After a minute and a half with no mouse or keyboard the decoration rests altogether.
-* **Screens open sooner.** Resting the mouse on a section starts loading it before the click, in browsers that support it. Opening animations are half as long.
-* For developers: new abilities `get-insights`, `run-self-check` and `ask`; new actions `dadsfam_backups_backup_failed` and `dadsfam_backups_offsite_trouble`; new filter `dadsfam_backups_autopilot_checks`.
-
-= 2.0.2 =
-* New screenshots on the plugin's WordPress.org page, showing the 2.0 screens. Nothing changes in the plugin itself: 2.0.2 is 2.0.1 with a new version number, so there is nothing to do after updating.
-
 = 2.0.1 =
 * **Off-site copies that arrive on a bad day.** When a storage server went quiet for a minute — or the network between your site and it did — a copy could be given up on within minutes. This release goes through that whole path. The backup itself was never at risk; getting it off the server was.
 * **A destination that fails is tried again by itself:** after 2 minutes, then 10, then 30 — four tries in all. Before, the tries could be used up half a minute apart. And when one destination failed while another took the backup in the same run, that was called a success and the one that failed was never tried again.

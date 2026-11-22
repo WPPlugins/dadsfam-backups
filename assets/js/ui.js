@@ -500,78 +500,12 @@
 		}
 
 		schedule(5000);
-		restWhenIdle();
-		fetchTabsAhead();
 		document.addEventListener('visibilitychange', function () {
 			if (!document.hidden && !pollTimer) {
 				refresh();
 			}
 		});
 	});
-
-	/**
-	 * Tabs that open at once (2.1.0). Each tab is its own page, so a click used
-	 * to wait for the server every time. Resting the mouse on a tab now asks
-	 * the browser to fetch that page ahead of the click, and the click then
-	 * shows it straight away. Only the plugin's own six tabs, only on hover or
-	 * press, and only in browsers that can do it (the others ignore the rule
-	 * and behave as before). Drawing a tab changes nothing on the site, so
-	 * fetching one early is harmless.
-	 */
-	function fetchTabsAhead() {
-		var rules;
-		if (!document.querySelector('#dfb-app .dfb-nav a[href]')) {
-			return;
-		}
-		if (!window.HTMLScriptElement || !HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules')) {
-			return;
-		}
-		rules = document.createElement('script');
-		rules.type = 'speculationrules';
-		rules.textContent = JSON.stringify({
-			prefetch: [{
-				source: 'document',
-				where: { selector_matches: '#dfb-app .dfb-nav a' },
-				eagerness: 'moderate'
-			}]
-		});
-		document.head.appendChild(rules);
-	}
-
-	/**
-	 * Decoration should cost nothing when nobody is looking (2.1.0). The glow,
-	 * the orbit and the pulsing dots stop when the page has been left alone for
-	 * a minute and a half, and when the hero has scrolled out of sight; they
-	 * start again the moment the mouse, the keyboard or the scroll wheel moves.
-	 * Anything that reports work in progress is never stopped (see aurora.css).
-	 */
-	function restWhenIdle() {
-		var app = document.getElementById('dfb-app');
-		var hero = app ? app.querySelector('.dfb-hero') : null;
-		var timer = null;
-		var REST_AFTER = 90000;
-		if (!app) {
-			return;
-		}
-		function wake() {
-			if (app.classList.contains('dfb-rest')) {
-				app.classList.remove('dfb-rest');
-			}
-			window.clearTimeout(timer);
-			timer = window.setTimeout(function () {
-				app.classList.add('dfb-rest');
-			}, REST_AFTER);
-		}
-		['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'focusin'].forEach(function (name) {
-			window.addEventListener(name, wake, { passive: true });
-		});
-		wake();
-		if (hero && 'IntersectionObserver' in window) {
-			new window.IntersectionObserver(function (entries) {
-				hero.classList.toggle('dfb-away', !entries[0].isIntersecting);
-			}).observe(hero);
-		}
-	}
 
 	/**
 	 * Every progress bar on these screens moves by having its width set. Copy

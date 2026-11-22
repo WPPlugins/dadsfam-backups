@@ -83,8 +83,8 @@ body.dfb-screen,
 	--au-solid-2: #141d44;
 	--au-field: rgba(3, 6, 20, 0.55);
 	--au-track: rgba(255, 255, 255, 0.09);
-	--au-dock: rgba(11, 17, 42, 0.95);
-	--au-scrim: rgba(2, 4, 14, 0.82);
+	--au-dock: rgba(11, 17, 42, 0.9);
+	--au-scrim: rgba(2, 4, 14, 0.74);
 
 	--au-line: rgba(255, 255, 255, 0.09);
 	--au-line-2: rgba(255, 255, 255, 0.16);
@@ -165,8 +165,8 @@ body.dfb-screen.dfb-theme-daylight,
 	--au-solid-2: #f3f6ff;
 	--au-field: #ffffff;
 	--au-track: rgba(22, 40, 100, 0.1);
-	--au-dock: rgba(255, 255, 255, 0.95);
-	--au-scrim: rgba(12, 20, 54, 0.62);
+	--au-dock: rgba(255, 255, 255, 0.9);
+	--au-scrim: rgba(12, 20, 54, 0.52);
 
 	--au-line: rgba(22, 40, 100, 0.1);
 	--au-line-2: rgba(22, 40, 100, 0.18);
@@ -269,10 +269,7 @@ body.dfb-screen::before {
 	background: var(--au-canvas);
 }
 
-/* Three soft lights behind everything. They used to turn, one lap in 110
-   seconds — too slow to notice, yet it had the browser redraw a layer wider
-   than the screen sixty times a second for as long as the page was open.
-   2.1.0: they stand still. Same lights, no work. */
+/* Three soft lights that drift round very slowly. Only the transform moves. */
 body.dfb-screen::after {
 	top: 50%;
 	left: 50%;
@@ -283,6 +280,8 @@ body.dfb-screen::after {
 		radial-gradient(closest-side at 26% 30%, var(--au-mesh-1), transparent 100%) 0 0 / 62% 62% no-repeat,
 		radial-gradient(closest-side at 50% 50%, var(--au-mesh-2), transparent 100%) 100% 18% / 56% 56% no-repeat,
 		radial-gradient(closest-side at 50% 50%, var(--au-mesh-3), transparent 100%) 30% 100% / 54% 54% no-repeat;
+	animation: dfb-au-drift 110s linear infinite;
+	will-change: transform;
 }
 
 html:has(> body.dfb-theme-midnight) {
@@ -335,7 +334,7 @@ body.dfb-screen #wpbody-content > .update-nag {
 }
 
 @keyframes dfb-au-rise {
-	from { opacity: 0; transform: translateY(8px); }
+	from { opacity: 0; transform: translateY(14px); }
 	to { opacity: 1; transform: none; }
 }
 
@@ -643,7 +642,7 @@ body:not(.dfb-screen) #dfb-app {
 	border-radius: 50%;
 	background: var(--au-ok);
 	box-shadow: 0 0 12px var(--au-ok);
-	animation: dfb-au-pulse 2.4s steps(18, end) 3;
+	animation: dfb-au-pulse 2.4s ease-out infinite;
 }
 
 #dfb-app .dfb-pill.is-warn .dfb-pill-dot {
@@ -747,6 +746,8 @@ body:not(.dfb-screen) #dfb-app {
 	border: 1px solid var(--au-line-2);
 	border-radius: 22px;
 	background: var(--au-dock);
+	-webkit-backdrop-filter: blur(22px) saturate(170%);
+	backdrop-filter: blur(22px) saturate(170%);
 	box-shadow: var(--au-shadow-2);
 }
 
@@ -832,7 +833,7 @@ body:not(.dfb-screen) #dfb-app {
 }
 
 #dfb-app .dfb-body > * {
-	animation: dfb-au-rise 0.24s var(--au-ease) both;
+	animation: dfb-au-rise 0.5s var(--au-ease) both;
 }
 
 #dfb-app.dfb-has-savebar .dfb-body {
@@ -931,7 +932,7 @@ body:not(.dfb-screen) #dfb-app {
 }
 
 #dfb-app .dfb-view {
-	animation: dfb-au-rise 0.2s var(--au-ease) both;
+	animation: dfb-au-rise 0.34s var(--au-ease) both;
 }
 
 /* ==========================================================================
@@ -2218,7 +2219,7 @@ body:not(.dfb-screen) #dfb-app {
 	--au-pulse: rgba(52, 211, 153, 0.65);
 	background: #34d399;
 	box-shadow: 0 0 12px #34d399;
-	animation: dfb-au-pulse 1.5s steps(18, end) infinite;
+	animation: dfb-au-pulse 1.5s ease-out infinite;
 }
 
 #dfb-app .dfb-console,
@@ -2510,6 +2511,8 @@ body:not(.dfb-screen) #dfb-app {
 
 #dfb-app .dfb-modal-backdrop {
 	background: var(--au-scrim);
+	-webkit-backdrop-filter: blur(10px) saturate(140%);
+	backdrop-filter: blur(10px) saturate(140%);
 	animation: dfb-au-fade 0.2s ease both;
 }
 
@@ -2563,6 +2566,8 @@ body:not(.dfb-screen) #dfb-app {
 
 #dfb-app .dfb-ask {
 	background: var(--au-scrim);
+	-webkit-backdrop-filter: blur(10px) saturate(140%);
+	backdrop-filter: blur(10px) saturate(140%);
 	animation: dfb-au-fade 0.2s ease both;
 }
 
@@ -2631,6 +2636,8 @@ body:not(.dfb-screen) #dfb-app {
 	background:
 		linear-gradient(120deg, rgba(52, 211, 153, 0.2), transparent 55%),
 		rgba(10, 16, 40, 0.92);
+	-webkit-backdrop-filter: blur(18px) saturate(160%);
+	backdrop-filter: blur(18px) saturate(160%);
 	box-shadow: 0 26px 60px -20px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 	font-size: 14.5px;
 	font-weight: 600;
@@ -2679,6 +2686,8 @@ body:not(.dfb-screen) #dfb-app {
 	background:
 		linear-gradient(120deg, rgba(251, 191, 36, 0.16), transparent 50%),
 		rgba(10, 16, 40, 0.88);
+	-webkit-backdrop-filter: blur(22px) saturate(170%);
+	backdrop-filter: blur(22px) saturate(170%);
 	box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 	color: #f2f5ff;
 }
@@ -2695,7 +2704,7 @@ body:not(.dfb-screen) #dfb-app {
 	height: 9px;
 	background: #fbbf24;
 	box-shadow: 0 0 12px #fbbf24;
-	animation: dfb-au-pulse 1.8s steps(18, end) infinite;
+	animation: dfb-au-pulse 1.8s ease-out infinite;
 }
 
 #dfb-app .dfb-savebar .dfb-btn {
@@ -2835,7 +2844,7 @@ body:not(.dfb-screen) #dfb-app {
 	opacity: 0.7;
 	filter: none;
 	pointer-events: none;
-	animation: dfb-au-breathe 5.5s steps(14, end) infinite;
+	animation: dfb-au-breathe 5.5s ease-in-out infinite;
 }
 
 /* The ring: the answer at a glance */
@@ -2860,18 +2869,14 @@ body:not(.dfb-screen) #dfb-app {
 #dfb-app .dfb-hero-mark::before {
 	inset: -13px;
 	border: 1px dashed rgba(var(--au-state), 0.36);
-	animation: dfb-au-spin 38s steps(380, end) infinite;
+	animation: dfb-au-spin 38s linear infinite;
 }
 
 #dfb-app .dfb-hero-mark::after {
-	top: -25px;
-	left: 50%;
-	width: 24px;
-	height: 24px;
-	margin-left: -12px;
-	background: radial-gradient(circle, var(--au-state-hex) 0 4px, rgba(var(--au-state), 0.5) 4.5px, rgba(var(--au-state), 0) 11px);
-	transform-origin: 12px 99px;
-	animation: dfb-au-spin 9s steps(270, end) infinite;
+	inset: -13px;
+	background: radial-gradient(circle 5px at 50% 0, var(--au-state-hex) 0 4px, transparent 5px);
+	filter: drop-shadow(0 0 7px var(--au-state-hex));
+	animation: dfb-au-spin 9s linear infinite;
 }
 
 #dfb-app .dfb-hero-ring {
@@ -2973,7 +2978,7 @@ body:not(.dfb-screen) #dfb-app {
 	border-radius: 50%;
 	background: var(--au-state-hex);
 	box-shadow: 0 0 10px var(--au-state-hex);
-	animation: dfb-au-pulse 2.2s steps(18, end) 4;
+	animation: dfb-au-pulse 2.2s ease-out infinite;
 }
 
 #dfb-app .dfb-hero-headline {
@@ -3268,7 +3273,7 @@ body:not(.dfb-screen) #dfb-app {
 	--au-pulse: rgba(96, 165, 250, 0.7);
 	background: var(--au-info);
 	box-shadow: 0 0 12px var(--au-info);
-	animation: dfb-au-pulse 1.2s steps(18, end) infinite;
+	animation: dfb-au-pulse 1.2s ease-out infinite;
 }
 
 #dfb-app .dfb-place.is-checking .dfb-place-line,
@@ -3500,7 +3505,6 @@ body:not(.dfb-screen) #dfb-app {
 }
 
 #dfb-app .dfb-setup-fill {
-	animation: none;
 	background-image: linear-gradient(90deg, #f59e0b 0%, #fcd34d 50%, #f59e0b 100%);
 	box-shadow: 0 0 16px rgba(245, 158, 11, 0.85);
 }
@@ -5816,397 +5820,6 @@ body:not(.dfb-screen) #dfb-app {
 }
 
 /* ==========================================================================
-   33. Autopilot — what it has noticed, what it has put right, the question box
-   Nothing here moves by itself: it is a place to read, not a thing to watch.
-   ========================================================================== */
-
-/* The heading wraps instead of squeezing: on a narrow screen the tag drops
-   under the title and the button under both. */
-#dfb-app .dfb-ap > .dfb-card-head,
-#dfb-app .dfb-ap > .dfb-card-head h2 {
-	flex-wrap: wrap;
-}
-
-#dfb-app .dfb-ap-tag {
-	display: inline-flex;
-	flex: 0 0 auto;
-	max-width: 100%;
-	margin-left: 10px;
-	padding: 4px 11px;
-	border: 1px solid var(--au-ok-line);
-	border-radius: 14px;
-	background: var(--au-ok-soft);
-	font-family: var(--au-font);
-	font-size: 12px;
-	font-weight: 600;
-	line-height: 1.35;
-	letter-spacing: 0;
-	color: var(--au-ok-ink);
-	vertical-align: middle;
-}
-
-#dfb-app .dfb-ap-intro {
-	max-width: 78ch;
-	margin: 0 0 20px;
-	font-size: 14.5px;
-	line-height: 1.6;
-	color: var(--au-text-2);
-}
-
-#dfb-app .dfb-ap-cols {
-	display: grid;
-	grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-	gap: 28px;
-	align-items: start;
-}
-
-#dfb-app .dfb-ap-lines {
-	display: grid;
-	gap: 10px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-#dfb-app .dfb-ap-line {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
-	gap: 12px;
-	align-items: start;
-	margin: 0;
-	padding: 13px 15px;
-	border: 1px solid var(--au-line);
-	border-radius: var(--au-r-sm);
-	background: var(--au-surface);
-}
-
-#dfb-app .dfb-ap-line.is-warn {
-	border-color: var(--au-warn-line);
-	background: var(--au-warn-soft);
-}
-
-#dfb-app .dfb-ap-line.is-bad {
-	border-color: var(--au-bad-line);
-	background: var(--au-bad-soft);
-}
-
-#dfb-app .dfb-ap-dot {
-	width: 10px;
-	height: 10px;
-	margin-top: 6px;
-	border-radius: 50%;
-	background: var(--au-info);
-	box-shadow: 0 0 10px var(--au-info);
-}
-
-#dfb-app .dfb-ap-line.is-good .dfb-ap-dot {
-	background: var(--au-ok);
-	box-shadow: 0 0 10px var(--au-ok);
-}
-
-#dfb-app .dfb-ap-line.is-warn .dfb-ap-dot {
-	background: var(--au-warn);
-	box-shadow: 0 0 10px var(--au-warn);
-}
-
-#dfb-app .dfb-ap-line.is-bad .dfb-ap-dot {
-	background: var(--au-bad);
-	box-shadow: 0 0 10px var(--au-bad);
-}
-
-#dfb-app .dfb-ap-words {
-	display: grid;
-	gap: 3px;
-	min-width: 0;
-}
-
-#dfb-app .dfb-ap-words strong {
-	font-family: var(--au-display);
-	font-size: 14.5px;
-	font-weight: 700;
-	line-height: 1.35;
-	color: var(--au-text);
-}
-
-#dfb-app .dfb-ap-words span {
-	font-size: 13.5px;
-	line-height: 1.55;
-	color: var(--au-text-2);
-	overflow-wrap: anywhere;
-}
-
-#dfb-app .dfb-ap-state {
-	align-self: center;
-	padding: 3px 10px;
-	border: 1px solid var(--au-line-2);
-	border-radius: 999px;
-	font-size: 11.5px;
-	font-weight: 600;
-	line-height: 1.4;
-	color: var(--au-text-2);
-	white-space: nowrap;
-}
-
-#dfb-app .dfb-ap-line.is-good .dfb-ap-state {
-	border-color: var(--au-ok-line);
-	background: var(--au-ok-soft);
-	color: var(--au-ok-ink);
-}
-
-#dfb-app .dfb-ap-line.is-warn .dfb-ap-state {
-	border-color: var(--au-warn-line);
-	color: var(--au-warn-ink);
-}
-
-#dfb-app .dfb-ap-foot,
-#dfb-app .dfb-ap-empty {
-	margin: 14px 2px 0;
-	font-size: 13px;
-	line-height: 1.55;
-	color: var(--au-text-3);
-}
-
-#dfb-app .dfb-ap-empty {
-	margin-top: 0;
-	font-size: 14px;
-}
-
-/* The question box */
-#dfb-app .dfb-ap-ask {
-	display: grid;
-	gap: 12px;
-}
-
-#dfb-app .dfb-ap-ask-label {
-	font-family: var(--au-display);
-	font-size: 14.5px;
-	font-weight: 700;
-	line-height: 1.3;
-	color: var(--au-text);
-}
-
-#dfb-app .dfb-ap-ask-row {
-	display: flex;
-	gap: 10px;
-}
-
-#dfb-app .dfb-ap-ask.is-busy .dfb-ap-ask-row {
-	opacity: 0.6;
-	pointer-events: none;
-}
-
-#dfb-app .dfb-ap-ask .dfb-ap-q {
-	flex: 1 1 auto;
-	min-width: 0;
-	height: 46px;
-	margin: 0;
-	padding: 0 16px;
-	border: 1px solid var(--au-line-2);
-	border-radius: var(--au-r-sm);
-	background: var(--au-field);
-	font-family: var(--au-font);
-	font-size: 14.5px;
-	color: var(--au-text);
-	box-shadow: none;
-}
-
-#dfb-app .dfb-ap-ask .dfb-ap-q:focus {
-	border-color: var(--au-brand);
-	outline: 2px solid var(--au-brand);
-	outline-offset: 1px;
-}
-
-#dfb-app .dfb-ap-ask .dfb-ap-q::placeholder {
-	color: var(--au-text-3);
-}
-
-#dfb-app .dfb-ap-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-
-#dfb-app .dfb-ap-chip,
-#dfb-app .dfb-ap-thumb {
-	padding: 7px 13px;
-	border: 1px solid var(--au-line-2);
-	border-radius: 999px;
-	background: var(--au-surface-2);
-	font-family: var(--au-font);
-	font-size: 12.5px;
-	font-weight: 600;
-	line-height: 1.3;
-	color: var(--au-text-2);
-	cursor: pointer;
-	transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-
-#dfb-app .dfb-ap-chip:hover,
-#dfb-app .dfb-ap-chip:focus-visible,
-#dfb-app .dfb-ap-thumb:hover,
-#dfb-app .dfb-ap-thumb:focus-visible {
-	border-color: var(--au-brand);
-	background: var(--au-surface-3);
-	color: var(--au-text);
-}
-
-#dfb-app .dfb-ap-chip:focus-visible,
-#dfb-app .dfb-ap-thumb:focus-visible {
-	outline: 2px solid var(--au-brand);
-	outline-offset: 2px;
-}
-
-#dfb-app .dfb-ap-answer {
-	display: grid;
-	gap: 10px;
-	justify-items: start;
-	padding: 16px 18px;
-	border: 1px solid var(--au-info-line);
-	border-radius: var(--au-r-sm);
-	background: var(--au-info-soft);
-	animation: dfb-au-rise 0.2s var(--au-ease) both;
-}
-
-#dfb-app .dfb-ap-answer[hidden] {
-	display: none;
-}
-
-#dfb-app .dfb-ap-answer-title {
-	font-family: var(--au-display);
-	font-size: 14.5px;
-	font-weight: 700;
-	color: var(--au-text);
-}
-
-#dfb-app .dfb-ap-answer-text {
-	margin: 0;
-	font-size: 14px;
-	line-height: 1.6;
-	color: var(--au-text);
-	overflow-wrap: anywhere;
-}
-
-#dfb-app .dfb-ap-thumbs {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	align-items: center;
-	font-size: 12.5px;
-	color: var(--au-text-3);
-}
-
-#dfb-app .dfb-ap-thumb {
-	padding: 4px 13px;
-	background: transparent;
-}
-
-/* The switches */
-#dfb-app .dfb-ap-switches {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-	gap: 14px;
-}
-
-#dfb-app .dfb-ap-switch {
-	display: flex;
-	gap: 14px;
-	align-items: flex-start;
-	padding: 16px;
-	border: 1px solid var(--au-line);
-	border-radius: var(--au-r-sm);
-	background: var(--au-surface);
-}
-
-#dfb-app .dfb-ap-switch .dfb-switch {
-	flex: 0 0 auto;
-	margin-top: 2px;
-}
-
-#dfb-app .dfb-ap-switch-words {
-	display: grid;
-	gap: 4px;
-	min-width: 0;
-}
-
-#dfb-app .dfb-ap-switch-words strong {
-	font-family: var(--au-display);
-	font-size: 14.5px;
-	font-weight: 700;
-	line-height: 1.35;
-	color: var(--au-text);
-}
-
-#dfb-app .dfb-ap-switch-words span {
-	font-size: 13px;
-	line-height: 1.5;
-	color: var(--au-text-2);
-}
-
-/* "How it works" and the questions it could not answer */
-#dfb-app .dfb-ap-more {
-	margin-top: 16px;
-	padding-top: 14px;
-	border-top: 1px solid var(--au-line);
-}
-
-#dfb-app .dfb-ap-more summary {
-	font-family: var(--au-display);
-	font-size: 14px;
-	font-weight: 700;
-	color: var(--au-text);
-	cursor: pointer;
-}
-
-#dfb-app .dfb-ap-more p {
-	margin: 12px 0 0;
-	font-size: 13px;
-	line-height: 1.55;
-	color: var(--au-text-3);
-}
-
-#dfb-app .dfb-ap-how,
-#dfb-app .dfb-ap-misses {
-	display: grid;
-	gap: 8px;
-	margin: 12px 0 0;
-	padding-left: 20px;
-	font-size: 13.5px;
-	line-height: 1.6;
-	color: var(--au-text-2);
-	list-style: disc;
-}
-
-#dfb-app .dfb-ap-how li,
-#dfb-app .dfb-ap-misses li {
-	margin: 0;
-}
-
-@media (max-width: 1180px) {
-	#dfb-app .dfb-ap-cols {
-		grid-template-columns: minmax(0, 1fr);
-	}
-}
-
-@media (max-width: 600px) {
-	#dfb-app .dfb-ap-tag {
-		margin-left: 0;
-	}
-
-	#dfb-app .dfb-ap-ask-row {
-		flex-wrap: wrap;
-	}
-
-	#dfb-app .dfb-ap-line {
-		grid-template-columns: auto minmax(0, 1fr);
-	}
-
-	#dfb-app .dfb-ap-state {
-		grid-column: 2;
-		justify-self: start;
-	}
-}
-
-/* ==========================================================================
    40. Smaller screens
    ========================================================================== */
 
@@ -6580,18 +6193,6 @@ body:not(.dfb-screen) #dfb-app {
 /* ==========================================================================
    41. For anyone who has asked their device for less motion
    ========================================================================== */
-
-#dfb-app.dfb-rest .dfb-hero:not(.is-busy) .dfb-hero-glow,
-#dfb-app.dfb-rest .dfb-hero:not(.is-busy) .dfb-hero-mark::before,
-#dfb-app.dfb-rest .dfb-hero:not(.is-busy) .dfb-hero-mark::after,
-#dfb-app.dfb-rest .dfb-hero:not(.is-busy) .dfb-hero-badge::before,
-#dfb-app.dfb-rest .dfb-pill:not(.is-busy) .dfb-pill-dot,
-#dfb-app .dfb-hero.dfb-away .dfb-hero-glow,
-#dfb-app .dfb-hero.dfb-away .dfb-hero-mark::before,
-#dfb-app .dfb-hero.dfb-away .dfb-hero-mark::after,
-#dfb-app .dfb-hero.dfb-away .dfb-hero-badge::before {
-	animation-play-state: paused;
-}
 
 @media (prefers-reduced-motion: reduce) {
 	body.dfb-screen::after,

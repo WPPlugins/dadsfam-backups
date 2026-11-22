@@ -105,7 +105,7 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 			array(
 				'item' => array(
 					'@microsoft.graph.conflictBehavior' => 'replace',
-					'name'                              => $remote_name,
+					'name'                               => $remote_name,
 				),
 			)
 		);
@@ -465,9 +465,9 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
-				CURLOPT_HTTPHEADER      => array( 'Authorization: Bearer ' . $token ),
-				CURLOPT_FILE            => $fh,
-				CURLOPT_CONNECTTIMEOUT  => 20,
+				CURLOPT_HTTPHEADER     => array( 'Authorization: Bearer ' . $token ),
+				CURLOPT_FILE           => $fh,
+				CURLOPT_CONNECTTIMEOUT => 20,
 				// No overall cap: a large backup can legitimately take a long
 				// time to pull down. The low-speed guard below is what ends a
 				// download that has genuinely stalled, so a slow-but-moving
@@ -476,7 +476,7 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 				CURLOPT_TIMEOUT         => 0,
 				CURLOPT_LOW_SPEED_LIMIT => 1024,
 				CURLOPT_LOW_SPEED_TIME  => 90,
-				CURLOPT_FOLLOWLOCATION  => true,
+				CURLOPT_FOLLOWLOCATION => true,
 			)
 		);
 		curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
