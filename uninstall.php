@@ -30,6 +30,8 @@ $dadsfam_backups_options = array(
 	'dadsfam_backups_tick_lock',
 	'dadsfam_backups_hb_lock',
 	'dadsfam_backups_finished_ids',
+	'dadsfam_backups_brain',
+	'dadsfam_backups_autopilot',
 	'dadsfam_backups_data_version',
 	'dadsfam_backups_privacy',
 	'dadsfam_backups_foreign_dismissed',
@@ -130,7 +132,7 @@ foreach ( $dadsfam_backups_families as $dadsfam_backups_family ) {
 }
 
 // 2. Clear any scheduled events.
-foreach ( array( 'dadsfam_backups_scheduled_backup', 'dadsfam_backups_continue_backup', 'dadsfam_backups_scheduled_db_backup', 'dadsfam_backups_weekly_report', 'dadsfam_backups_offsite_upload', 'dadsfam_backups_offsite_watchdog', 'dadsfam_backups_cloud_pull_tick', 'dfb_scheduled_backup', 'dfb_continue_backup' ) as $dadsfam_backups_hook ) {
+foreach ( array( 'dadsfam_backups_autopilot_retry', 'dadsfam_backups_scheduled_backup', 'dadsfam_backups_continue_backup', 'dadsfam_backups_scheduled_db_backup', 'dadsfam_backups_weekly_report', 'dadsfam_backups_offsite_upload', 'dadsfam_backups_offsite_watchdog', 'dadsfam_backups_cloud_pull_tick', 'dfb_scheduled_backup', 'dfb_continue_backup' ) as $dadsfam_backups_hook ) {
 	$dadsfam_backups_ts = wp_next_scheduled( $dadsfam_backups_hook );
 	while ( $dadsfam_backups_ts ) {
 		wp_unschedule_event( $dadsfam_backups_ts, $dadsfam_backups_hook );

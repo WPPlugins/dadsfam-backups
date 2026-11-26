@@ -339,6 +339,15 @@ class DadsFam_Backups_Status {
 				_n( '%s backup is waiting to go off-site.', '%s backups are waiting to go off-site.', $pending, 'dadsfam-backups' ),
 				number_format_i18n( $pending )
 			);
+			// 2.0.1: when it is waiting for another try, say so and say when.
+			$retry_at = method_exists( $offsite, 'next_retry' ) ? (int) $offsite->next_retry() : 0;
+			if ( $retry_at > 0 ) {
+				$out['offsite']['pending_line'] .= ' ' . sprintf(
+					/* translators: %s: a time of day, e.g. 5:02 pm */
+					__( 'A destination did not answer — trying again at %s.', 'dadsfam-backups' ),
+					wp_date( (string) get_option( 'time_format', 'H:i' ), $retry_at )
+				);
+			}
 		}
 
 		if ( $sending ) {

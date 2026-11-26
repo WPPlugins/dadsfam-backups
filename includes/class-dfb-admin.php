@@ -1261,12 +1261,15 @@ class DadsFam_Backups_Admin {
 		?>
 		<section class="dfb-card dfb-news" id="dfb-news">
 			<div class="dfb-card-head">
-				<h2><span class="dashicons dashicons-megaphone" aria-hidden="true"></span> <?php esc_html_e( 'New in version 2.0', 'dadsfam-backups' ); ?></h2>
+				<h2><span class="dashicons dashicons-megaphone" aria-hidden="true"></span> <?php esc_html_e( 'New in version 2.1', 'dadsfam-backups' ); ?></h2>
 				<?php if ( ! $always ) : ?>
 					<button type="button" class="dfb-btn dfb-btn-ghost dfb-btn-small" id="dfb-news-dismiss"><?php esc_html_e( 'Got it', 'dadsfam-backups' ); ?></button>
 				<?php endif; ?>
 			</div>
 			<ul class="dfb-news-list">
+				<li><strong><?php esc_html_e( 'Autopilot (2.1.0).', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'The plugin now looks after itself. It learns what a normal backup of this site looks like and says when one is not, puts a short list of faults right without being asked, and answers questions about your backups in plain English. It runs on this server and sends nothing anywhere. Find it on the Home screen and under Help & tools → Autopilot.', 'dadsfam-backups' ); ?></li>
+				<li><strong><?php esc_html_e( 'Lighter, quicker screens (2.1.0).', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'These screens used to keep your computer busy even while nothing was happening. Same look, a fraction of the work — and a section starts loading the moment the mouse rests on it.', 'dadsfam-backups' ); ?></li>
+				<li><strong><?php esc_html_e( 'Off-site copies that arrive on a bad day (2.0.1).', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'A storage server that goes quiet for a minute no longer costs you the copy. The part that stalled is sent again, a destination that failed is tried again by itself a few minutes later, and nothing that has already arrived is sent twice.', 'dadsfam-backups' ); ?></li>
 				<li><strong><?php esc_html_e( 'A new look, dark or light.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'Every screen has been redrawn. The switch at the top of the screen changes between the dark and the light version, and remembers which one you like.', 'dadsfam-backups' ); ?></li>
 				<li><strong><?php esc_html_e( 'Everything has a simpler home.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'Six sections instead of a double row of tabs, each named for what you go there to do. Nothing was removed, and your settings are exactly as you left them.', 'dadsfam-backups' ); ?></li>
 				<li><strong><?php esc_html_e( 'Backups are several times faster and far lighter on your server.', 'dadsfam-backups' ); ?></strong> <?php esc_html_e( 'The backup file is now written once instead of being rewritten at every step, and the database is read in a way that does not slow down on big tables.', 'dadsfam-backups' ); ?></li>

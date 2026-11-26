@@ -105,7 +105,7 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 			array(
 				'item' => array(
 					'@microsoft.graph.conflictBehavior' => 'replace',
-					'name'                               => $remote_name,
+					'name'                              => $remote_name,
 				),
 			)
 		);
@@ -168,6 +168,8 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 					},
 				)
 			);
+			// 2.0.1: keep the upload lock alive however long this fragment takes.
+			DadsFam_Backups_Offsite::curl_keepalive( $ch );
 			$out  = curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
 			$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- reports why the ranged transfer failed, so the user gets a real reason.
@@ -220,7 +222,10 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 				}
 
 				if ( $attempt < self::MAX_TRIES ) {
-					sleep( $delay );
+					// 2.0.1: the wait keeps the upload lock alive, and ends early if the upload is cancelled.
+					if ( ! DadsFam_Backups_Offsite::instance()->nap( $delay ) ) {
+						return new WP_Error( 'dadsfam_backups_offsite_stopped', __( 'The upload was stopped.', 'dadsfam-backups' ) );
+					}
 					$delay = min( 60, $delay * 2 );
 					continue;
 				}
@@ -235,10 +240,31 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 				);
 			}
 
+			// ---- Already there (2.0.1) -----------------------------------
+			// A gateway can answer 502 or 504 for a fragment Graph did store, and
+			// Graph answers 416 when a fragment it already holds is sent again.
+			// Either way the session knows where it is up to: ask it, and carry
+			// on from there rather than sending the fragment once more or
+			// writing the whole upload off.
+			if ( 416 === $code || 500 === $code || 502 === $code || 503 === $code || 504 === $code ) {
+				$probe = $this->probe_session( $session_url );
+				if ( 'gone' === $probe && $last ) {
+					return array( 'complete' => true );
+				}
+				if ( is_int( $probe ) && $probe >= 0 && $probe !== $offset && ( $probe > $offset || 416 === $code ) ) {
+					return array(
+						'complete'    => $probe >= $total,
+						'next_offset' => $probe,
+					);
+				}
+			}
+
 			// ---- Throttling / transient server errors --------------------
 			if ( 429 === $code || 500 === $code || 502 === $code || 503 === $code || 504 === $code ) {
 				if ( $attempt < self::MAX_TRIES ) {
-					sleep( $retry_after > 0 ? min( 120, $retry_after ) : $delay );
+					if ( ! DadsFam_Backups_Offsite::instance()->nap( $retry_after > 0 ? min( 120, $retry_after ) : $delay ) ) {
+						return new WP_Error( 'dadsfam_backups_offsite_stopped', __( 'The upload was stopped.', 'dadsfam-backups' ) );
+					}
 					$delay = min( 60, $delay * 2 );
 					continue;
 				}
@@ -262,6 +288,19 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 		}
 
 		return new WP_Error( 'dadsfam_backups_od_chunk', __( 'OneDrive did not accept the fragment after several attempts.', 'dadsfam-backups' ) );
+	}
+
+	/**
+	 * How much of the file an open upload session holds (see the parent).
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param string $session_url Upload session URL.
+	 * @param int    $total       Size of the whole file (not needed by Graph).
+	 * @return int|string Next expected byte offset, 'gone', or -1 if unknown.
+	 */
+	protected function session_offset( $session_url, $total ) {
+		return $this->probe_session( $session_url );
 	}
 
 	/**
@@ -426,9 +465,9 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
-				CURLOPT_HTTPHEADER     => array( 'Authorization: Bearer ' . $token ),
-				CURLOPT_FILE           => $fh,
-				CURLOPT_CONNECTTIMEOUT => 20,
+				CURLOPT_HTTPHEADER      => array( 'Authorization: Bearer ' . $token ),
+				CURLOPT_FILE            => $fh,
+				CURLOPT_CONNECTTIMEOUT  => 20,
 				// No overall cap: a large backup can legitimately take a long
 				// time to pull down. The low-speed guard below is what ends a
 				// download that has genuinely stalled, so a slow-but-moving
@@ -437,7 +476,7 @@ class DadsFam_Backups_Destination_OneDrive extends DadsFam_Backups_Destination_C
 				CURLOPT_TIMEOUT         => 0,
 				CURLOPT_LOW_SPEED_LIMIT => 1024,
 				CURLOPT_LOW_SPEED_TIME  => 90,
-				CURLOPT_FOLLOWLOCATION => true,
+				CURLOPT_FOLLOWLOCATION  => true,
 			)
 		);
 		curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.

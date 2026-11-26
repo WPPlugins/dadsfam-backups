@@ -50,7 +50,7 @@ class DadsFam_Backups_Offsite {
 	 * @var bool
 	 */
 	private static $ran_slice_this_request = false;
-	const MAX_ATTEMPTS                     = 3;
+	const MAX_ATTEMPTS                     = 4;
 
 	/**
 	 * Token for the upload lock this request holds, or '' when it holds none.
@@ -58,6 +58,44 @@ class DadsFam_Backups_Offsite {
 	 * @var string
 	 */
 	private $upload_lock_token = '';
+
+	/**
+	 * When keepalive() last kept the upload lock alive.
+	 *
+	 * @var int
+	 */
+	private $kept_alive = 0;
+
+	/**
+	 * Set once this request finds that the upload lock it took now belongs to
+	 * another worker. From then on it leaves the lock alone and records
+	 * nothing: whoever holds the lock owns the outcome.
+	 *
+	 * @var bool
+	 */
+	private $displaced = false;
+
+	/**
+	 * Whether this request is inside run_upload() — the only time a transfer
+	 * may touch the upload lock.
+	 *
+	 * @var bool
+	 */
+	private $in_upload = false;
+
+	/**
+	 * When should_stop() last looked for a cancel.
+	 *
+	 * @var int
+	 */
+	private $stop_checked = 0;
+
+	/**
+	 * What should_stop() found when it last looked.
+	 *
+	 * @var bool
+	 */
+	private $stop_now = false;
 
 	// Self-chaining background worker (uploads continue after the browser closes).
 	const T_WORKER_LOCK       = 'dadsfam_backups_offsite_worker_lock';
@@ -394,11 +432,19 @@ class DadsFam_Backups_Offsite {
 	 * clears any stale progress/offsets so it re-uploads cleanly, and enqueues it.
 	 * The browser engine then drives it — no synchronous long upload here.
 	 *
+	 * Since 2.0.1 a manual send never sends a copy a destination already holds:
+	 * every destination is asked afresh, and only the ones without this backup
+	 * get it. (Before, it sent everything everywhere again — and, because it
+	 * also started each destination from the beginning on every slice of work,
+	 * a large backup sent by hand never arrived at all.)
+	 *
 	 * @param string $id    Backup ID.
-	 * @param bool   $force Re-upload even if the archive is already off-site.
+	 * @param bool   $fresh Look again at what each destination holds rather than
+	 *                      trusting what an earlier try found. On for every
+	 *                      caller; kept as a parameter so older callers still fit.
 	 * @return true|WP_Error
 	 */
-	public function queue_backup( $id, $force = false ) {
+	public function queue_backup( $id, $fresh = true ) {
 		$id = (string) $id;
 		if ( '' === $id ) {
 			return new WP_Error( 'dadsfam_backups_no_id', __( 'No backup was selected.', 'dadsfam-backups' ) );
@@ -415,25 +461,36 @@ class DadsFam_Backups_Offsite {
 			return new WP_Error( 'dadsfam_backups_no_file', __( 'That backup file could not be found on the server.', 'dadsfam-backups' ) );
 		}
 
-		// Clear any previous progress/offsets for a clean (re-)upload.
 		$q = $this->queue();
-		if ( isset( $q[ $id ] ) ) {
-			unset( $q[ $id ] );
-		}
-		$q[ $id ] = array(
-			'queued'   => time(),
-			'attempts' => 0,
-			'next_try' => 0,
-			'force'    => $force ? 1 : 0,
-		);
-		update_option( self::OPT_QUEUE, $q, false );
-		dadsfam_backups_wake();
-		$this->clear_progress();
+		if ( isset( $q[ $id ] ) && is_array( $q[ $id ] ) ) {
+			// Already waiting — most likely for its next try after a destination
+			// did not answer. Go now, with a full set of tries, and keep what is
+			// already done: which destinations have it, the encrypted copy, and
+			// how far a resumable upload got (2.0.1).
+			$q[ $id ]['attempts'] = 0;
+			$q[ $id ]['next_try'] = 0;
+			$q[ $id ]['force']    = 0;
+			if ( $fresh ) {
+				unset( $q[ $id ]['probe'] );
+			}
+			update_option( self::OPT_QUEUE, $q, false );
+			dadsfam_backups_wake();
+		} else {
+			$q[ $id ] = array(
+				'queued'   => time(),
+				'attempts' => 0,
+				'next_try' => 0,
+				'force'    => 0,
+			);
+			update_option( self::OPT_QUEUE, $q, false );
+			dadsfam_backups_wake();
+			$this->clear_progress();
 
-		// Drop any partial temp .enc so encryption restarts cleanly.
-		$tmp = $fs->tmp_dir();
-		foreach ( (array) glob( $tmp . '/' . $id . '*.enc' ) as $f ) {
-			@unlink( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
+			// Drop any partial temp .enc so encryption restarts cleanly.
+			$tmp = $fs->tmp_dir();
+			foreach ( (array) glob( $tmp . '/' . $id . '*.enc' ) as $f ) {
+				@unlink( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
+			}
 		}
 
 		if ( class_exists( 'DadsFam_Backups_Logger' ) ) {
@@ -556,15 +613,192 @@ class DadsFam_Backups_Offsite {
 	 * continuously while an upload is genuinely moving.
 	 */
 	public function refresh_lock() {
-		set_transient( 'dadsfam_backups_offsite_upload_lock', time(), 5 * MINUTE_IN_SECONDS );
+		// A worker that has been replaced leaves the lock to its new owner (2.0.1).
+		if ( $this->displaced ) {
+			return;
+		}
 		// Keep the atomic option lock's heartbeat fresh too (throttled), so a
 		// LIVE worker is never mistaken for a dead one, while a worker the host
 		// hard-killed stops refreshing and frees quickly.
 		static $bumped = 0;
 		if ( '' !== $this->upload_lock_token && time() - $bumped >= 15 ) {
 			$bumped = time();
-			DadsFam_Backups_Mutex::refresh( self::OPT_RUN_LOCK, $this->upload_lock_token, $this->upload_lock_ttl() );
+			if ( ! DadsFam_Backups_Mutex::refresh( self::OPT_RUN_LOCK, $this->upload_lock_token, $this->upload_lock_ttl() ) ) {
+				$this->displaced = true;
+				return;
+			}
 		}
+		set_transient( 'dadsfam_backups_offsite_upload_lock', time(), 5 * MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * Keep the upload lock alive from inside a long request or a wait (2.0.1).
+	 *
+	 * One request to a storage server can outlast the lock: a proxy in front of
+	 * the storage may sit on a reply for 100 seconds before giving up, and a
+	 * busy provider can ask for a two-minute pause. Until 2.0.1 the lock was
+	 * only refreshed between requests, so it ran out during one like that and
+	 * a second worker started the same upload alongside the first.
+	 *
+	 * Does nothing outside an upload, and writes at most once in ten seconds,
+	 * so a transfer can call it as often as it likes.
+	 */
+	public function keepalive() {
+		if ( ! $this->in_upload && '' === $this->upload_lock_token ) {
+			return;
+		}
+		$now = time();
+		if ( $now - $this->kept_alive < 10 ) {
+			return;
+		}
+		$this->kept_alive = $now;
+		$this->refresh_lock();
+	}
+
+	/**
+	 * Have a cURL transfer keep the upload lock alive for as long as it runs.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param resource|CurlHandle $ch cURL handle, before it is run.
+	 */
+	public static function curl_keepalive( $ch ) {
+		$self   = self::instance();
+		$option = defined( 'CURLOPT_XFERINFOFUNCTION' ) ? constant( 'CURLOPT_XFERINFOFUNCTION' ) : CURLOPT_PROGRESSFUNCTION;
+		curl_setopt( $ch, CURLOPT_NOPROGRESS, false ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+		curl_setopt( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
+			$ch,
+			$option,
+			static function () use ( $self ) {
+				$self->keepalive();
+				return 0;
+			}
+		);
+	}
+
+	/**
+	 * Wait without letting the upload lock run out, and stop waiting early if
+	 * the upload has been cancelled or this worker has been replaced.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param int $seconds How long to wait.
+	 * @return bool False when the wait was cut short and the caller should stop.
+	 */
+	public function nap( $seconds ) {
+		$left = max( 0, (int) $seconds );
+		while ( $left > 0 ) {
+			$step = min( 5, $left );
+			sleep( $step );
+			$left -= $step;
+			$this->keepalive();
+			if ( $this->should_stop() ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the upload in hand should stop at the next safe point: someone
+	 * pressed Cancel, or another worker holds the lock now. A destination asks
+	 * between parts; the database is looked at no more than once in three
+	 * seconds.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @return bool
+	 */
+	public function should_stop() {
+		if ( ! $this->in_upload ) {
+			return false; // Only an upload run is ever stopped: a "Test it" is not.
+		}
+		if ( $this->displaced ) {
+			return true;
+		}
+		$now = time();
+		if ( $now - $this->stop_checked >= 3 ) {
+			$this->stop_checked = $now;
+			// A cancel raises a flag AND takes the lock away. The lock is read
+			// straight from the database, so the second sign is seen even where
+			// an object cache is slow to show the first.
+			$this->stop_now = $this->cancel_requested() || ! $this->owns_lock();
+		}
+		return $this->stop_now;
+	}
+
+	/**
+	 * Whether a cancel has been asked for, as the database has it this second.
+	 *
+	 * Asking is_cancelled() is right at the start of a request. A worker that
+	 * is minutes into one would be answered from what it read when it began,
+	 * so this looks again.
+	 *
+	 * @return bool
+	 */
+	private function cancel_requested() {
+		if ( wp_using_ext_object_cache() ) {
+			return $this->is_cancelled();
+		}
+		if ( ! DadsFam_Backups_Mutex::fresh_option( '_transient_dadsfam_backups_offsite_cancel', false ) ) {
+			return false;
+		}
+		$until = (int) DadsFam_Backups_Mutex::fresh_option( '_transient_timeout_dadsfam_backups_offsite_cancel', 0 );
+		return 0 === $until || $until > time();
+	}
+
+	/**
+	 * Why the upload in hand has to stop here, if it does.
+	 *
+	 * Unlike should_stop() this always looks, so it is for the few moments
+	 * that matter: before a destination is started and after one comes back.
+	 *
+	 * A backup that was in the queue when the run began and is not any more
+	 * has been dealt with elsewhere — cancelled (the next request to look in
+	 * may have used up the cancel flag before this busy worker saw it), or
+	 * finished by a worker that took over. Either way it is no longer this
+	 * run's to finish or to report on.
+	 *
+	 * @param string $id         Backup being uploaded.
+	 * @param bool   $was_queued Whether it was in the queue when the run began.
+	 * @return string 'cancelled', 'displaced' or ''.
+	 */
+	private function halt_reason( $id = '', $was_queued = false ) {
+		if ( $this->cancel_requested() ) {
+			$this->stop_checked = time();
+			$this->stop_now     = true;
+			return 'cancelled';
+		}
+		if ( $was_queued && '' !== (string) $id ) {
+			$queue = $this->queue();
+			if ( ! isset( $queue[ $id ] ) ) {
+				$this->stop_checked = time();
+				$this->stop_now     = true;
+				return 'displaced';
+			}
+		}
+		return $this->owns_lock() ? '' : 'displaced';
+	}
+
+	/**
+	 * Whether the upload lock this request took is still its own. A request
+	 * that never took the lock (a direct run from the command line) has
+	 * nothing to lose.
+	 *
+	 * @return bool
+	 */
+	private function owns_lock() {
+		if ( $this->displaced ) {
+			return false;
+		}
+		if ( '' === $this->upload_lock_token ) {
+			return true;
+		}
+		if ( ! DadsFam_Backups_Mutex::refresh( self::OPT_RUN_LOCK, $this->upload_lock_token, $this->upload_lock_ttl() ) ) {
+			$this->displaced = true;
+			return false;
+		}
+		return true;
 	}
 
 	/**
@@ -615,6 +849,7 @@ class DadsFam_Backups_Offsite {
 
 		// We own it — mirror to the transient the rest of the code refreshes.
 		$this->upload_lock_token = $token;
+		$this->displaced         = false;
 		$this->refresh_lock();
 		return true;
 	}
@@ -1246,9 +1481,17 @@ class DadsFam_Backups_Offsite {
 	 * which are unreliable on quiet/shared hosts. Each call is time-boxed so the
 	 * request returns quickly and the progress bar stays responsive.
 	 *
-	 * @param int $seconds Seconds this slice may run (default 20).
+	 * @param int  $seconds Seconds this slice may run (default 20).
+	 * @param bool $modern  Whether the caller understands the 'waiting' state
+	 *                      (2.0.1). Callers that do not are told 'error' with
+	 *                      the same message, so an older page stops asking
+	 *                      instead of asking four times a second for the whole
+	 *                      wait, and the background worker stops chaining.
 	 * @return array {
-	 *     @type string $state    'working' | 'done' | 'error' | 'idle'.
+	 *     @type string $state    'working' | 'waiting' | 'done' | 'error' | 'cancelled' | 'idle'.
+	 *     @type bool   $waiting  True while every queued upload is waiting for its next try.
+	 *     @type int    $retry_at Unix time of the next try (with $waiting).
+	 *     @type int    $retry_in Seconds until then (with $waiting).
 	 *     @type int    $pending  Backups still queued.
 	 *     @type int    $sent     Bytes sent for the current file.
 	 *     @type int    $total    Total bytes of the current file.
@@ -1258,7 +1501,7 @@ class DadsFam_Backups_Offsite {
 	 *     @type string $message  Human status/error message.
 	 * }
 	 */
-	public function tick_upload( $seconds = 20 ) {
+	public function tick_upload( $seconds = 20, $modern = false ) {
 		self::$ran_slice_this_request = true;
 		$out                          = array(
 			'state'   => 'idle',
@@ -1305,15 +1548,7 @@ class DadsFam_Backups_Offsite {
 			dadsfam_backups_wake();
 		}
 
-		// Safety net: make sure the self-chaining background worker is alive, so
-		// if the browser is later closed the upload keeps going. Only spawns when
-		// no worker is currently running and none was spawned in the last few
-		// seconds — so this can't cause a stampede.
-		if ( ! get_transient( self::T_WORKER_LOCK ) && ! get_transient( self::T_WORKER_SPAWN_LOCK ) ) {
-			$this->spawn_background_worker( false );
-		}
-
-		// Pick the first item that isn't in failure back-off.
+		// Pick the first item that isn't waiting for its next try.
 		$now = time();
 		$id  = '';
 		foreach ( $queue as $qid => $item ) {
@@ -1324,11 +1559,19 @@ class DadsFam_Backups_Offsite {
 			}
 		}
 		if ( '' === $id ) {
-			// Everything is backing off — report pending and let the browser wait.
-			$out['state']   = 'working';
-			$out['pending'] = count( $queue );
-			$out['message'] = __( 'Waiting to retry after a temporary failure…', 'dadsfam-backups' );
-			return $out;
+			// Everything is waiting out the pause after a try that failed. Say
+			// when it goes again. Nothing is started and no worker is spawned
+			// meanwhile (2.0.1 — the worker used to be re-spawned on every
+			// call for the whole of the wait).
+			return $this->waiting_state( $out, $modern );
+		}
+
+		// Safety net: make sure the self-chaining background worker is alive, so
+		// if the browser is later closed the upload keeps going. Only spawns when
+		// no worker is currently running and none was spawned in the last few
+		// seconds — so this can't cause a stampede.
+		if ( ! get_transient( self::T_WORKER_LOCK ) && ! get_transient( self::T_WORKER_SPAWN_LOCK ) ) {
+			$this->spawn_background_worker( false );
 		}
 
 		// Compute a slice deadline that finishes SAFELY inside the host's real
@@ -1351,8 +1594,10 @@ class DadsFam_Backups_Offsite {
 		$budget   = max( 8, $budget );
 		$deadline = time() + $budget;
 
-		// Honour a per-item force flag (set by the Pro Tools manual upload) so an
-		// explicit re-upload isn't skipped just because the file is already there.
+		// A per-item force flag asks for every destination to be sent to again,
+		// whatever it holds. Nothing in the plugin sets it since 2.0.1; an item
+		// queued by an older version may still carry it, and run_upload() now
+		// honours it once for the whole upload rather than on every slice.
 		$queue_now = $this->queue();
 		$force     = ! empty( $queue_now[ $id ]['force'] );
 
@@ -1375,12 +1620,32 @@ class DadsFam_Backups_Offsite {
 			return $out;
 		}
 
+		$mine = true;
 		try {
-			$res = $this->run_upload( $id, $force, $deadline );
+			$res  = $this->run_upload( $id, $force, $deadline );
+			$mine = $this->owns_lock();
 		} finally {
 			// run_upload has persisted all progress/queue state; free the lock so
 			// the next slice (browser or worker) can pick up immediately.
 			$this->release_upload_lock();
+		}
+
+		// Stopped part-way because Cancel was pressed: nothing to record, and
+		// nothing went wrong (2.0.1).
+		if ( isset( $res['halted'] ) && 'cancelled' === $res['halted'] ) {
+			$out['state']   = 'cancelled';
+			$out['message'] = __( 'Upload cancelled.', 'dadsfam-backups' );
+			return $out;
+		}
+
+		// Another worker took the lock while this one was held up by a storage
+		// server. The upload is in its hands now, and so is the count of tries:
+		// recording this one's result as well would count one failure twice
+		// (2.0.1 — that is how three tries were once used up in four minutes).
+		if ( ! $mine || ! empty( $res['halted'] ) ) {
+			$out['state']   = 'working';
+			$out['pending'] = $this->pending_count();
+			return $out;
 		}
 
 		// Report where we are from the progress record (run_upload keeps it fresh).
@@ -1400,36 +1665,182 @@ class DadsFam_Backups_Offsite {
 			return $out;
 		}
 
-		// This file finished, was skipped, or failed. Update the queue exactly
-		// like process_queue does, then report remaining work.
-		$queue = $this->queue();
-		if ( $res['failed'] > 0 && 0 === $res['uploaded'] ) {
-			$attempts = isset( $queue[ $id ]['attempts'] ) ? (int) $queue[ $id ]['attempts'] + 1 : 1;
-			if ( $attempts >= self::MAX_ATTEMPTS ) {
-				unset( $queue[ $id ] );
-				$this->clear_progress();
-				$out['state']   = 'error';
-				$out['message'] = ! empty( $res['messages'] ) ? implode( '; ', $res['messages'] ) : __( 'The upload failed.', 'dadsfam-backups' );
-				DadsFam_Backups_Logger::log( sprintf( /* translators: 1: id 2: attempts */ __( 'Off-site upload of %1$s failed %2$d times — giving up.', 'dadsfam-backups' ), $id, self::MAX_ATTEMPTS ), 'error' );
-			} elseif ( isset( $queue[ $id ] ) ) {
-				$queue[ $id ]['attempts'] = $attempts;
-				$queue[ $id ]['next_try'] = time() + 30; // Short retry — the browser is driving.
-				unset( $queue[ $id ]['offsets'] );
-				$out['state']   = 'working';
-				$out['message'] = __( 'A destination hiccupped — retrying shortly…', 'dadsfam-backups' );
-			}
-		} else {
-			unset( $queue[ $id ] );
-			$this->clear_progress();
-			$out['state'] = 'working'; // May be more items; browser checks pending.
+		// This file finished, was skipped, or failed: settle it exactly as the
+		// background queue does, then report what is left.
+		$outcome = $this->settle( $id, $res );
+		$queue   = $this->queue();
+
+		if ( 'gave_up' === $outcome ) {
+			$out['state']   = 'error';
+			$out['pending'] = count( $queue );
+			$out['message'] = ! empty( $res['messages'] ) ? implode( '; ', $res['messages'] ) : __( 'The upload failed.', 'dadsfam-backups' );
+			return $out;
 		}
-		update_option( self::OPT_QUEUE, $queue, false );
 
 		$out['pending'] = count( $queue );
-		if ( 0 === $out['pending'] && 'error' !== $out['state'] ) {
+		if ( 0 === $out['pending'] ) {
 			$out['state'] = 'done';
+			return $out;
 		}
+		if ( 0 === $this->next_retry() ) {
+			$out['state'] = 'working'; // Something else is ready; the browser asks again.
+			return $out;
+		}
+		return $this->waiting_state( $out, $modern );
+	}
+
+	/**
+	 * When the queue next has something to do, if all of it is waiting.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @return int Unix time of the soonest next try when EVERY queued upload is
+	 *             waiting for one; 0 when the queue is empty or something is
+	 *             ready now.
+	 */
+	public function next_retry() {
+		$now     = time();
+		$soonest = 0;
+		foreach ( (array) $this->queue() as $item ) {
+			$next_try = isset( $item['next_try'] ) ? (int) $item['next_try'] : 0;
+			if ( $next_try <= $now ) {
+				return 0;
+			}
+			$soonest = ( 0 === $soonest ) ? $next_try : min( $soonest, $next_try );
+		}
+		return $soonest;
+	}
+
+	/**
+	 * Shape a tick result for a queue that is waiting for its next try.
+	 *
+	 * @param array $out    The tick result so far.
+	 * @param bool  $modern Whether the caller understands 'waiting'.
+	 * @return array
+	 */
+	private function waiting_state( $out, $modern ) {
+		$retry_at        = $this->next_retry();
+		$retry_at        = $retry_at > 0 ? $retry_at : time() + 5;
+		$out['pending']  = $this->pending_count();
+		$out['waiting']  = true;
+		$out['retry_at'] = $retry_at;
+		$out['retry_in'] = max( 1, $retry_at - time() );
+		$out['message']  = sprintf(
+			/* translators: %s: a time of day, e.g. 5:02 pm */
+			__( 'A destination did not answer. It will be tried again at %s — that happens by itself, so you can leave this page.', 'dadsfam-backups' ),
+			wp_date( (string) get_option( 'time_format', 'H:i' ), $retry_at )
+		);
+		$out['state'] = $modern ? 'waiting' : 'error';
 		return $out;
+	}
+
+	/**
+	 * How long to wait before the next try, after a try that failed.
+	 *
+	 * Two minutes, then ten, then thirty: long enough apart to outlast a
+	 * network wobble or a storage server restarting, which three tries half a
+	 * minute apart never were.
+	 *
+	 * @param int $attempts Tries used so far (1 or more).
+	 * @return int Seconds.
+	 */
+	private function retry_wait( $attempts ) {
+		$steps = array(
+			1 => 2 * MINUTE_IN_SECONDS,
+			2 => 10 * MINUTE_IN_SECONDS,
+			3 => 30 * MINUTE_IN_SECONDS,
+		);
+		$wait  = isset( $steps[ (int) $attempts ] ) ? $steps[ (int) $attempts ] : 30 * MINUTE_IN_SECONDS;
+
+		/**
+		 * Seconds to wait before the next try of a failed off-site upload.
+		 *
+		 * @since 2.0.1
+		 *
+		 * @param int $wait     Seconds.
+		 * @param int $attempts Tries used so far.
+		 */
+		return max( 5, (int) apply_filters( 'dadsfam_backups_offsite_retry_wait', $wait, (int) $attempts ) );
+	}
+
+	/**
+	 * Record how one upload run ended. The one place a try is counted, used by
+	 * the browser-driven slices and the background queue alike (2.0.1).
+	 *
+	 * Any destination that failed puts the backup back in the queue for another
+	 * try — including when another destination took it in the same run, which
+	 * until 2.0.1 was called a success and the failed destination was never
+	 * tried again. Destinations that already hold the backup are skipped on the
+	 * next try; nothing is sent twice.
+	 *
+	 * @param string $id  Backup ID.
+	 * @param array  $res Result of run_upload().
+	 * @return string 'done', 'retry', 'gave_up', or 'gone' when the backup is no
+	 *                longer queued (cancelled meanwhile).
+	 */
+	private function settle( $id, $res ) {
+		// Re-read fresh: run_upload updates the queue item as it goes, and a
+		// stale copy must not be written back over it.
+		$queue = $this->queue();
+		if ( ! isset( $queue[ $id ] ) ) {
+			return 'gone';
+		}
+
+		if ( empty( $res['failed'] ) ) {
+			// Sent, already there, or the archive no longer exists: done with it.
+			unset( $queue[ $id ] );
+			update_option( self::OPT_QUEUE, $queue, false );
+			$this->clear_progress();
+			return 'done';
+		}
+
+		$attempts = isset( $queue[ $id ]['attempts'] ) ? (int) $queue[ $id ]['attempts'] + 1 : 1;
+		if ( $attempts >= self::MAX_ATTEMPTS ) {
+			unset( $queue[ $id ] );
+			update_option( self::OPT_QUEUE, $queue, false );
+			$this->clear_progress();
+
+			// The encrypted working copy is of no further use, and it is as big
+			// as the backup: do not leave it for the daily tidy-up.
+			if ( class_exists( 'DadsFam_Backups_Filesystem' ) ) {
+				$tmp = DadsFam_Backups_Filesystem::instance()->tmp_dir();
+				foreach ( (array) glob( $tmp . '/' . $id . '*.enc' ) as $f ) {
+					if ( is_file( $f ) ) {
+						wp_delete_file( $f );
+					}
+				}
+			}
+			DadsFam_Backups_Logger::log( sprintf( /* translators: 1: backup id, 2: attempts */ __( 'Off-site upload of %1$s failed %2$d times — giving up. Fix the destination, then use “Send a backup off-site now” on the Off-site screen.', 'dadsfam-backups' ), $id, self::MAX_ATTEMPTS ), 'error' );
+			return 'gave_up';
+		}
+
+		$wait                     = $this->retry_wait( $attempts );
+		$queue[ $id ]['attempts'] = $attempts;
+		$queue[ $id ]['next_try'] = time() + $wait;
+		// A hard failure invalidates the byte offset this side kept. A
+		// destination that can ask its server how far an upload got (S3, Google
+		// Drive, OneDrive) picks up from there by itself on the next try. What
+		// each destination holds is asked afresh as well: an upload whose last
+		// reply was lost may turn out to be there, whole.
+		unset( $queue[ $id ]['offsets'], $queue[ $id ]['probe'] );
+		update_option( self::OPT_QUEUE, $queue, false );
+
+		// Make sure something wakes the queue when the wait is over, with or
+		// without a page open. Any cron run looks at the queue as well.
+		wp_schedule_single_event( time() + $wait + 5, DADSFAM_BACKUPS_CRON_OFFSITE );
+
+		DadsFam_Backups_Logger::log(
+			sprintf(
+				/* translators: 1: backup id, 2: time of day, 3: tries used, 4: tries allowed */
+				__( 'Off-site upload of %1$s will be tried again at %2$s (try %3$d of %4$d used). What already arrived is not sent again.', 'dadsfam-backups' ),
+				$id,
+				wp_date( (string) get_option( 'time_format', 'H:i' ), time() + $wait ),
+				$attempts,
+				self::MAX_ATTEMPTS
+			),
+			'warning'
+		);
+		return 'retry';
 	}
 
 	/**
@@ -1468,10 +1879,19 @@ class DadsFam_Backups_Offsite {
 		foreach ( $queue as $id => $item ) {
 			$next_try = isset( $item['next_try'] ) ? (int) $item['next_try'] : 0;
 			if ( $next_try > $now ) {
-				continue; // Backing off after a recent failure.
+				continue; // Waiting for its next try after a recent failure.
 			}
 
 			$res = $this->run_upload( $id );
+
+			// Stopped part-way because Cancel was pressed, or because another
+			// worker holds the lock now (this one was held up by a storage
+			// server for longer than the lock lasts). Either way there is
+			// nothing for this request to record (2.0.1).
+			if ( ! empty( $res['halted'] ) || ! $this->owns_lock() ) {
+				$this->release_upload_lock();
+				return;
+			}
 
 			if ( ! empty( $res['in_progress'] ) ) {
 				// The time budget for this request ran out mid-file. run_upload
@@ -1494,31 +1914,7 @@ class DadsFam_Backups_Offsite {
 				return;
 			}
 
-			// Re-read fresh: run_upload may have updated per-destination offsets
-			// during this slice, and we must not write a stale copy back.
-			$queue = $this->queue();
-			if ( $res['failed'] > 0 && 0 === $res['uploaded'] ) {
-				// Total failure — retry later, up to MAX_ATTEMPTS.
-				$attempts = isset( $queue[ $id ]['attempts'] ) ? (int) $queue[ $id ]['attempts'] + 1 : 1;
-				if ( $attempts >= self::MAX_ATTEMPTS ) {
-					unset( $queue[ $id ] );
-					$this->clear_progress();
-					DadsFam_Backups_Logger::log( sprintf( /* translators: 1: backup id, 2: attempts */ __( 'Off-site upload of %1$s failed %2$d times — giving up. Fix the destination, then use “Send a backup off-site now” on the Off-site screen.', 'dadsfam-backups' ), $id, self::MAX_ATTEMPTS ), 'error' );
-				} elseif ( isset( $queue[ $id ] ) ) {
-					$queue[ $id ]['attempts'] = $attempts;
-					$queue[ $id ]['next_try'] = time() + 10 * MINUTE_IN_SECONDS;
-					// A hard failure invalidates any partial-resume offset.
-					unset( $queue[ $id ]['offsets'] );
-					DadsFam_Backups_Logger::log( sprintf( /* translators: 1: backup id, 2: attempt, 3: max */ __( 'Off-site upload of %1$s will be retried automatically (attempt %2$d of %3$d used).', 'dadsfam-backups' ), $id, $attempts, self::MAX_ATTEMPTS ), 'warning' );
-				}
-			} else {
-				// Success, partial success (failures already logged), already
-				// off-site (skipped), or the archive no longer exists — either
-				// way, we're done with it.
-				unset( $queue[ $id ] );
-				$this->clear_progress();
-			}
-			update_option( self::OPT_QUEUE, $queue, false );
+			$this->settle( $id, $res );
 			$this->refresh_lock();
 		}
 
@@ -1539,6 +1935,28 @@ class DadsFam_Backups_Offsite {
 	 * @return array Result summary array( 'uploaded' => int, 'failed' => int, 'skipped' => int, 'in_progress' => bool, 'messages' => array ).
 	 */
 	public function run_upload( $id, $force = false, $deadline = null ) {
+		// Transfers keep the upload lock alive only while an upload is in hand
+		// (see keepalive()): a "Test it" or a listing must never touch it.
+		$was             = $this->in_upload;
+		$this->in_upload = true;
+		try {
+			return $this->do_upload( $id, $force, $deadline );
+		} finally {
+			$this->in_upload = $was;
+		}
+	}
+
+	/**
+	 * The work of run_upload().
+	 *
+	 * @param string   $id       Backup ID.
+	 * @param bool     $force    Send to every destination again, whatever it holds.
+	 * @param int|null $deadline Explicit deadline (Unix ts) to stop a slice at; null = auto budget.
+	 * @return array As run_upload(), plus 'halted' => 'cancelled' | 'displaced'
+	 *               when the run stopped part-way for one of those reasons and
+	 *               there is nothing for the caller to record.
+	 */
+	private function do_upload( $id, $force, $deadline ) {
 		$result = array(
 			'uploaded'    => 0,
 			'failed'      => 0,
@@ -1594,14 +2012,31 @@ class DadsFam_Backups_Offsite {
 		// endpoints, starving encryption/upload to a crawl):
 		//   dest_done — destinations this backup has fully reached already;
 		//   probe     — the one-time "is it already there?" remote size result.
-		$queue_now = $this->queue();
-		$done_map  = ( isset( $queue_now[ $id ]['dest_done'] ) ) ? (array) $queue_now[ $id ]['dest_done'] : array();
-		$probe_map = ( isset( $queue_now[ $id ]['probe'] ) ) ? (array) $queue_now[ $id ]['probe'] : array();
+		$queue_now  = $this->queue();
+		$was_queued = isset( $queue_now[ $id ] );
+		$done_map   = ( isset( $queue_now[ $id ]['dest_done'] ) ) ? (array) $queue_now[ $id ]['dest_done'] : array();
+		$probe_map  = ( isset( $queue_now[ $id ]['probe'] ) ) ? (array) $queue_now[ $id ]['probe'] : array();
 
 		// Is this a fresh start or a chained/recovered slice of an upload
 		// already underway? Only log the big announcements once.
 		$prog     = $this->progress();
 		$is_slice = is_array( $prog ) && isset( $prog['id'] ) && $prog['id'] === $id;
+
+		// A forced upload (--force on the command line) sends to every
+		// destination again, whatever it holds — once. It begins by forgetting
+		// what an earlier run recorded; from then on the later slices of the
+		// same forced upload keep their place like any other. Until 2.0.1 force
+		// was applied afresh on every slice, so each one began every destination
+		// from the first byte and a large forced upload could never arrive.
+		if ( $force && ! $is_slice ) {
+			$done_map  = array();
+			$probe_map = array();
+			$qq        = $this->queue();
+			if ( isset( $qq[ $id ] ) ) {
+				unset( $qq[ $id ]['dest_done'], $qq[ $id ]['probe'], $qq[ $id ]['offsets'] );
+				update_option( self::OPT_QUEUE, $qq, false );
+			}
+		}
 
 		$upload_path = $archive;
 		$temp_enc    = '';
@@ -1622,7 +2057,8 @@ class DadsFam_Backups_Offsite {
 		$probe = array(); // Remote size per destination (reused as the resume point).
 		foreach ( $dests as $key => $pair ) {
 			list( $dest, ) = $pair;
-			if ( ! $force && ! empty( $done_map[ $key ] ) ) {
+			$this->keepalive(); // The checks below go out over the network, one destination after another.
+			if ( ! empty( $done_map[ $key ] ) ) {
 				++$result['skipped']; // Completed by an earlier slice/run.
 				continue;
 			}
@@ -1798,6 +2234,15 @@ class DadsFam_Backups_Offsite {
 						};
 						$enc    = $crypto::encrypt_file_resumable( $archive, $temp_enc, $settings['encryption']['passphrase'], $enc_offset, $deadline, $enc_cb );
 
+						// Cancel pressed while this was encrypting: the working file
+						// has been cleared away, and that is not a failure to report
+						// (still less a reason to send the backup unencrypted).
+						$halt = $this->halt_reason( $id, $was_queued );
+						if ( '' !== $halt ) {
+							$result['halted'] = $halt;
+							return $result;
+						}
+
 						if ( is_wp_error( $enc ) ) {
 							DadsFam_Backups_Logger::log( __( 'Encryption failed, uploading unencrypted: ', 'dadsfam-backups' ) . $enc->get_error_message(), 'warning' );
 							@unlink( $temp_enc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
@@ -1872,6 +2317,15 @@ class DadsFam_Backups_Offsite {
 			$queue   = $this->queue(); // For reading any per-destination resume offsets.
 
 			foreach ( $todo as $key => $pair ) {
+				// Cancel pressed, or another worker holds the lock now: do not
+				// start on the next destination (2.0.1).
+				$halt = $this->halt_reason( $id, $was_queued );
+				if ( '' !== $halt ) {
+					$result['halted'] = $halt;
+					break;
+				}
+				$this->keepalive();
+
 				list( $dest, $dcfg ) = $pair;
 				$label               = $dest->label();
 
@@ -1902,7 +2356,7 @@ class DadsFam_Backups_Offsite {
 					$start        = 0;
 					$saved_offset = ( isset( $queue[ $id ]['offsets'][ $key ] ) ) ? (int) $queue[ $id ]['offsets'][ $key ] : 0;
 
-					if ( ! $force && $saved_offset > 0 && $saved_offset < $up_size ) {
+					if ( $saved_offset > 0 && $saved_offset < $up_size ) {
 						$start = $saved_offset;
 					} elseif ( ! $force && isset( $probe[ $key ] ) && false !== $probe[ $key ] ) {
 						$rs = (int) $probe[ $key ];
@@ -1916,6 +2370,17 @@ class DadsFam_Backups_Offsite {
 					}
 
 					$res = $dest->upload_resume( $upload_path, $remote_name, $start, $deadline, $cb );
+
+					// The destination stopped because it was asked to, or Cancel
+					// arrived while it worked. Leave everything as it stands: a
+					// cancel has already cleared the queue and the working files
+					// (so an error from here would only be noise in the log), and
+					// a replaced worker's upload belongs to its replacement.
+					$halt = $this->halt_reason( $id, $was_queued );
+					if ( '' !== $halt ) {
+						$result['halted'] = $halt;
+						break;
+					}
 
 					if ( is_array( $res ) && empty( $res['done'] ) ) {
 						// Time budget exhausted mid-file — record exactly how far
@@ -1942,7 +2407,16 @@ class DadsFam_Backups_Offsite {
 							// Give up on this file cleanly rather than loop.
 							++$result['failed'];
 							$result['messages'][] = $label . ': ' . __( 'upload could not make progress', 'dadsfam-backups' );
-							DadsFam_Backups_Logger::log( sprintf( /* translators: 1: file 2: dest */ __( 'Off-site upload of %1$s to %2$s is not making progress and was stopped. Try “wp dadsfam-backups offsite upload” from the server, or check the destination’s resume/append support.', 'dadsfam-backups' ), $remote_name, $label ), 'error' );
+							/**
+							 * Fires when a copy does not reach a destination.
+							 *
+							 * @since 2.1.0
+							 *
+							 * @param string $id  Backup ID.
+							 * @param string $key Destination key (s3, ftp, sftp, gdrive, onedrive).
+							 */
+							do_action( 'dadsfam_backups_offsite_trouble', $id, $key );
+							DadsFam_Backups_Logger::log( sprintf( /* translators: 1: file 2: dest */ __( 'Off-site upload of %1$s to %2$s got no further in three goes in a row, so it was stopped for now.', 'dadsfam-backups' ), $remote_name, $label ), 'error' );
 							if ( isset( $queue[ $id ]['offsets'] ) ) {
 								unset( $queue[ $id ]['offsets'][ $key ], $queue[ $id ]['offsets'][ $stall_key ] );
 								update_option( self::OPT_QUEUE, $queue, false );
@@ -1980,12 +2454,19 @@ class DadsFam_Backups_Offsite {
 						update_option( self::OPT_QUEUE, $queue, false );
 					}
 				} else {
-					$res = $dest->upload( $upload_path, $remote_name, $cb );
+					$res  = $dest->upload( $upload_path, $remote_name, $cb );
+					$halt = $this->halt_reason( $id, $was_queued );
+					if ( '' !== $halt ) {
+						$result['halted'] = $halt;
+						break;
+					}
 				}
 
 				if ( is_wp_error( $res ) ) {
 					++$result['failed'];
 					$result['messages'][] = $label . ': ' . $res->get_error_message();
+					/** This action is documented in includes/class-dfb-offsite.php */
+					do_action( 'dadsfam_backups_offsite_trouble', $id, $key );
 					DadsFam_Backups_Logger::log( sprintf( /* translators: 1: dest 2: error */ __( 'Off-site upload to %1$s failed: %2$s', 'dadsfam-backups' ), $label, $res->get_error_message() ), 'error' );
 					continue;
 				}
@@ -1996,6 +2477,7 @@ class DadsFam_Backups_Offsite {
 				// Remote retention for this destination.
 				$keep = isset( $dcfg['retention'] ) ? (int) $dcfg['retention'] : 0;
 				if ( DadsFam_Backups_Retention::active( $keep ) ) {
+					$this->keepalive();
 					$ret = $dest->apply_retention( $keep );
 					if ( is_wp_error( $ret ) ) {
 						DadsFam_Backups_Logger::log( sprintf( /* translators: dest */ __( 'Remote retention on %s could not run.', 'dadsfam-backups' ), $label ), 'warning' );
@@ -2008,9 +2490,15 @@ class DadsFam_Backups_Offsite {
 			// destination failed with retries pending (the retry reuses it
 			// instead of re-encrypting the whole file). The janitor protects
 			// queued .enc files and sweeps any that end up abandoned.
-			if ( '' !== $temp_enc && file_exists( $temp_enc ) && empty( $result['in_progress'] ) && 0 === $result['failed'] ) {
+			if ( '' !== $temp_enc && file_exists( $temp_enc ) && empty( $result['in_progress'] ) && empty( $result['halted'] ) && 0 === $result['failed'] ) {
 				@unlink( $temp_enc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- removes a temp/partial file this plugin created inside its own folder.
 			}
+		}
+
+		// Halted part-way (Cancel, or replaced by another worker): nothing to
+		// tidy, delete or record from here.
+		if ( ! empty( $result['halted'] ) ) {
+			return $result;
 		}
 
 		// Nothing below applies while a resumable upload is mid-file — the

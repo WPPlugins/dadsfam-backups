@@ -3,7 +3,7 @@
  * Plugin Name:       DadsFam Backups
  * Plugin URI:        https://plugins.dadsfam.co.za/
  * Description:       Reliable, resumable backups for your WordPress site — full database + files, scheduled or on-demand, with one-click restore and free off-site copies to Google Drive or OneDrive.
- * Version:           2.0.0
+ * Version:           2.1.0
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            DadsFam
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants.
 // ---------------------------------------------------------------------------
-define( 'DADSFAM_BACKUPS_VERSION', '2.0.0' );
+define( 'DADSFAM_BACKUPS_VERSION', '2.1.0' );
 define( 'DADSFAM_BACKUPS_FILE', __FILE__ );
 define( 'DADSFAM_BACKUPS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'DADSFAM_BACKUPS_URL', plugin_dir_url( __FILE__ ) );
@@ -101,6 +101,10 @@ require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-browse.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-tools-ajax.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-tools-admin.php';
 require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-retention.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-brain.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-doctor.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-assistant.php';
+require_once DADSFAM_BACKUPS_PATH . 'includes/class-dfb-autopilot.php';
 
 /**
  * Default settings.
@@ -362,6 +366,7 @@ function dadsfam_backups_boot() {
 	DadsFam_Backups_Safety::hooks();
 	DadsFam_Backups_DB_Schedule::hooks();
 	DadsFam_Backups_Health::hooks();
+	DadsFam_Backups_Autopilot::hooks();
 	DadsFam_Backups_Protect_Ajax::hooks();
 
 	// 1.15.0: move a site by link, convert UpdraftPlus backups, browse and put back files.
@@ -554,4 +559,5 @@ function dadsfam_backups_deactivate() {
 	wp_clear_scheduled_hook( DADSFAM_BACKUPS_CRON_WATCHDOG );
 	wp_clear_scheduled_hook( DADSFAM_BACKUPS_CRON_OFFSITE );
 	wp_clear_scheduled_hook( 'dadsfam_backups_cloud_pull_tick' );
+	wp_clear_scheduled_hook( 'dadsfam_backups_autopilot_retry' );
 }

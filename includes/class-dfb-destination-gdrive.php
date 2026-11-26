@@ -255,6 +255,8 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 					},
 				)
 			);
+			// 2.0.1: keep the upload lock alive however long this chunk takes.
+			DadsFam_Backups_Offsite::curl_keepalive( $ch );
 			$out  = curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo -- reads the status of the ranged transfer above.
 			$err  = curl_error( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_error -- reports why the ranged transfer failed, so the user gets a real reason.
@@ -303,7 +305,10 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 				}
 
 				if ( $attempt < self::MAX_TRIES ) {
-					sleep( $delay );
+					// 2.0.1: the wait keeps the upload lock alive, and ends early if the upload is cancelled.
+					if ( ! DadsFam_Backups_Offsite::instance()->nap( $delay ) ) {
+						return new WP_Error( 'dadsfam_backups_offsite_stopped', __( 'The upload was stopped.', 'dadsfam-backups' ) );
+					}
 					$delay = min( 60, $delay * 2 );
 					continue;
 				}
@@ -322,7 +327,9 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 			if ( 429 === $code || 500 === $code || 502 === $code || 503 === $code || 504 === $code ) {
 				if ( $attempt < self::MAX_TRIES ) {
 					$retry_after = isset( $resp_headers['retry-after'] ) ? (int) $resp_headers['retry-after'] : 0;
-					sleep( $retry_after > 0 ? min( 120, $retry_after ) : $delay );
+					if ( ! DadsFam_Backups_Offsite::instance()->nap( $retry_after > 0 ? min( 120, $retry_after ) : $delay ) ) {
+						return new WP_Error( 'dadsfam_backups_offsite_stopped', __( 'The upload was stopped.', 'dadsfam-backups' ) );
+					}
 					$delay = min( 60, $delay * 2 );
 					continue;
 				}
@@ -346,6 +353,19 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 		}
 
 		return new WP_Error( 'dadsfam_backups_gdrive_chunk', __( 'Google Drive did not accept the chunk after several attempts.', 'dadsfam-backups' ) );
+	}
+
+	/**
+	 * How much of the file an open upload session holds (see the parent).
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param string $session_url Upload session URL.
+	 * @param int    $total       Size of the whole file.
+	 * @return int|string Next expected byte offset, 'complete', 'gone', or -1 if unknown.
+	 */
+	protected function session_offset( $session_url, $total ) {
+		return $this->probe_session( $session_url, $total );
 	}
 
 	/**
@@ -547,9 +567,9 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 		curl_setopt_array( // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt_array -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.
 			$ch,
 			array(
-				CURLOPT_HTTPHEADER     => array( 'Authorization: Bearer ' . $token ),
-				CURLOPT_FILE           => $fh,
-				CURLOPT_CONNECTTIMEOUT => 20,
+				CURLOPT_HTTPHEADER      => array( 'Authorization: Bearer ' . $token ),
+				CURLOPT_FILE            => $fh,
+				CURLOPT_CONNECTTIMEOUT  => 20,
 				// No overall cap: a large backup can legitimately take a long
 				// time to pull down. The low-speed guard below is what ends a
 				// download that has genuinely stalled, so a slow-but-moving
@@ -558,7 +578,7 @@ class DadsFam_Backups_Destination_GDrive extends DadsFam_Backups_Destination_Clo
 				CURLOPT_TIMEOUT         => 0,
 				CURLOPT_LOW_SPEED_LIMIT => 1024,
 				CURLOPT_LOW_SPEED_TIME  => 90,
-				CURLOPT_FOLLOWLOCATION => true,
+				CURLOPT_FOLLOWLOCATION  => true,
 			)
 		);
 		curl_exec( $ch ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_exec -- ranged, resumable transfer; wp_remote_* cannot stream to disk or resume from an offset.

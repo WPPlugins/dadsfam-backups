@@ -819,20 +819,20 @@ class DadsFam_Backups_REST {
 		$size = isset( $meta['size'] ) ? (int) $meta['size'] : 0;
 
 		return array(
-			'id'           => (string) $id,
-			'created'      => isset( $meta['created'] ) ? (int) $meta['created'] : 0,
-			'created_date' => isset( $meta['created'] ) ? gmdate( 'c', (int) $meta['created'] ) : '',
-			'completed'    => isset( $meta['completed'] ) ? (int) $meta['completed'] : 0,
-			'duration'     => ( isset( $meta['completed'], $meta['created'] ) && $meta['completed'] > $meta['created'] )
+			'id'                   => (string) $id,
+			'created'              => isset( $meta['created'] ) ? (int) $meta['created'] : 0,
+			'created_date'         => isset( $meta['created'] ) ? gmdate( 'c', (int) $meta['created'] ) : '',
+			'completed'            => isset( $meta['completed'] ) ? (int) $meta['completed'] : 0,
+			'duration'             => ( isset( $meta['completed'], $meta['created'] ) && $meta['completed'] > $meta['created'] )
 				? (int) $meta['completed'] - (int) $meta['created']
 				: 0,
-			'type'         => isset( $meta['type'] ) ? (string) $meta['type'] : '',
-			'size'         => $size,
-			'size_human'   => DadsFam_Backups_Filesystem::human_size( $size ),
-			'file_count'   => isset( $meta['file_count'] ) ? (int) $meta['file_count'] : 0,
-			'db_rows'      => isset( $meta['db_rows'] ) ? (int) $meta['db_rows'] : 0,
-			'components'   => isset( $meta['components'] ) ? array_map( 'boolval', (array) $meta['components'] ) : array(),
-			'has_checksum' => ! empty( $meta['checksum'] ),
+			'type'                 => isset( $meta['type'] ) ? (string) $meta['type'] : '',
+			'size'                 => $size,
+			'size_human'           => DadsFam_Backups_Filesystem::human_size( $size ),
+			'file_count'           => isset( $meta['file_count'] ) ? (int) $meta['file_count'] : 0,
+			'db_rows'              => isset( $meta['db_rows'] ) ? (int) $meta['db_rows'] : 0,
+			'components'           => isset( $meta['components'] ) ? array_map( 'boolval', (array) $meta['components'] ) : array(),
+			'has_checksum'         => ! empty( $meta['checksum'] ),
 			// Since 1.2.10 the engine opens and structurally checks every
 			// archive during finalise, and destroys any that fail — so a
 			// completed backup from 1.2.10+ has, as a matter of fact, passed
@@ -842,9 +842,9 @@ class DadsFam_Backups_REST {
 				&& ! empty( $meta['version'] )
 				&& version_compare( (string) $meta['version'], '1.2.10', '>=' )
 			),
-			'exists'       => ! empty( $meta['exists'] ) || is_file( DadsFam_Backups_Filesystem::instance()->archive_path( $id ) ),
-			'plugin'       => isset( $meta['plugin'] ) ? (string) $meta['plugin'] : '',
-			'version'      => isset( $meta['version'] ) ? (string) $meta['version'] : '',
+			'exists'               => ! empty( $meta['exists'] ) || is_file( DadsFam_Backups_Filesystem::instance()->archive_path( $id ) ),
+			'plugin'               => isset( $meta['plugin'] ) ? (string) $meta['plugin'] : '',
+			'version'              => isset( $meta['version'] ) ? (string) $meta['version'] : '',
 		);
 	}
 

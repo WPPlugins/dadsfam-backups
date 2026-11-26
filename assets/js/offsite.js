@@ -129,6 +129,7 @@
 	var upTimer = null;
 	var upStop = false;
 	var upFails = 0;
+	var upWaiting = false; // Every queued upload is waiting for its next try.
 
 	function upRender(p) {
 		if (!p || !p.active) {
@@ -149,7 +150,7 @@
 	// still moves when the background worker is doing the uploading.
 	function upTick() {
 		if (upStop) { return; }
-		post('dadsfam_backups_offsite_tick', { seconds: 20 })
+		post('dadsfam_backups_offsite_tick', { seconds: 20, v: 2 })
 			.done(function (res) {
 				if (!res || !res.success) {
 					upFinish(errorOf(res));
@@ -164,6 +165,24 @@
 				if (st.state === 'error') {
 					upFinish(st.message || i18n.genericError);
 					return;
+				}
+				if (st.state === 'cancelled') {
+					upFinish(st.message || '');
+					return;
+				}
+				if (st.state === 'waiting') {
+					// A destination did not answer and the next try is minutes
+					// away. Say when, and look in now and then rather than
+					// asking several times a second for the whole wait.
+					upWaiting = true;
+					hide('#dfb-offsite-progress');
+					setStatus($('#dfb-offsite-upload-status'), st.message || '', '');
+					upTimer = window.setTimeout(upTick, Math.max(3000, Math.min(15000, (parseInt(st.retry_in, 10) || 15) * 1000)));
+					return;
+				}
+				if (upWaiting) {
+					upWaiting = false;
+					setStatus($('#dfb-offsite-upload-status'), '', '');
 				}
 				upTimer = window.setTimeout(upTick, 400);
 			})
@@ -181,9 +200,14 @@
 
 	function upPoll() {
 		if (upStop) { return; }
+		if (upWaiting) {
+			// Nothing is moving until the next try: no need to ask how far it has got.
+			window.setTimeout(upPoll, 5000);
+			return;
+		}
 		post('dadsfam_backups_offsite_progress', {})
 			.done(function (res) {
-				if (res && res.success) { upRender(res.data); }
+				if (res && res.success && !upWaiting) { upRender(res.data); }
 			})
 			.always(function () {
 				if (!upStop) { window.setTimeout(upPoll, 1500); }
@@ -192,6 +216,7 @@
 
 	function upFinish(msg) {
 		upStop = true;
+		upWaiting = false;
 		if (upTimer) { window.clearTimeout(upTimer); }
 		hide('#dfb-offsite-progress');
 		hide('#dfb-offsite-stop');
@@ -216,6 +241,7 @@
 				}
 				setStatus($s, (res.data && res.data.message) || '', '');
 				upStop = false;
+				upWaiting = false;
 				upFails = 0;
 				upTimer = window.setTimeout(upTick, 300);
 				upPoll();

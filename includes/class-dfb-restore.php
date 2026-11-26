@@ -414,14 +414,14 @@ class DadsFam_Backups_Restore {
 		wp_mkdir_p( $extract );
 
 		$job = array(
-			'id'       => $id,
-			'archive'  => $archive,
-			'extract'  => $extract,
-			'opts'     => $opts,
-			'stage'    => 'prepare',
-			'progress' => 0,
-			'message'  => __( 'Preparing restore…', 'dadsfam-backups' ),
-			'error'    => '',
+			'id'            => $id,
+			'archive'       => $archive,
+			'extract'       => $extract,
+			'opts'          => $opts,
+			'stage'         => 'prepare',
+			'progress'      => 0,
+			'message'       => __( 'Preparing restore…', 'dadsfam-backups' ),
+			'error'         => '',
 			'extract_index' => 0,
 			'extract_total' => 0,
 			'file_total'    => 0,

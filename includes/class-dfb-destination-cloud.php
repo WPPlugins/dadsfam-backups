@@ -381,6 +381,31 @@ abstract class DadsFam_Backups_Destination_Cloud {
 
 		$sess_key = 'dadsfam_backups_cloud_sess_' . $this->provider . '_' . md5( $remote_name );
 		$session  = get_transient( $sess_key );
+		$print    = $this->fingerprint( $file, $size );
+		$offsite  = class_exists( 'DadsFam_Backups_Offsite' ) ? DadsFam_Backups_Offsite::instance() : null;
+
+		// 2.0.1: handed no starting point, yet a session for these exact bytes is
+		// still open — the last try stopped part-way. Ask the provider how much
+		// of the file it holds and carry on from there, rather than sending the
+		// whole backup again from the first byte. Anything short of a clear
+		// answer falls through to a fresh session, exactly as before.
+		if ( 0 === $offset && is_array( $session ) && ! empty( $session['url'] ) && isset( $session['print'], $session['size'] )
+			&& $session['print'] === $print && (int) $session['size'] === $size ) {
+			$held = $this->session_offset( $session['url'], $size );
+			if ( 'complete' === $held ) {
+				delete_transient( $sess_key );
+				if ( $cb ) {
+					call_user_func( $cb, $size, $size );
+				}
+				return array(
+					'done'   => true,
+					'offset' => $size,
+				);
+			}
+			if ( is_int( $held ) && $held > 0 && $held < $size ) {
+				$offset = $held;
+			}
+		}
 
 		if ( 0 === $offset || empty( $session ) || empty( $session['url'] ) ) {
 			// (Re)open a resumable session for this file.
@@ -389,8 +414,9 @@ abstract class DadsFam_Backups_Destination_Cloud {
 				return $begin;
 			}
 			$session = array(
-				'url'  => $begin['url'],
-				'size' => $size,
+				'url'   => $begin['url'],
+				'size'  => $size,
+				'print' => $print,
 			);
 			set_transient( $sess_key, $session, DAY_IN_SECONDS );
 			$offset = 0;
@@ -439,7 +465,9 @@ abstract class DadsFam_Backups_Destination_Cloud {
 				);
 			}
 
-			if ( $deadline > 0 && time() >= $deadline ) {
+			// Out of time for this slice — or asked to stop here (2.0.1: Cancel
+			// was pressed, or another worker holds the upload lock now).
+			if ( ( $deadline > 0 && time() >= $deadline ) || ( $offsite && $offsite->should_stop() ) ) {
 				// Persist progress and yield to the next slice.
 				$session['offset'] = $sent;
 				set_transient( $sess_key, $session, DAY_IN_SECONDS );
@@ -471,7 +499,44 @@ abstract class DadsFam_Backups_Destination_Cloud {
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
+		if ( is_array( $res ) && empty( $res['done'] ) ) {
+			return new WP_Error( 'dadsfam_backups_offsite_stopped', __( 'The upload was stopped.', 'dadsfam-backups' ) );
+		}
 		return true;
+	}
+
+	/**
+	 * A short fingerprint of the exact bytes being sent: the size plus the
+	 * first and last 64 KB. An upload session is only ever picked up again for
+	 * the same bytes — an encrypted copy made afresh has the same name and
+	 * very nearly the same size, but a different beginning and end.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param string $file Path.
+	 * @param int    $size Its size.
+	 * @return string
+	 */
+	protected function fingerprint( $file, $size ) {
+		$head = (string) $this->read_slice( $file, 0, (int) min( 65536, $size ) );
+		$tail = $size > 65536 ? (string) $this->read_slice( $file, max( 0, $size - 65536 ), 65536 ) : '';
+		return md5( $size . '|' . $head . '|' . $tail );
+	}
+
+	/**
+	 * Ask the provider how much of the file an open upload session holds.
+	 *
+	 * @since 2.0.1
+	 *
+	 * @param string $session_url Upload session URL.
+	 * @param int    $total       Size of the whole file.
+	 * @return int|string Next byte the provider expects; 'complete' when it has
+	 *                    the whole file; 'gone' when the session no longer
+	 *                    exists; -1 when it could not be found out.
+	 */
+	protected function session_offset( $session_url, $total ) {
+		unset( $session_url, $total ); // Each provider answers this in its own way; with nothing to ask, nothing is known.
+		return -1;
 	}
 
 	/**

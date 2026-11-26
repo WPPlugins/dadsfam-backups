@@ -912,6 +912,59 @@ class DadsFam_Backups_Abilities {
 			)
 		);
 
+		self::add(
+			'get-insights',
+			array(
+				'label'            => __( 'What Autopilot has learned and noticed', 'dadsfam-backups' ),
+				'description'      => __( 'What is normal for this site (how long a backup takes, its size, how often backups run, how fast each destination is), anything about the newest backup that is not normal, and what Autopilot has put right by itself. Worked out on the site from its own backup history.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => array(
+					'model'    => DadsFam_Backups_Brain::instance()->model(),
+					'insights' => array_map(
+						static fn( $i ) => array(
+							'tone'  => $i[0],
+							'title' => $i[1],
+							'text'  => $i[2],
+						),
+						DadsFam_Backups_Brain::instance()->insights()
+					),
+					'repairs'  => DadsFam_Backups_Doctor::log( 10 ),
+					'switches' => DadsFam_Backups_Brain::prefs(),
+				),
+				'_readonly'        => true,
+				'_idempotent'      => true,
+			)
+		);
+
+		self::add(
+			'run-self-check',
+			array(
+				'label'            => __( 'Have Autopilot look the site over now', 'dadsfam-backups' ),
+				'description'      => __( 'Run the hourly look-over immediately: is the schedule booked, is a backup overdue, is the backups folder private, are leftovers taking up room, is there room for the next backup, was the newest backup normal, is each destination taking copies. Safe repairs are applied when repairs are switched on, and each result says whether it was fine, put right, or needs a person.', 'dadsfam-backups' ),
+				'execute_callback' => static fn() => array(
+					'repairs_on' => DadsFam_Backups_Doctor::may_fix(),
+					'results'    => DadsFam_Backups_Doctor::run( 'asked' ),
+				),
+				'_instructions'    => 'A result with state needs_you cannot be repaired automatically: relay its text to the person as it is.',
+			)
+		);
+
+		self::add(
+			'ask',
+			array(
+				'label'            => __( 'Ask Autopilot a question', 'dadsfam-backups' ),
+				'description'      => __( 'Ask a question about this site\'s backups in plain English and get the answer the site\'s own Autopilot would give on screen, written from live figures. If it is not sure it returns the nearest subjects instead of guessing.', 'dadsfam-backups' ),
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'question' => array( 'type' => 'string' ),
+					),
+					'required'   => array( 'question' ),
+				),
+				'execute_callback' => static fn( $input ) => DadsFam_Backups_Assistant::ask( isset( $input['question'] ) ? (string) $input['question'] : '' ),
+				'_idempotent'      => true,
+			)
+		);
+
 		/**
 		 * Fires after the free backup abilities are registered, so the PRO
 		 * add-on can register its own abilities in the same category.

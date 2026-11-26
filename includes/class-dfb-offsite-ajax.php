@@ -290,11 +290,14 @@ class DadsFam_Backups_Offsite_Ajax {
 	public function upload_tick() {
 		$this->guard();
 		$seconds = isset( $_POST['seconds'] ) ? (int) $_POST['seconds'] : 20; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified in guard().
+		// A page from 2.0.1 on says so, and is told when an upload is waiting for
+		// its next try; an older page is told to stop asking instead.
+		$modern = isset( $_POST['v'] ) && (int) $_POST['v'] >= 2; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified in guard().
 
 		$state = null;
 		$error = '';
 		try {
-			$state = DadsFam_Backups_Offsite::instance()->tick_upload( $seconds );
+			$state = DadsFam_Backups_Offsite::instance()->tick_upload( $seconds, $modern );
 		} catch ( Throwable $t ) {
 			DadsFam_Backups_Logger::log(
 				sprintf(

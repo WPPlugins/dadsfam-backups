@@ -1115,7 +1115,7 @@ to scan, and the actions visibly belong to the row they sit on. */
 	position: fixed;
 	inset: 0;
 	background: rgba(10, 15, 26, 0.55);
-	backdrop-filter: blur(2px);
+	backdrop-filter: none;
 }
 
 .dfb-modal-box {
