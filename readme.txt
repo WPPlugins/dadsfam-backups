@@ -4,7 +4,7 @@ Tags: backup, restore, database backup, migration, scheduled backup
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 2.0.1
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -26,6 +26,7 @@ It's built for real-world hosting. Big sites usually choke other backup plugins 
 * **Move or clone a site by link** — create a transfer link on the old site and paste it on the new one: the backup is copied straight across, server to server, with no downloading, uploading or size limits. Click "Clone here" and the web address throughout your content and the database table prefix are adjusted for you.
 * **Look inside any backup** — browse a backup folder by folder, download a single file, or put back just one file or folder instead of restoring everything. Only missing files are put back unless you choose to replace, and it can be undone for 24 hours.
 * **Switching from UpdraftPlus?** — UpdraftPlus backups already on your site can be turned into DadsFam backups in one click, so your history comes with you. The UpdraftPlus files are not changed.
+* **Autopilot** — the plugin looks after itself. It learns what a normal backup of your site looks like and tells you when one is not; it re-books a lost schedule, makes up a missed backup and tries a failed one again in smaller steps; and it answers questions about your backups in plain English. All of it runs on your own server — no outside service, no account, nothing sent anywhere.
 * **Scheduled backups** — daily, weekly or monthly at a time you choose. No server cron setup needed; it runs through WordPress and heals its own schedule.
 * **Smart retention** — automatically keep only the most recent N backups. Pin the ones you want to keep for good, and give any backup a short note such as "Before the redesign".
 * **Extra database backups** — back up just the database daily in between weekly full backups, ideal for shops whose orders change all day.
@@ -117,6 +118,12 @@ Yes. If UpdraftPlus backups are in wp-content/updraft, the Backups screen lists 
 = Are my backups private? =
 The backups folder is protected on Apache, LiteSpeed and IIS servers. Nginx ignores that protection, so the plugin tests it for real: Settings → "Are my backups private?" places a harmless test file, tries to download it the way a stranger would, and deletes it. If it can be downloaded, you get the exact rule to send your host.
 
+= Is Autopilot "AI"? Does it send my data anywhere? =
+Nothing leaves your server, and there is no ChatGPT or other language model in it. Autopilot is arithmetic and a fixed list of repairs: it keeps a few figures about each backup (time taken, size, file and database-row counts), works out what is normal for your site, and compares each new backup with that. Its answers are written from those figures; your question is matched to the subjects it knows by its words, and when it is not sure it says so. The Autopilot screen has a "How it works" section that spells all of this out, a switch for each part, and a button that makes it forget everything it has learned.
+
+= What will Autopilot change by itself? =
+Only a short list, and each item is logged: it books a schedule that has lost its booking, starts a scheduled backup that has still not run a few hours after it was due, clears leftover working files from interrupted backups, and tries a failed backup once more (switching to gentle mode first when the server ran out of memory or time). It never deletes a backup and never restores anything. Turn "Put things right by itself" off and it only reports.
+
 = Does restore overwrite my site? =
 Yes — that's the point of a restore. Always take a fresh backup first, and ideally test restores on a staging copy before running them on a live site. By default `wp-config.php` is never overwritten.
 
@@ -138,6 +145,21 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 * Icons: Lucide, under the ISC License, drawn by the plugin's own style sheet.
 
 == Changelog ==
+
+= 2.1.0 =
+* **New: Autopilot — the plugin looking after itself.** It runs on your own server: no outside service, no account, no key, and no language model. It does four things, each with its own switch under Help & tools → Autopilot.
+* **It learns your site.** After each backup it keeps a few figures — how long it took, how big it was, how many files and database rows — and works out what is normal here. A site that already has backups is known from the first minute, from the history the plugin has kept all along.
+* **It notices.** A backup that comes out a quarter smaller than usual, or with far fewer files or database rows, is flagged on the Home screen — often the first sign that something on the site was deleted or broke. It also says when the server will run out of room at the rate the site is growing, when a destination has stopped taking copies, and when one has become much slower than it used to be.
+* **It puts right what it safely can.** Once an hour it looks the plugin over. A schedule that has lost its booking is booked again. A scheduled backup that has still not run a few hours after it was due is made up — the site's own scheduler is always given the first go. Leftovers from interrupted work are cleared. A backup that failed for lack of memory or time is tried once more, in smaller steps. It never deletes a backup and never restores anything. Every repair is written to the activity log, and one that fails twice running is handed to you instead of being tried again.
+* **It answers questions.** "When was my last backup?", "Why did it fail?", "How do I restore?" — typed in plain English on the Home screen and answered from this site's own figures. When it is not sure what you mean it says so and offers choices; it does not guess. The thumbs under an answer teach it how you ask, on this site only.
+* **Keeping itself up to date** is WordPress's own switch for this plugin, now also on the Autopilot screen. It is off unless you turn it on.
+* "How it works — no magic" on the Autopilot screen says exactly what each part does.
+* **Lighter, quicker screens.** The Backups screens kept the processor busy even while nothing was happening, which made them feel heavy — worst on older computers and laptops on battery. Same look, a fraction of the work: in our tests an idle Backups screen went from keeping a whole processor core busy to under a tenth of one (about a third on the Home screen while its ring turns), and scrolling no longer drops frames. After a minute and a half with no mouse or keyboard the decoration rests altogether.
+* **Screens open sooner.** Resting the mouse on a section starts loading it before the click, in browsers that support it. Opening animations are half as long.
+* For developers: new abilities `get-insights`, `run-self-check` and `ask`; new actions `dadsfam_backups_backup_failed` and `dadsfam_backups_offsite_trouble`; new filter `dadsfam_backups_autopilot_checks`.
+
+= 2.0.2 =
+* New screenshots on the plugin's WordPress.org page, showing the 2.0 screens. Nothing changes in the plugin itself: 2.0.2 is 2.0.1 with a new version number, so there is nothing to do after updating.
 
 = 2.0.1 =
 * **Off-site copies that arrive on a bad day.** When a storage server went quiet for a minute — or the network between your site and it did — a copy could be given up on within minutes. This release goes through that whole path. The backup itself was never at risk; getting it off the server was.
@@ -239,6 +261,12 @@ No. Scheduling uses WordPress's own cron and self-heals if it ever goes missing.
 The full history, back to 1.0, is in changelog.txt, which comes with the plugin.
 
 == Upgrade Notice ==
+
+= 2.1.0 =
+New: Autopilot learns what a normal backup of your site looks like, flags one that is not, repairs a short list of faults by itself and answers questions — all on your own server. Screens are much lighter and quicker.
+
+= 2.0.2 =
+Same plugin as 2.0.1 — this release only brings the screenshots on WordPress.org up to date. Coming from 2.0.0 or older, update: off-site uploads now ride out a slow or unreachable storage server.
 
 = 2.0.1 =
 Off-site uploads now ride out a slow or unreachable storage server: tries are spaced, a failed destination is tried again by itself, nothing is sent twice. Recommended for every site that keeps copies off-site.
