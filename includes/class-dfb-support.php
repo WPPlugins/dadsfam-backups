@@ -188,9 +188,7 @@ class DadsFam_Backups_Support {
 		$out     = array();
 
 		foreach ( array_keys( (array) $offsite->enabled_destinations() ) as $key ) {
-			$out[] = ( isset( $drivers[ $key ]['label'] ) && '' !== $drivers[ $key ]['label'] )
-				? (string) $drivers[ $key ]['label']
-				: (string) $key;
+			$out[] = DadsFam_Backups_Offsite::place_label( $key, isset( $drivers[ $key ]['label'] ) ? (string) $drivers[ $key ]['label'] : '' );
 		}
 		return $out;
 	}

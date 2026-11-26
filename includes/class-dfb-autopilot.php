@@ -397,7 +397,7 @@ class DadsFam_Backups_Autopilot {
 					<summary><?php esc_html_e( 'How it works — no magic', 'dadsfam-backups' ); ?></summary>
 					<ul class="dfb-ap-how">
 						<li><?php esc_html_e( 'It is not ChatGPT and there is no language model in it. Nothing leaves this server: no account, no key, no outside service.', 'dadsfam-backups' ); ?></li>
-						<li><?php esc_html_e( 'Learning: after each backup it keeps how long it took, its size, its file and database-row counts and the free space on the server. “Normal” is the middle value of the last 30 backups, so one odd run cannot skew it.', 'dadsfam-backups' ); ?></li>
+						<li><?php esc_html_e( 'Learning: after each backup it keeps how long it took, its size, its file and database-row counts and the free space on the server. “Normal” is the middle value of the last 30 backups, so one odd run cannot skew it. When backups change pace for good — five or more in a row at a new speed — the time it quotes comes from the backups since the change.', 'dadsfam-backups' ); ?></li>
 						<li><?php esc_html_e( 'Noticing: a new backup is flagged only when it is both a long way from normal in plain terms (for example a quarter smaller) and far outside this site\'s usual spread.', 'dadsfam-backups' ); ?></li>
 						<li><?php esc_html_e( 'Trends: growth and shrinking free space are read from the middle slope between every pair of backups, which a single spike does not move.', 'dadsfam-backups' ); ?></li>
 						<li><?php esc_html_e( 'Repairs: a fixed list, shown above. Each is tried, checked and logged. One that fails twice running is handed to you instead of being tried again.', 'dadsfam-backups' ); ?></li>

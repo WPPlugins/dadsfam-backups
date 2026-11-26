@@ -377,7 +377,7 @@ class DadsFam_Backups_Status {
 		}
 
 		foreach ( $offsite->drivers() as $key => $driver ) {
-			$label = isset( $driver['label'] ) ? (string) $driver['label'] : (string) $key;
+			$label = DadsFam_Backups_Offsite::place_label( $key, isset( $driver['label'] ) ? (string) $driver['label'] : '' );
 			$dest  = array(
 				'key'   => (string) $key,
 				'label' => $label,

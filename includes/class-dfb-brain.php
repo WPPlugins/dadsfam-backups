@@ -531,6 +531,97 @@ class DadsFam_Backups_Brain {
 	}
 
 	/**
+	 * The stretch of recent values that shows how things are NOW.
+	 *
+	 * The middle value of the last thirty backups shrugs off one odd run, which
+	 * is what it is for. It is also slow to notice when a site moves to a new
+	 * level for good (a quicker engine, a faster server, a slower host) and
+	 * goes on quoting the old figure until half of the thirty are new. So: when
+	 * the newest five agree with each other and sit well away from what came
+	 * before, the values since the change are the normal and the rest is
+	 * history.
+	 *
+	 * @since 2.1.1
+	 *
+	 * @param array $values Oldest first.
+	 * @return array 'values' the stretch to use; 'from' the place it starts (0: no change found); 'was' the level before the change, or null.
+	 */
+	public static function settle( array $values ) {
+		$values = array_values( array_map( 'floatval', $values ) );
+		$n      = count( $values );
+		$same   = array(
+			'values' => $values,
+			'from'   => 0,
+			'was'    => null,
+		);
+		$need   = self::MIN_RUNS;
+		if ( $n < 2 * $need ) {
+			return $same;
+		}
+		$now  = self::median( array_slice( $values, -$need ) );
+		$then = self::median( array_slice( $values, 0, $n - $need ) );
+		if ( $now <= 0 || $then <= 0 || ( max( $now, $then ) / min( $now, $then ) ) < 1.3 ) {
+			return $same;
+		}
+
+		// Walk back from the newest for as long as the values belong with the
+		// newest ones. One stray among them is allowed; two in a row end it.
+		$up   = $now > $then;
+		$edge = sqrt( $now * $then );
+		$from = $n;
+		$kept = 0;
+		$new  = 0;
+		$seen = 0;
+		$row  = 0;
+		for ( $i = $n - 1; $i >= 0; $i-- ) {
+			++$seen;
+			if ( $up ? $values[ $i ] > $edge : $values[ $i ] < $edge ) {
+				++$new;
+				$row = 0;
+				if ( $new >= 0.8 * $seen ) {
+					$from = $i;
+					$kept = $new;
+				}
+			} elseif ( ++$row >= 2 ) {
+				break;
+			}
+		}
+		// Too few at the new level to call it, or so few left at the old one
+		// that the plain middle value is already right.
+		if ( $kept < $need || $from < $need ) {
+			return $same;
+		}
+
+		$before = array_slice( $values, 0, $from );
+		$after  = array_slice( $values, $from );
+		$was    = self::median( $before );
+		$is     = self::median( $after );
+		if ( $was <= 0 || $is <= 0 ) {
+			return $same;
+		}
+		// Sure only when the two stretches really are apart: what came before
+		// sits on its own side of the line, and the gap is far wider than the
+		// earlier values ever wobbled. That last test is what tells a change
+		// of pace from a site that is simply getting slower a little each day.
+		$edge = sqrt( $was * $is );
+		$held = 0;
+		foreach ( $before as $v ) {
+			if ( $up ? $v < $edge : $v > $edge ) {
+				++$held;
+			}
+		}
+		$wobble = 1.4826 * max( self::spread( $before ), 0.02 * $was );
+		if ( $held < 0.8 * count( $before ) || ( max( $is, $was ) / min( $is, $was ) ) < 1.3 || abs( $is - $was ) < 3 * $wobble ) {
+			return $same;
+		}
+		return array(
+			'values' => $after,
+			'from'   => $from,
+			'was'    => $was,
+		);
+	}
+
+	/**
 	 * Backups of the kind this site usually makes. A database-only backup is
 	 * not compared with a full one.
 	 *
@@ -574,11 +665,15 @@ class DadsFam_Backups_Brain {
 		$like   = $this->like_runs();
 		$recent = array_slice( $like, -30 );
 		$now    = time();
-		$m      = array(
+		// How long a backup takes NOW: the backups since the pace last changed
+		// for good, when it has, and otherwise all thirty.
+		$time  = self::settle( wp_list_pluck( $recent, 's' ) );
+		$paced = array_slice( $recent, $time['from'] );
+		$m     = array(
 			'runs'      => count( $data['runs'] ),
 			'like'      => count( $like ),
 			'ready'     => count( $like ) >= self::MIN_RUNS,
-			'secs'      => (int) round( self::median( wp_list_pluck( $recent, 's' ) ) ),
+			'secs'      => (int) round( self::median( $time['values'] ) ),
 			'size'      => (int) round( self::median( wp_list_pluck( $recent, 'b' ) ) ),
 			'files'     => (int) round( self::median( wp_list_pluck( $recent, 'f' ) ) ),
 			'rows'      => (int) round( self::median( wp_list_pluck( $recent, 'r' ) ) ),
@@ -592,7 +687,14 @@ class DadsFam_Backups_Brain {
 			'ok_rate'   => null,
 			'dests'     => array(),
 			'best_hour' => null,
+			'pace'      => null,
 		);
+		if ( null !== $time['was'] && isset( $paced[0]['t'] ) ) {
+			$m['pace'] = array(
+				'was'   => (int) round( $time['was'] ),
+				'since' => (int) $paced[0]['t'],
+			);
+		}
 
 		// How often backups run here, learned from the scheduled ones.
 		$times = array();
@@ -685,9 +787,11 @@ class DadsFam_Backups_Brain {
 			$m['dests'][ $dest ] = $info;
 		}
 
-		// The hour of the day the server does this work fastest, if it has been seen at several.
+		// The hour of the day the server does this work fastest, if it has been
+		// seen at several. Only backups made at today's pace are compared:
+		// setting old slow ones beside new quick ones says nothing about the hour.
 		$by_hour = array();
-		foreach ( $like as $run ) {
+		foreach ( $paced as $run ) {
 			$by_hour[ (int) $run['h'] ][] = $run['b'] / max( 1, $run['s'] );
 		}
 		$hours = array();
@@ -749,7 +853,8 @@ class DadsFam_Backups_Brain {
 				$out[] = array( 'big_b', 'info', sprintf( __( 'The newest backup is %1$d%% bigger than usual: %2$s against the usual %3$s. Worth a look if nothing large was added on purpose — a runaway log file or another plugin\'s archives are the usual cause.', 'dadsfam-backups' ), (int) round( $change * 100 ), size_format( $last['b'], 1 ), size_format( $mid, 1 ) ) );
 			}
 		}
-		$secs = wp_list_pluck( $earlier, 's' );
+		$time = self::settle( wp_list_pluck( $earlier, 's' ) );
+		$secs = $time['values'];
 		$mid  = self::median( $secs );
 		if ( $mid > 0 && $last['s'] >= 2.5 * $mid && ( $last['s'] - $mid ) >= 20 && self::oddness( $last['s'], $secs ) >= 4 ) {
 			/* translators: 1: how long the newest backup took, 2: how long backups usually take */
@@ -795,7 +900,7 @@ class DadsFam_Backups_Brain {
 		if ( class_exists( 'DadsFam_Backups_Offsite' ) ) {
 			$drivers = DadsFam_Backups_Offsite::instance()->drivers();
 			if ( isset( $drivers[ $key ]['label'] ) ) {
-				return (string) $drivers[ $key ]['label'];
+				return DadsFam_Backups_Offsite::place_label( $key, (string) $drivers[ $key ]['label'] );
 			}
 		}
 		return strtoupper( (string) $key );
@@ -875,6 +980,17 @@ class DadsFam_Backups_Brain {
 			/* translators: 1: time a backup takes, 2: size, 3: number of files, 4: number of backups learned from */
 			sprintf( __( 'A backup of this site takes about %1$s and comes to about %2$s (%3$s files). Learned from %4$d backups.', 'dadsfam-backups' ), self::span( $m['secs'] ), size_format( $m['size'], 1 ), number_format_i18n( $m['files'] ), (int) $m['like'] ),
 		);
+
+		// Said only for a change worth the words: half as long again, or a third
+		// off, and twenty seconds at least.
+		if ( is_array( $m['pace'] ) && $m['secs'] > 0 && $m['pace']['was'] > 0 && abs( $m['secs'] - $m['pace']['was'] ) >= 20 && ( max( $m['secs'], $m['pace']['was'] ) / min( $m['secs'], $m['pace']['was'] ) ) >= 1.5 ) {
+			$out[] = array(
+				'info',
+				$m['secs'] < $m['pace']['was'] ? __( 'Backups got quicker', 'dadsfam-backups' ) : __( 'Backups got slower', 'dadsfam-backups' ),
+				/* translators: 1: date, 2: how long a backup takes now, 3: how long it used to take */
+				sprintf( __( 'Since %1$s a backup here takes about %2$s. Before that it took about %3$s.', 'dadsfam-backups' ), wp_date( (string) get_option( 'date_format', 'j F Y' ), $m['pace']['since'] ), self::span( $m['secs'] ), self::span( $m['pace']['was'] ) ),
+			);
+		}
 
 		if ( null !== $m['growth'] && $m['size'] > 0 ) {
 			$month = $m['growth'] * 30;

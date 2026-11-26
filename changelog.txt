@@ -4,6 +4,13 @@ DadsFam Backups — full changelog
 The readme on WordPress.org shows the latest releases. This file keeps every
 release, newest first.
 
+= 2.1.1 =
+* **Fixed: Autopilot quoting an out-of-date backup time.** "Normal" is the middle value of the last 30 backups, which is right for a site that carries on as it was. But when backups change pace for good — an update makes them much quicker, or a site moves to a faster or a slower server — Autopilot went on quoting the old time until half of those 30 were new ones: about a week on a twice-daily schedule. On one site it said "about 7 minutes" for backups that had been taking 45 seconds for four days. Now, once five backups in a row have run at the new pace, the time it quotes comes from the backups since the change, and it says so: "Backups got quicker — since 22 November a backup here takes about 46 seconds. Before that it took about 10 minutes."
+* Two things that followed from the stale figure are fixed with it. A slow backup is judged against today's pace, not last month's. And the "fastest time of day" line no longer sets old slow backups beside new quick ones, which could make it name an hour for no good reason.
+* A site that is simply getting a little slower each day is not treated as a change of pace, and neither is one freak run.
+* Size, file and database-row counts are deliberately left as they were: a backup that comes out smaller than usual is never quietly accepted as the new normal.
+* **Fixed: S3-compatible storage was called "Amazon S3".** If your S3 storage is not Amazon's — Wasabi, Backblaze, MinIO, your host's own — Autopilot, the Home screen, the support report and the backup email now call it "S3 storage". Amazon's own is still "Amazon S3".
+
 = 2.1.0 =
 * **New: Autopilot — the plugin looking after itself.** It runs on your own server: no outside service, no account, no key, and no language model. It does four things, each with its own switch under Help & tools → Autopilot.
 * **It learns your site.** After each backup it keeps a few figures — how long it took, how big it was, how many files and database rows — and works out what is normal here. A site that already has backups is known from the first minute, from the history the plugin has kept all along.

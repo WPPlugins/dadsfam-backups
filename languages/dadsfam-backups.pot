@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DadsFam Backups 2.1.0\n"
+"Project-Id-Version: DadsFam Backups 2.1.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dadsfam-backups\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-24T18:37:30+00:00\n"
+"POT-Creation-Date: 2026-11-26T14:14:20+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dadsfam-backups\n"
@@ -91,7 +91,7 @@ msgstr ""
 #: includes/class-dadsfam-backups-status.php:114
 #: includes/class-dadsfam-backups-status.php:239
 #: includes/class-dfb-admin.php:861
-#: includes/class-dfb-admin.php:1794
+#: includes/class-dfb-admin.php:1796
 msgid "Off"
 msgstr ""
 
@@ -116,7 +116,7 @@ msgid "Last size"
 msgstr ""
 
 #: includes/class-dadsfam-backups-status.php:182
-#: includes/class-dfb-admin.php:2199
+#: includes/class-dfb-admin.php:2201
 msgid "Backups cannot run on this server"
 msgstr ""
 
@@ -749,8 +749,8 @@ msgstr ""
 
 #: includes/class-dfb-admin.php:346
 #: includes/class-dfb-admin.php:1094
-#: includes/class-dfb-admin.php:1534
-#: includes/class-dfb-admin.php:1752
+#: includes/class-dfb-admin.php:1536
+#: includes/class-dfb-admin.php:1754
 #: includes/class-dfb-tools-admin.php:126
 #: includes/class-dfb-tools-admin.php:161
 msgid "Cancel"
@@ -848,7 +848,7 @@ msgstr ""
 
 #: includes/class-dfb-admin.php:413
 #: includes/class-dfb-admin.php:1093
-#: includes/class-dfb-admin.php:1533
+#: includes/class-dfb-admin.php:1535
 #: includes/class-dfb-tools-admin.php:69
 msgid "Working…"
 msgstr ""
@@ -886,12 +886,12 @@ msgid "Clone onto this site"
 msgstr ""
 
 #: includes/class-dfb-admin.php:422
-#: includes/class-dfb-admin.php:1724
+#: includes/class-dfb-admin.php:1726
 msgid "Restore backup"
 msgstr ""
 
 #: includes/class-dfb-admin.php:424
-#: includes/class-dfb-admin.php:1753
+#: includes/class-dfb-admin.php:1755
 msgid "Restore now"
 msgstr ""
 
@@ -1000,17 +1000,17 @@ msgid "{n} working files in use right now"
 msgstr ""
 
 #: includes/class-dfb-admin.php:452
-#: includes/class-dfb-admin.php:1397
+#: includes/class-dfb-admin.php:1399
 msgid "✓ All tidy"
 msgstr ""
 
 #: includes/class-dfb-admin.php:453
-#: includes/class-dfb-admin.php:1397
+#: includes/class-dfb-admin.php:1399
 msgid "Leftovers found"
 msgstr ""
 
 #: includes/class-dfb-admin.php:454
-#: includes/class-dfb-admin.php:1481
+#: includes/class-dfb-admin.php:1483
 msgid "Nothing to clean up"
 msgstr ""
 
@@ -1188,7 +1188,7 @@ msgid "Parts of this section"
 msgstr ""
 
 #: includes/class-dfb-admin.php:790
-#: includes/class-dfb-admin.php:1733
+#: includes/class-dfb-admin.php:1735
 #: includes/class-dfb-tools-admin.php:144
 msgid "Database"
 msgstr ""
@@ -1198,7 +1198,7 @@ msgid "All your posts, pages, settings, users and orders."
 msgstr ""
 
 #: includes/class-dfb-admin.php:791
-#: includes/class-dfb-admin.php:1734
+#: includes/class-dfb-admin.php:1736
 msgid "Plugins"
 msgstr ""
 
@@ -1207,7 +1207,7 @@ msgid "Everything in wp-content/plugins."
 msgstr ""
 
 #: includes/class-dfb-admin.php:792
-#: includes/class-dfb-admin.php:1735
+#: includes/class-dfb-admin.php:1737
 msgid "Themes"
 msgstr ""
 
@@ -1224,7 +1224,7 @@ msgid "Your media library — images, PDFs, etc."
 msgstr ""
 
 #: includes/class-dfb-admin.php:794
-#: includes/class-dfb-admin.php:1737
+#: includes/class-dfb-admin.php:1739
 msgid "Other wp-content"
 msgstr ""
 
@@ -1233,7 +1233,7 @@ msgid "mu-plugins, languages, and any custom folders."
 msgstr ""
 
 #: includes/class-dfb-admin.php:795
-#: includes/class-dfb-admin.php:1738
+#: includes/class-dfb-admin.php:1740
 msgid "WordPress core"
 msgstr ""
 
@@ -1376,7 +1376,7 @@ msgstr ""
 #: includes/class-dfb-assistant.php:667
 #: includes/class-dfb-assistant.php:678
 #: includes/class-dfb-assistant.php:699
-#: includes/class-dfb-support.php:228
+#: includes/class-dfb-support.php:226
 msgid "Open Off-site"
 msgstr ""
 
@@ -1471,797 +1471,813 @@ msgid "Got it"
 msgstr ""
 
 #: includes/class-dfb-admin.php:1270
-msgid "Autopilot (2.1.0)."
+msgid "Autopilot keeps up with a change of pace (2.1.1)."
 msgstr ""
 
 #: includes/class-dfb-admin.php:1270
+msgid "When backups get much quicker or slower for good, Autopilot used to go on quoting the old time for about a week. Now it takes the time from the backups since the change — five in a row at the new pace is enough — and tells you that backups got quicker or slower, since when, and what they took before."
+msgstr ""
+
+#: includes/class-dfb-admin.php:1271
+msgid "S3 storage by its right name (2.1.1)."
+msgstr ""
+
+#: includes/class-dfb-admin.php:1271
+msgid "Storage that speaks S3 but is not Amazon’s was being called “Amazon S3”. It is now called “S3 storage”."
+msgstr ""
+
+#: includes/class-dfb-admin.php:1272
+msgid "Autopilot (2.1.0)."
+msgstr ""
+
+#: includes/class-dfb-admin.php:1272
 msgid "The plugin now looks after itself. It learns what a normal backup of this site looks like and says when one is not, puts a short list of faults right without being asked, and answers questions about your backups in plain English. It runs on this server and sends nothing anywhere. Find it on the Home screen and under Help & tools → Autopilot."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1271
+#: includes/class-dfb-admin.php:1273
 msgid "Lighter, quicker screens (2.1.0)."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1271
+#: includes/class-dfb-admin.php:1273
 msgid "These screens used to keep your computer busy even while nothing was happening. Same look, a fraction of the work — and a section starts loading the moment the mouse rests on it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1272
+#: includes/class-dfb-admin.php:1274
 msgid "Off-site copies that arrive on a bad day (2.0.1)."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1272
+#: includes/class-dfb-admin.php:1274
 msgid "A storage server that goes quiet for a minute no longer costs you the copy. The part that stalled is sent again, a destination that failed is tried again by itself a few minutes later, and nothing that has already arrived is sent twice."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1273
+#: includes/class-dfb-admin.php:1275
 msgid "A new look, dark or light."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1273
+#: includes/class-dfb-admin.php:1275
 msgid "Every screen has been redrawn. The switch at the top of the screen changes between the dark and the light version, and remembers which one you like."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1274
+#: includes/class-dfb-admin.php:1276
 msgid "Everything has a simpler home."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1274
+#: includes/class-dfb-admin.php:1276
 msgid "Six sections instead of a double row of tabs, each named for what you go there to do. Nothing was removed, and your settings are exactly as you left them."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1275
+#: includes/class-dfb-admin.php:1277
 msgid "Backups are several times faster and far lighter on your server."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1275
+#: includes/class-dfb-admin.php:1277
 msgid "The backup file is now written once instead of being rewritten at every step, and the database is read in a way that does not slow down on big tables."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1276
+#: includes/class-dfb-admin.php:1278
 msgid "Scheduled backups finish in one go"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1276
+#: includes/class-dfb-admin.php:1278
 msgid "instead of a little at a time between visits."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1277
+#: includes/class-dfb-admin.php:1279
 msgid "Nothing added to your visitors’ page loads."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1277
+#: includes/class-dfb-admin.php:1279
 msgid "When no backup is running, the plugin no longer asks your database anything as a page loads. It used to ask four times on every page view."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1278
+#: includes/class-dfb-admin.php:1280
 msgid "One Save button."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1278
+#: includes/class-dfb-admin.php:1280
 msgid "It appears at the bottom of the screen the moment you change something."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1281
+#: includes/class-dfb-admin.php:1283
 msgid "Looking for something?"
 msgstr ""
 
 #. translators: 1: the old tab name, 2: where it is now
-#: includes/class-dfb-admin.php:1286
+#: includes/class-dfb-admin.php:1288
 #, php-format
 msgid "%1$s is now under %2$s"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1309
+#: includes/class-dfb-admin.php:1311
 msgid "Heads up:"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1310
+#: includes/class-dfb-admin.php:1312
 msgid "PHP ZipArchive is not enabled on this server, so backups cannot run. Please ask your host to enable the PHP “zip” extension."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1393
+#: includes/class-dfb-admin.php:1395
 msgid "Space on your server"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1394
+#: includes/class-dfb-admin.php:1396
 msgid "Everything this plugin has on the disk right now, and whether any of it is leftovers you can safely clear."
 msgstr ""
 
 #. translators: %d: number of backups
-#: includes/class-dfb-admin.php:1408
+#: includes/class-dfb-admin.php:1410
 #, php-format
 msgid "%d backup kept on this server"
 msgid_plural "%d backups kept on this server"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfb-admin.php:1413
+#: includes/class-dfb-admin.php:1415
 msgid "Never touched by clean-up."
 msgstr ""
 
 #. translators: %d: number of leftover files
-#: includes/class-dfb-admin.php:1421
+#: includes/class-dfb-admin.php:1423
 #, php-format
 msgid "%d leftover you can clear"
 msgid_plural "%d leftovers you can clear"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfb-admin.php:1426
+#: includes/class-dfb-admin.php:1428
 msgid "Interrupted backups, abandoned staging copies, half-finished downloads."
 msgstr ""
 
 #. translators: %d: number of files
-#: includes/class-dfb-admin.php:1434
+#: includes/class-dfb-admin.php:1436
 #, php-format
 msgid "%d working file in use right now"
 msgid_plural "%d working files in use right now"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfb-admin.php:1439
+#: includes/class-dfb-admin.php:1441
 msgid "Belongs to a backup, upload or restore that is running. Left alone."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1444
+#: includes/class-dfb-admin.php:1446
 msgid "free on the disk"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1445
+#: includes/class-dfb-admin.php:1447
 msgid "The whole server, not only this plugin."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1452
+#: includes/class-dfb-admin.php:1454
 msgid "Show me exactly what is there"
 msgstr ""
 
 #. translators: %s: how long ago
-#: includes/class-dfb-admin.php:1463
+#: includes/class-dfb-admin.php:1465
 #, php-format
 msgid "last touched %s ago"
 msgstr ""
 
 #. translators: %s: human size
-#: includes/class-dfb-admin.php:1485
+#: includes/class-dfb-admin.php:1487
 #, php-format
 msgid "Clear %s of leftovers now"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1491
+#: includes/class-dfb-admin.php:1493
 msgid "Look again"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1492
+#: includes/class-dfb-admin.php:1494
 #: includes/class-dfb-offsite-admin.php:944
 msgid "Check again"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1496
+#: includes/class-dfb-admin.php:1498
 msgid "Leftovers older than a day are cleared automatically every hour. This button clears anything abandoned for more than ten minutes, and it never touches a real backup — if it finds a finished backup that had dropped off your list, it puts it back instead of deleting it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1528
+#: includes/class-dfb-admin.php:1530
 #: includes/class-dfb-housekeeping.php:137
 msgid "Restore in progress"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1539
+#: includes/class-dfb-admin.php:1541
 #: includes/class-dfb-offsite-admin.php:202
 msgid "On this server"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1541
+#: includes/class-dfb-admin.php:1543
 msgid "New backup"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1549
+#: includes/class-dfb-admin.php:1551
 msgid "Nothing is kept on this server, and that is how you have set it: each backup is removed from here once it is safely off-site. Your backups are under “Kept off-site” below."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1551
+#: includes/class-dfb-admin.php:1553
 msgid "No backups are kept on this server right now. Press “Back Up Now” on the Home screen and one appears here."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1558
+#: includes/class-dfb-admin.php:1560
 msgid "Date"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1559
+#: includes/class-dfb-admin.php:1561
 #: includes/class-dfb-notifications.php:49
 msgid "Type"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1560
+#: includes/class-dfb-admin.php:1562
 msgid "Contents"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1561
+#: includes/class-dfb-admin.php:1563
 #: includes/class-dfb-notifications.php:46
 msgid "Size"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1562
+#: includes/class-dfb-admin.php:1564
 msgid "Actions"
 msgstr ""
 
 #. translators: %s: number of files
-#: includes/class-dfb-admin.php:1589
+#: includes/class-dfb-admin.php:1591
 #: includes/class-dfb-tools-admin.php:67
 #, php-format
 msgid "%s files"
 msgstr ""
 
 #. translators: %s: number of database rows
-#: includes/class-dfb-admin.php:1596
+#: includes/class-dfb-admin.php:1598
 #, php-format
 msgid "%s DB rows"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1601
+#: includes/class-dfb-admin.php:1603
 msgid "converted from UpdraftPlus"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1631
+#: includes/class-dfb-admin.php:1633
 #: includes/class-dfb-tools-admin.php:64
 msgid "Download"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1634
+#: includes/class-dfb-admin.php:1636
 msgid "Verify"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1639
+#: includes/class-dfb-admin.php:1641
 msgid "Clone here"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1639
+#: includes/class-dfb-admin.php:1641
 msgid "Restore"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1641
+#: includes/class-dfb-admin.php:1643
 msgid "Delete this backup"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1666
+#: includes/class-dfb-admin.php:1668
 msgid "Bring a backup in from somewhere else"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1667
+#: includes/class-dfb-admin.php:1669
 msgid "Upload a backup file, fetch one from a link, or convert one made by another plugin."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1674
+#: includes/class-dfb-admin.php:1676
 msgid "Import a backup"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1676
+#: includes/class-dfb-admin.php:1678
 msgid "Upload a backup created by DadsFam Backups — even a large one, or one from another site — to add it here so you can restore it. Encrypted off-site copies (.zip.enc) are fine too; they are unlocked automatically using this site’s passphrase. Big files are sent in small pieces, so your host’s upload limits don’t matter."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1678
+#: includes/class-dfb-admin.php:1680
 msgid "Copying your LIVE site onto this one? Read this — 30 seconds"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1680
+#: includes/class-dfb-admin.php:1682
 msgid "On your LIVE site: Back up now with Database + Uploads + Plugins + Themes ticked, and “WordPress core” left OFF. Download the .zip."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1681
+#: includes/class-dfb-admin.php:1683
 msgid "On THIS site: choose that .zip below and click “Upload & import”."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1682
+#: includes/class-dfb-admin.php:1684
 msgid "Click the big “Clone onto this site now” button that appears, and confirm once."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1684
+#: includes/class-dfb-admin.php:1686
 msgid "That’s it. This site becomes an exact copy of the live one, with every link and image pointed at this address automatically — no wp-config edits, no search-and-replace tools. Afterwards, log in with your LIVE site’s username and password."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1688
+#: includes/class-dfb-admin.php:1690
 msgid "Upload &amp; import"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1694
+#: includes/class-dfb-admin.php:1696
 msgid "While this is running"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1696
+#: includes/class-dfb-admin.php:1698
 msgid "Keep this tab open. The upload happens in your browser, so it pauses if you close it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1697
+#: includes/class-dfb-admin.php:1699
 msgid "If it does stop — closed tab, dropped wifi, flat battery — nothing is lost. Choose the same file again and it carries on from where it got to."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1698
+#: includes/class-dfb-admin.php:1700
 msgid "The file is sent in pieces, and the size adjusts itself to your connection. A short pause between pieces is normal."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1699
+#: includes/class-dfb-admin.php:1701
 msgid "Nothing on this site changes yet. Uploading only adds the backup to your list — you choose separately whether to restore it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1704
+#: includes/class-dfb-admin.php:1706
 msgid "Already put a backup on the server (via cPanel File Manager, FTP, or copied from off-site)? Drop the .zip into this folder, then click Scan — no need to fiddle with the database:"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1707
+#: includes/class-dfb-admin.php:1709
 msgid "Scan for backups on the server"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1727
+#: includes/class-dfb-admin.php:1729
 msgid "Restoring overwrites your current site. We strongly recommend testing restores on a staging copy first, and taking a fresh backup before you begin."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1731
+#: includes/class-dfb-admin.php:1733
 msgid "Choose what to restore:"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1733
+#: includes/class-dfb-admin.php:1735
 msgid "content, settings, users, orders"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1736
+#: includes/class-dfb-admin.php:1738
 msgid "Uploads"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1736
+#: includes/class-dfb-admin.php:1738
 msgid "media library"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1740
+#: includes/class-dfb-admin.php:1742
 msgid "The web address inside your content:"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1743
+#: includes/class-dfb-admin.php:1745
 msgid "Change the old address to this one"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1744
+#: includes/class-dfb-admin.php:1746
 #: includes/class-dfb-protect-admin.php:238
 msgid "recommended"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1746
+#: includes/class-dfb-admin.php:1748
 msgid "Leave this ticked when you are copying a site somewhere new. Every mention of the old web address — in posts, pages, menus, image links and theme settings — is changed to this site, so nothing still points back at where the backup came from. Untick it only if you want the database left word-for-word as it was: useful when you are putting a site back where it came from, or keeping an untouched copy to look at. Be aware that on a different address, unticked means images and links will still point at the old site."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1747
+#: includes/class-dfb-admin.php:1749
 msgid "Either way, the site address itself is always set to this install — otherwise WordPress would send you off to the old site and you would not be able to reach this copy at all."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1748
+#: includes/class-dfb-admin.php:1750
 msgid "Also overwrite wp-config.php (advanced — usually leave off)"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1749
+#: includes/class-dfb-admin.php:1751
 msgid "Tip: to copy a whole site, leave everything ticked — that brings your content, theme and plugins across and points the addresses at this site for you. Or untick parts to restore just what you need (e.g. only Uploads, or only Plugins)."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1778
+#: includes/class-dfb-admin.php:1780
 msgid "Off-site storage is not available on this site right now."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1800
+#: includes/class-dfb-admin.php:1802
 msgid "Backups are running on their own."
 msgstr ""
 
 #. translators: %s: when the next backup runs
-#: includes/class-dfb-admin.php:1803
+#: includes/class-dfb-admin.php:1805
 #, php-format
 msgid "Next one: %s."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1806
+#: includes/class-dfb-admin.php:1808
 msgid "Automatic backups are off."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1807
+#: includes/class-dfb-admin.php:1809
 msgid "Right now a backup only happens when somebody remembers to press the button. Switch it on below and forget about it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1813
+#: includes/class-dfb-admin.php:1815
 msgid "Automatic backups"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1814
+#: includes/class-dfb-admin.php:1816
 msgid "Let DadsFam Backups run on its own. No server cron setup needed — it runs through WordPress and resumes itself until each backup is finished."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1821
+#: includes/class-dfb-admin.php:1823
 msgid "Enable scheduled backups"
 msgstr ""
 
 #. translators: %s: length of time between backups
-#: includes/class-dfb-admin.php:1826
-#: includes/class-dfb-brain.php:904
+#: includes/class-dfb-admin.php:1828
+#: includes/class-dfb-brain.php:1020
 #: includes/class-dfb-protect-admin.php:338
 msgid "How often"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1828
+#: includes/class-dfb-admin.php:1830
 #: includes/class-dfb-protect-admin.php:340
 msgid "Daily"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1829
+#: includes/class-dfb-admin.php:1831
 #: includes/class-dfb-protect-admin.php:341
 msgid "Weekly"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1830
+#: includes/class-dfb-admin.php:1832
 msgid "Monthly"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1833
+#: includes/class-dfb-admin.php:1835
 msgid "Need hourly or twice-daily backups? That’s available in Pro."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1838
+#: includes/class-dfb-admin.php:1840
 msgid "Preferred time of day"
 msgstr ""
 
 #. translators: %s: timezone string
-#: includes/class-dfb-admin.php:1844
+#: includes/class-dfb-admin.php:1846
 #, php-format
 msgid "Your site timezone is %s."
 msgstr ""
 
 #. translators: %s: next run time
-#: includes/class-dfb-admin.php:1857
+#: includes/class-dfb-admin.php:1859
 #, php-format
 msgid "Next run: %s"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1858
+#: includes/class-dfb-admin.php:1860
 #: includes/class-dfb-db-schedule.php:148
 #: includes/class-dfb-protect-admin.php:359
 #: includes/class-dfb-scheduler.php:184
 msgid "Not scheduled"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1864
+#: includes/class-dfb-admin.php:1866
 msgid "Save schedule"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1875
+#: includes/class-dfb-admin.php:1877
 msgid "How many to keep on this server"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1876
+#: includes/class-dfb-admin.php:1878
 msgid "Old backups make room for new ones, so the disk never fills up. A backup you have pinned is never removed."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1878
+#: includes/class-dfb-admin.php:1880
 msgid "Keep this many recent backups"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1883
+#: includes/class-dfb-admin.php:1885
 msgid "Older backups beyond this number are deleted automatically. Set to 0 to keep everything."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1911
+#: includes/class-dfb-admin.php:1913
 msgid "What to back up"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1912
+#: includes/class-dfb-admin.php:1914
 msgid "Emails"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1913
+#: includes/class-dfb-admin.php:1915
 msgid "Speed & server"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1914
+#: includes/class-dfb-admin.php:1916
 msgid "Reminders & privacy"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1917
+#: includes/class-dfb-admin.php:1919
 msgid "License"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1935
+#: includes/class-dfb-admin.php:1937
 msgid "What to back up by default"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1936
+#: includes/class-dfb-admin.php:1938
 msgid "These are the defaults for scheduled backups and the dashboard."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1941
+#: includes/class-dfb-admin.php:1943
 msgid "Exclude files &amp; folders"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1942
+#: includes/class-dfb-admin.php:1944
 msgid "One pattern per line. You can use names (node_modules), paths (wp-content/cache) or wildcards (*.log). Lines starting with # are ignored."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1950
+#: includes/class-dfb-admin.php:1952
 msgid "Email notifications"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1956
+#: includes/class-dfb-admin.php:1958
 msgid "Email me about backups"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1959
+#: includes/class-dfb-admin.php:1961
 msgid "Send to"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1961
+#: includes/class-dfb-admin.php:1963
 msgid "Separate multiple addresses with commas."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1964
+#: includes/class-dfb-admin.php:1966
 #: includes/class-dfb-notifications.php:125
 msgid "When"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1966
+#: includes/class-dfb-admin.php:1968
 msgid "Only when a backup fails"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1967
+#: includes/class-dfb-admin.php:1969
 msgid "Every backup (success &amp; failure)"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1976
+#: includes/class-dfb-admin.php:1978
 msgid "Add a secure download link to success emails"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1978
+#: includes/class-dfb-admin.php:1980
 msgid "The email gets a one-off download button that streams the backup straight from your server. The link stops working automatically once it expires — no login needed to use it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1981
+#: includes/class-dfb-admin.php:1983
 msgid "Link lasts (hours)"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1983
+#: includes/class-dfb-admin.php:1985
 msgid "After this many hours the link expires, whether it was used or not. Default: 24."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1990
+#: includes/class-dfb-admin.php:1992
 msgid "One-time link (dies after first download)"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1991
+#: includes/class-dfb-admin.php:1993
 msgid "Off is recommended: some email providers and virus scanners open links automatically, which would use up a one-time link before you click it."
 msgstr ""
 
-#: includes/class-dfb-admin.php:1997
+#: includes/class-dfb-admin.php:1999
 msgid "Send test email"
 msgstr ""
 
-#: includes/class-dfb-admin.php:1999
+#: includes/class-dfb-admin.php:2001
 msgid "Sends a sample notification to the address above so you can confirm delivery and see the design. Save your settings first if you changed the address."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2007
+#: includes/class-dfb-admin.php:2009
 msgid "How hard should backups work your server?"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2008
+#: includes/class-dfb-admin.php:2010
 msgid "A backup is done in short steps so no host can time it out. Pick how those steps are sized — if you are not sure, leave it on Automatic."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2010
+#: includes/class-dfb-admin.php:2012
 msgid "How hard backups work the server"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2013
+#: includes/class-dfb-admin.php:2015
 msgid "Automatic"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2013
+#: includes/class-dfb-admin.php:2015
 msgid "Recommended. Tunes itself to your server and finishes as fast as it safely can."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2014
+#: includes/class-dfb-admin.php:2016
 msgid "Gentle"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2014
+#: includes/class-dfb-admin.php:2016
 msgid "Slower backups that step aside for your visitors. For a small or busy server."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2015
+#: includes/class-dfb-admin.php:2017
 msgid "Custom"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2015
+#: includes/class-dfb-admin.php:2017
 msgid "Set the step sizes yourself. For a host with unusual limits."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2031
+#: includes/class-dfb-admin.php:2033
 msgid "Defaults work well for almost everyone. Lower these if your host has very tight limits; raise them on a powerful server to finish faster."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2034
+#: includes/class-dfb-admin.php:2036
 msgid "Seconds of work per step"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2035
+#: includes/class-dfb-admin.php:2037
 msgid "Recommended: 20"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2036
+#: includes/class-dfb-admin.php:2038
 msgid "A backup is done in short steps so a host cannot time it out. Lower this if your host kills long requests (many shared hosts stop at 30 seconds)."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2039
+#: includes/class-dfb-admin.php:2041
 msgid "Max files per step"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2040
+#: includes/class-dfb-admin.php:2042
 msgid "Recommended: 500"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2041
+#: includes/class-dfb-admin.php:2043
 msgid "How many files go into the archive before the plugin pauses and starts the next step."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2044
+#: includes/class-dfb-admin.php:2046
 msgid "Max MB per step"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2045
+#: includes/class-dfb-admin.php:2047
 msgid "Recommended: 64"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2046
+#: includes/class-dfb-admin.php:2048
 msgid "Same idea, by size. A step stops at whichever of these three limits it hits first."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2049
+#: includes/class-dfb-admin.php:2051
 msgid "Database rows per batch"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2050
+#: includes/class-dfb-admin.php:2052
 msgid "Recommended: 2000"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2051
+#: includes/class-dfb-admin.php:2053
 msgid "How many database rows are read at a time. Lower it if the database export step runs out of memory on a huge table."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2057
+#: includes/class-dfb-admin.php:2059
 msgid "Troubleshooting"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2063
+#: includes/class-dfb-admin.php:2065
 msgid "Use the classic archive builder"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2065
+#: includes/class-dfb-admin.php:2067
 msgid "Leave this off unless support asks you to switch it on. The classic builder rewrites the whole backup file at every step, which is slower and needs twice the free space. The plugin switches to it by itself if the fast builder ever fails its own check on your server."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2070
+#: includes/class-dfb-admin.php:2072
 msgid "In use right now: the fast builder."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2071
+#: includes/class-dfb-admin.php:2073
 msgid "In use right now: the classic builder."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2110
+#: includes/class-dfb-admin.php:2112
 #: includes/class-dfb-offsite-admin.php:746
 msgid "Save settings"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2124
-#: includes/class-dfb-admin.php:2267
+#: includes/class-dfb-admin.php:2126
+#: includes/class-dfb-admin.php:2269
 msgid "Health check"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2125
+#: includes/class-dfb-admin.php:2127
 msgid "Activity"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2128
+#: includes/class-dfb-admin.php:2130
 msgid "Tools"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2130
+#: includes/class-dfb-admin.php:2132
 msgid "Get help"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2199
+#: includes/class-dfb-admin.php:2201
 msgid "Backups can run on this server"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2200
+#: includes/class-dfb-admin.php:2202
 msgid "The PHP “zip” extension is switched on."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2200
+#: includes/class-dfb-admin.php:2202
 msgid "The PHP “zip” extension is switched off. Ask your host to turn it on — it is usually done the same day."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2205
+#: includes/class-dfb-admin.php:2207
 msgid "The backups folder can be written to"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2205
+#: includes/class-dfb-admin.php:2207
 msgid "The backups folder cannot be written to"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2206
+#: includes/class-dfb-admin.php:2208
 msgid "New backups have somewhere to go."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2206
+#: includes/class-dfb-admin.php:2208
 msgid "The folder is missing or locked. Ask your host to make wp-content/uploads writable."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2213
+#: includes/class-dfb-admin.php:2215
 #: includes/class-dfb-doctor.php:413
 msgid "There is room for the next backup"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2213
+#: includes/class-dfb-admin.php:2215
 msgid "Disk space is getting tight"
 msgstr ""
 
 #. translators: %s: free disk space, e.g. "12 GB"
-#: includes/class-dfb-admin.php:2215
+#: includes/class-dfb-admin.php:2217
 #, php-format
 msgid "%s free on the disk."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2239
+#: includes/class-dfb-admin.php:2241
 msgid "The fast backup builder is in use"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2239
+#: includes/class-dfb-admin.php:2241
 msgid "Each backup file is written once, start to finish, instead of being rewritten at every step."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2241
-#: includes/class-dfb-admin.php:2245
-#: includes/class-dfb-admin.php:2250
+#: includes/class-dfb-admin.php:2243
+#: includes/class-dfb-admin.php:2247
+#: includes/class-dfb-admin.php:2252
 msgid "The classic backup builder is in use"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2241
+#: includes/class-dfb-admin.php:2243
 msgid "Chosen in Settings → Speed & server. Backups are slower and need more free space this way."
 msgstr ""
 
 #. translators: %s: how long ago
-#: includes/class-dfb-admin.php:2247
+#: includes/class-dfb-admin.php:2249
 #, php-format
 msgid "The fast builder did not pass its own check on this server %s, so the plugin switched itself back. Your backups are fine — they just take longer. It is tried again after the next update."
 msgstr ""
 
-#: includes/class-dfb-admin.php:2250
+#: includes/class-dfb-admin.php:2252
 msgid "This server is missing something the fast builder needs, so the tried-and-tested one is doing the job."
 msgstr ""
 
 #. translators: %s: number of checks
-#: includes/class-dfb-admin.php:2274
+#: includes/class-dfb-admin.php:2276
 #, php-format
 msgid "%s thing to look at"
 msgid_plural "%s things to look at"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfb-admin.php:2277
+#: includes/class-dfb-admin.php:2279
 #: includes/class-dfb-health.php:418
 msgid "All good"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2305
+#: includes/class-dfb-admin.php:2307
 msgid "Activity log"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2308
+#: includes/class-dfb-admin.php:2310
 msgid "Clear log"
 msgstr ""
 
-#: includes/class-dfb-admin.php:2316
+#: includes/class-dfb-admin.php:2318
 msgid "Nothing logged yet."
 msgstr ""
 
@@ -2601,7 +2617,7 @@ msgstr ""
 #. translators: 1: "3 hours ago", 2: the reason
 #: includes/class-dfb-assistant.php:628
 #: includes/class-dfb-assistant.php:641
-#: includes/class-dfb-support.php:225
+#: includes/class-dfb-support.php:223
 msgid "Open Activity"
 msgstr ""
 
@@ -2806,7 +2822,7 @@ msgstr ""
 #: includes/class-dfb-assistant.php:875
 #: includes/class-dfb-assistant.php:924
 #: includes/class-dfb-assistant.php:926
-#: includes/class-dfb-support.php:226
+#: includes/class-dfb-support.php:224
 msgid "Open Settings"
 msgstr ""
 
@@ -3117,7 +3133,7 @@ msgid "It is not ChatGPT and there is no language model in it. Nothing leaves th
 msgstr ""
 
 #: includes/class-dfb-autopilot.php:400
-msgid "Learning: after each backup it keeps how long it took, its size, its file and database-row counts and the free space on the server. “Normal” is the middle value of the last 30 backups, so one odd run cannot skew it."
+msgid "Learning: after each backup it keeps how long it took, its size, its file and database-row counts and the free space on the server. “Normal” is the middle value of the last 30 backups, so one odd run cannot skew it. When backups change pace for good — five or more in a row at a new speed — the time it quotes comes from the backups since the change."
 msgstr ""
 
 #: includes/class-dfb-autopilot.php:401
@@ -3177,37 +3193,37 @@ msgid "Autopilot: everything it had learned about this site was forgotten, on re
 msgstr ""
 
 #. translators: 1: percentage, 2: size of the newest backup, 3: usual size
-#: includes/class-dfb-brain.php:738
+#: includes/class-dfb-brain.php:842
 #, php-format
 msgid "The newest backup is %1$d%% smaller than usual: %2$s, where this site normally comes to about %3$s. If nothing big was deleted on purpose, something may be missing from it."
 msgstr ""
 
 #. translators: 1: number of files in the newest backup, 2: usual number of files
-#: includes/class-dfb-brain.php:741
+#: includes/class-dfb-brain.php:845
 #, php-format
 msgid "The newest backup holds %1$s files, where this site normally has about %2$s. If files were not removed on purpose, check that a folder has not gone missing."
 msgstr ""
 
 #. translators: 1: number of database rows in the newest backup, 2: usual number
-#: includes/class-dfb-brain.php:744
+#: includes/class-dfb-brain.php:848
 #, php-format
 msgid "The newest backup holds %1$s database rows, where this site normally has about %2$s. If nothing was cleared out on purpose, a table may have been emptied."
 msgstr ""
 
 #. translators: 1: percentage, 2: size of the newest backup, 3: usual size
-#: includes/class-dfb-brain.php:749
+#: includes/class-dfb-brain.php:853
 #, php-format
 msgid "The newest backup is %1$d%% bigger than usual: %2$s against the usual %3$s. Worth a look if nothing large was added on purpose — a runaway log file or another plugin's archives are the usual cause."
 msgstr ""
 
 #. translators: 1: how long the newest backup took, 2: how long backups usually take
-#: includes/class-dfb-brain.php:756
+#: includes/class-dfb-brain.php:861
 #, php-format
 msgid "The newest backup took %1$s, where it usually takes %2$s. The server was busy or short of power at the time."
 msgstr ""
 
 #. translators: %d: number of seconds
-#: includes/class-dfb-brain.php:771
+#: includes/class-dfb-brain.php:876
 #, php-format
 msgid "%d second"
 msgid_plural "%d seconds"
@@ -3215,7 +3231,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of minutes
-#: includes/class-dfb-brain.php:776
+#: includes/class-dfb-brain.php:881
 #, php-format
 msgid "%d minute"
 msgid_plural "%d minutes"
@@ -3223,7 +3239,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of hours
-#: includes/class-dfb-brain.php:781
+#: includes/class-dfb-brain.php:886
 #: includes/class-dfb-download.php:168
 #, php-format
 msgid "%d hour"
@@ -3232,7 +3248,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of days
-#: includes/class-dfb-brain.php:785
+#: includes/class-dfb-brain.php:890
 #: includes/class-dfb-download.php:172
 #, php-format
 msgid "%d day"
@@ -3240,60 +3256,60 @@ msgid_plural "%d days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfb-brain.php:817
+#: includes/class-dfb-brain.php:922
 msgid "Still learning this site"
 msgstr ""
 
 #. translators: 1: backups seen so far, 2: backups needed
-#: includes/class-dfb-brain.php:819
+#: includes/class-dfb-brain.php:924
 #, php-format
 msgid "It has seen %1$d of the %2$d backups it needs before it will say what is normal here. Nothing to do — it learns from every backup."
 msgstr ""
 
-#: includes/class-dfb-brain.php:825
+#: includes/class-dfb-brain.php:930
 #: includes/class-dfb-doctor.php:437
 msgid "The newest backup is not like the others"
 msgstr ""
 
 #. translators: %s: destination name
-#: includes/class-dfb-brain.php:833
+#: includes/class-dfb-brain.php:938
 #: includes/class-dfb-doctor.php:452
 #, php-format
 msgid "%s is not taking copies"
 msgstr ""
 
 #. translators: 1: destination name, 2: number of uploads
-#: includes/class-dfb-brain.php:835
+#: includes/class-dfb-brain.php:940
 #, php-format
 msgid "The last %2$d copies sent to %1$s did not arrive. Open Off-site and press “Test it” for %1$s: the test says what is wrong."
 msgstr ""
 
 #. translators: %s: destination name
-#: includes/class-dfb-brain.php:841
+#: includes/class-dfb-brain.php:946
 #: includes/class-dfb-doctor.php:458
 #, php-format
 msgid "%s has slowed down"
 msgstr ""
 
 #. translators: 1: destination name, 2: how many times slower
-#: includes/class-dfb-brain.php:843
+#: includes/class-dfb-brain.php:948
 #, php-format
 msgid "The last three copies to %1$s took about %2$s times as long as they used to. Copies still arrive; the slowness is at the storage or on the line to it, not on this site."
 msgstr ""
 
 #. translators: %s: length of time
-#: includes/class-dfb-brain.php:851
+#: includes/class-dfb-brain.php:956
 #: includes/class-dfb-doctor.php:411
 msgid "The server is running out of room"
 msgstr ""
 
 #. translators: %s: length of time, e.g. "12 days"
-#: includes/class-dfb-brain.php:853
+#: includes/class-dfb-brain.php:958
 #, php-format
 msgid "Free space has been shrinking at every backup. At this rate there is room for about %s more. Ask your host for more space, or clear out what is no longer needed."
 msgstr ""
 
-#: includes/class-dfb-brain.php:862
+#: includes/class-dfb-brain.php:967
 #: includes/class-dfb-doctor.php:328
 #: includes/class-dfb-doctor.php:343
 #: includes/class-dfb-health.php:206
@@ -3301,79 +3317,93 @@ msgid "A backup is overdue"
 msgstr ""
 
 #. translators: 1: usual time between backups, 2: time since the last one
-#: includes/class-dfb-brain.php:864
+#: includes/class-dfb-brain.php:969
 #, php-format
 msgid "Backups here normally run about every %1$s. The last one was %2$s ago."
 msgstr ""
 
-#: includes/class-dfb-brain.php:869
+#: includes/class-dfb-brain.php:974
 msgid "Everything looks normal"
 msgstr ""
 
-#: includes/class-dfb-brain.php:869
+#: includes/class-dfb-brain.php:974
 msgid "The newest backup matches what this site usually produces, and every destination is taking copies."
 msgstr ""
 
-#: includes/class-dfb-brain.php:874
+#: includes/class-dfb-brain.php:979
 msgid "What is normal here"
 msgstr ""
 
 #. translators: 1: time a backup takes, 2: size, 3: number of files, 4: number of backups learned from
-#: includes/class-dfb-brain.php:876
+#: includes/class-dfb-brain.php:981
 #, php-format
 msgid "A backup of this site takes about %1$s and comes to about %2$s (%3$s files). Learned from %4$d backups."
 msgstr ""
 
-#: includes/class-dfb-brain.php:884
+#: includes/class-dfb-brain.php:989
+msgid "Backups got quicker"
+msgstr ""
+
+#: includes/class-dfb-brain.php:989
+msgid "Backups got slower"
+msgstr ""
+
+#. translators: 1: date, 2: how long a backup takes now, 3: how long it used to take
+#: includes/class-dfb-brain.php:991
+#, php-format
+msgid "Since %1$s a backup here takes about %2$s. Before that it took about %3$s."
+msgstr ""
+
+#: includes/class-dfb-brain.php:1000
 msgid "The site is growing"
 msgstr ""
 
-#: includes/class-dfb-brain.php:884
+#: includes/class-dfb-brain.php:1000
 msgid "The site is getting smaller"
 msgstr ""
 
 #. translators: %s: size, e.g. "12 MB"
-#: includes/class-dfb-brain.php:886
+#: includes/class-dfb-brain.php:1002
 #, php-format
 msgid "Backups are getting bigger by about %s a month."
 msgstr ""
 
 #. translators: %s: size, e.g. "12 MB"
-#: includes/class-dfb-brain.php:886
+#: includes/class-dfb-brain.php:1002
 #, php-format
 msgid "Backups are getting smaller by about %s a month."
 msgstr ""
 
 #. translators: 1: destination name, 2: length of time
-#: includes/class-dfb-brain.php:897
+#: includes/class-dfb-brain.php:1013
 #, php-format
 msgid "A copy to %1$s usually takes about %2$s."
 msgstr ""
 
 #. translators: %s: length of time between backups
-#: includes/class-dfb-brain.php:904
+#: includes/class-dfb-brain.php:1020
 #, php-format
 msgid "Backups here run about every %s."
 msgstr ""
 
-#: includes/class-dfb-brain.php:910
+#: includes/class-dfb-brain.php:1026
 msgid "Reliability"
 msgstr ""
 
 #. translators: 1: number of failed backups, 2: percentage that succeeded
-#: includes/class-dfb-brain.php:912
+#: includes/class-dfb-brain.php:1028
 #, php-format
 msgid "%1$d backup did not finish in the last 30 days; %2$d%% did."
 msgid_plural "%1$d backups did not finish in the last 30 days; %2$d%% did."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-dfb-brain.php:919
+#: includes/class-dfb-brain.php:1035
 msgid "Fastest time of day"
 msgstr ""
 
 #. translators: %s: time of day
-#: includes/class-dfb-brain.php:921
+#: includes/class-dfb-brain.php:1037
 #, php-format
 msgid "This server does a backup fastest at around %s. If backups ever get in the way of visitors, that is the hour to schedule them."
 msgstr ""
@@ -3757,8 +3787,8 @@ msgstr ""
 
 #: includes/class-dfb-destination-gdrive.php:56
 #: includes/class-dfb-offsite-admin.php:686
-#: includes/class-dfb-offsite.php:196
-#: includes/class-dfb-offsite.php:1047
+#: includes/class-dfb-offsite.php:225
+#: includes/class-dfb-offsite.php:1076
 msgid "Google Drive"
 msgstr ""
 
@@ -3821,8 +3851,8 @@ msgstr ""
 
 #: includes/class-dfb-destination-onedrive.php:55
 #: includes/class-dfb-offsite-admin.php:690
-#: includes/class-dfb-offsite.php:200
-#: includes/class-dfb-offsite.php:1050
+#: includes/class-dfb-offsite.php:229
+#: includes/class-dfb-offsite.php:1079
 msgid "OneDrive"
 msgstr ""
 
@@ -5610,30 +5640,34 @@ msgstr ""
 msgid "The download could not start: %1$s (%2$s line %3$d)"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:450
+#: includes/class-dfb-offsite.php:202
+msgid "S3 storage"
+msgstr ""
+
+#: includes/class-dfb-offsite.php:479
 msgid "No backup was selected."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:453
+#: includes/class-dfb-offsite.php:482
 msgid "The free DadsFam Backups plugin is not available."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:456
+#: includes/class-dfb-offsite.php:485
 msgid "No off-site destinations are enabled. Add one in Settings first."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:461
+#: includes/class-dfb-offsite.php:490
 msgid "That backup file could not be found on the server."
 msgstr ""
 
 #. translators: backup id
-#: includes/class-dfb-offsite.php:497
+#: includes/class-dfb-offsite.php:526
 #, php-format
 msgid "Backup %s queued for off-site upload (manual)."
 msgstr ""
 
 #. translators: %d: number of backups
-#: includes/class-dfb-offsite.php:591
+#: includes/class-dfb-offsite.php:620
 #, php-format
 msgid "Off-site upload cancelled — %d queued backup was cleared."
 msgid_plural "Off-site upload cancelled — %d queued backups were cleared."
@@ -5641,192 +5675,192 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: backup id
-#: includes/class-dfb-offsite.php:932
+#: includes/class-dfb-offsite.php:961
 #, php-format
 msgid "Backup %s queued for off-site upload."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1038
+#: includes/class-dfb-offsite.php:1067
 msgid "Amazon S3"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1041
+#: includes/class-dfb-offsite.php:1070
 msgid "FTP"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1044
+#: includes/class-dfb-offsite.php:1073
 msgid "SFTP"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1056
+#: includes/class-dfb-offsite.php:1085
 msgid "your off-site storage"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1061
+#: includes/class-dfb-offsite.php:1090
 msgid "and"
 msgstr ""
 
 #. translators: %s: destination name(s), e.g. "OneDrive"
-#: includes/class-dfb-offsite.php:1067
+#: includes/class-dfb-offsite.php:1096
 #, php-format
 msgid "Saved to %s. The local copy on the server is removed automatically to save space, so no download link is included — retrieve this backup from your off-site storage when needed."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1210
+#: includes/class-dfb-offsite.php:1239
 msgid "Watchdog: an off-site upload looked stalled, restarting it."
 msgstr ""
 
 #. translators: %s: error
-#: includes/class-dfb-offsite.php:1313
+#: includes/class-dfb-offsite.php:1342
 #, php-format
 msgid "Heartbeat upload slice error: %s"
 msgstr ""
 
 #. translators: %s: error
-#: includes/class-dfb-offsite.php:1362
+#: includes/class-dfb-offsite.php:1391
 #, php-format
 msgid "Background upload worker error: %s"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1519
+#: includes/class-dfb-offsite.php:1548
 msgid "Off-site uploads are unavailable right now."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1527
-#: includes/class-dfb-offsite.php:1637
+#: includes/class-dfb-offsite.php:1556
+#: includes/class-dfb-offsite.php:1666
 msgid "Upload cancelled."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1534
+#: includes/class-dfb-offsite.php:1563
 msgid "No off-site destinations are enabled."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1676
+#: includes/class-dfb-offsite.php:1705
 msgid "The upload failed."
 msgstr ""
 
 #. translators: %s: a time of day, e.g. 5:02 pm
-#: includes/class-dfb-offsite.php:1730
+#: includes/class-dfb-offsite.php:1759
 #, php-format
 msgid "A destination did not answer. It will be tried again at %s — that happens by itself, so you can leave this page."
 msgstr ""
 
 #. translators: 1: backup id, 2: attempts
-#: includes/class-dfb-offsite.php:1813
+#: includes/class-dfb-offsite.php:1842
 #, php-format
 msgid "Off-site upload of %1$s failed %2$d times — giving up. Fix the destination, then use “Send a backup off-site now” on the Off-site screen."
 msgstr ""
 
 #. translators: 1: backup id, 2: time of day, 3: tries used, 4: tries allowed
-#: includes/class-dfb-offsite.php:1835
+#: includes/class-dfb-offsite.php:1864
 #, php-format
 msgid "Off-site upload of %1$s will be tried again at %2$s (try %3$d of %4$d used). What already arrived is not sent again."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:1970
+#: includes/class-dfb-offsite.php:1999
 msgid "Off-site upload skipped: the free DadsFam Backups plugin is not available."
 msgstr ""
 
 #. translators: id
-#: includes/class-dfb-offsite.php:1978
+#: includes/class-dfb-offsite.php:2007
 #, php-format
 msgid "Off-site upload skipped: backup %s not found."
 msgstr ""
 
 #. translators: 1: file 2: destination
-#: includes/class-dfb-offsite.php:2109
+#: includes/class-dfb-offsite.php:2138
 #, php-format
 msgid "%1$s is already at %2$s — nothing to upload."
 msgstr ""
 
 #. translators: 1: filename 2: size
-#: includes/class-dfb-offsite.php:2120
+#: includes/class-dfb-offsite.php:2149
 #, php-format
 msgid "Starting off-site upload of %1$s (%2$s)…"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2134
+#: includes/class-dfb-offsite.php:2163
 msgid "Off-site encryption is on but PHP libsodium is missing — uploading unencrypted."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2136
+#: includes/class-dfb-offsite.php:2165
 msgid "Off-site encryption is on but no passphrase is set — uploading unencrypted."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2166
+#: includes/class-dfb-offsite.php:2195
 msgid "Discarding a partial encrypted file from the slow fallback engine — re-encrypting fresh with OpenSSL AES-256-GCM."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2173
+#: includes/class-dfb-offsite.php:2202
 msgid "Encrypting with OpenSSL AES-256-GCM (native libsodium is not enabled on this server — OpenSSL is just as fast)."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2175
+#: includes/class-dfb-offsite.php:2204
 msgid "Warning: native libsodium AND OpenSSL AES-GCM are unavailable — encryption will use a very slow PHP fallback. Ask your host to enable the sodium or openssl PHP extension."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2214
+#: includes/class-dfb-offsite.php:2243
 msgid "encrypting…"
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2247
+#: includes/class-dfb-offsite.php:2276
 msgid "Encryption failed, uploading unencrypted: "
 msgstr ""
 
 #. translators: 1: encrypted size 2: source size
-#: includes/class-dfb-offsite.php:2282
+#: includes/class-dfb-offsite.php:2311
 #, php-format
 msgid "Encrypted file looked corrupt (%1$s from a %2$s backup) — discarding and re-encrypting."
 msgstr ""
 
 #. translators: 1: file 2: dest 3: done 4: total
-#: includes/class-dfb-offsite.php:2369
+#: includes/class-dfb-offsite.php:2398
 #, php-format
 msgid "Resuming off-site upload of %1$s to %2$s from %3$s of %4$s."
 msgstr ""
 
-#: includes/class-dfb-offsite.php:2409
+#: includes/class-dfb-offsite.php:2438
 msgid "upload could not make progress"
 msgstr ""
 
 #. translators: 1: file 2: dest
-#: includes/class-dfb-offsite.php:2419
+#: includes/class-dfb-offsite.php:2448
 #, php-format
 msgid "Off-site upload of %1$s to %2$s got no further in three goes in a row, so it was stopped for now."
 msgstr ""
 
 #. translators: 1: dest 2: error
-#: includes/class-dfb-offsite.php:2470
+#: includes/class-dfb-offsite.php:2499
 #, php-format
 msgid "Off-site upload to %1$s failed: %2$s"
 msgstr ""
 
 #. translators: 1: dest 2: file
-#: includes/class-dfb-offsite.php:2475
+#: includes/class-dfb-offsite.php:2504
 #, php-format
 msgid "Backup uploaded to %1$s (%2$s)."
 msgstr ""
 
 #. translators: dest
-#: includes/class-dfb-offsite.php:2483
+#: includes/class-dfb-offsite.php:2512
 #, php-format
 msgid "Remote retention on %s could not run."
 msgstr ""
 
 #. translators: id
-#: includes/class-dfb-offsite.php:2529
+#: includes/class-dfb-offsite.php:2558
 #, php-format
 msgid "Local copy of %s kept after upload because it is pinned."
 msgstr ""
 
 #. translators: id
-#: includes/class-dfb-offsite.php:2532
+#: includes/class-dfb-offsite.php:2561
 #, php-format
 msgid "Local copy of %s removed after successful off-site upload."
 msgstr ""
 
 #. translators: backup id
-#: includes/class-dfb-offsite.php:2668
+#: includes/class-dfb-offsite.php:2697
 #, php-format
 msgid "Backup %s is already at every off-site destination — removed from the upload queue."
 msgstr ""
@@ -6847,107 +6881,107 @@ msgstr ""
 msgid "off-site: %s"
 msgstr ""
 
-#: includes/class-dfb-support.php:209
+#: includes/class-dfb-support.php:207
 msgid "A backup that seems to stop part-way is usually just waiting its turn. Backups are made in resumable steps, and on some hosts each step needs a page view or a cron run to fire. If the site is very quiet, open any page on it and the job picks up where it left off."
 msgstr ""
 
-#: includes/class-dfb-support.php:210
+#: includes/class-dfb-support.php:208
 msgid "If your host has set DISABLE_WP_CRON, scheduled backups will not start on their own. Ask them for a real server cron hitting wp-cron.php, or run your backups manually."
 msgstr ""
 
-#: includes/class-dfb-support.php:211
+#: includes/class-dfb-support.php:209
 msgid "Backups cannot run at all without the PHP \"zip\" extension. If the Home screen warns about ZipArchive, that is a one-line change for your host."
 msgstr ""
 
-#: includes/class-dfb-support.php:212
+#: includes/class-dfb-support.php:210
 msgid "Off-site uploads that stop arriving are nearly always a revoked or expired connection. Reconnect the account on the Off-site screen — your existing backups up there are untouched."
 msgstr ""
 
-#: includes/class-dfb-support.php:213
+#: includes/class-dfb-support.php:211
 msgid "Encrypted off-site backups can only be unlocked with the passphrase they were made with. It is never sent anywhere, so if it is lost the backup cannot be opened by anyone, including us. Keep a copy somewhere safe."
 msgstr ""
 
-#: includes/class-dfb-support.php:214
+#: includes/class-dfb-support.php:212
 msgid "Whatever the problem, Help & tools → Activity almost always names it. Paste the relevant lines into your message and it will be sorted far quicker."
 msgstr ""
 
-#: includes/class-dfb-support.php:218
+#: includes/class-dfb-support.php:216
 msgid "Before you write in"
 msgstr ""
 
-#: includes/class-dfb-support.php:244
+#: includes/class-dfb-support.php:242
 msgid "Makes sure the mail your site sends actually arrives, with logging and a real delivery test."
 msgstr ""
 
-#: includes/class-dfb-support.php:251
+#: includes/class-dfb-support.php:249
 msgid "Proper invoices, quotes and credit notes for WooCommerce, in your own branding."
 msgstr ""
 
-#: includes/class-dfb-support.php:258
+#: includes/class-dfb-support.php:256
 msgid "Page caching that makes your site quick without breaking your checkout."
 msgstr ""
 
-#: includes/class-dfb-support.php:265
+#: includes/class-dfb-support.php:263
 msgid "Stops form, comment and login spam without making your visitors solve puzzles."
 msgstr ""
 
-#: includes/class-dfb-support.php:272
+#: includes/class-dfb-support.php:270
 msgid "Scoring, schema and plain-English fixes for every page, including AI-citability checks."
 msgstr ""
 
-#: includes/class-dfb-support.php:279
+#: includes/class-dfb-support.php:277
 msgid "Locks down the most attacked page on your site without locking you out of it."
 msgstr ""
 
-#: includes/class-dfb-support.php:288
+#: includes/class-dfb-support.php:286
 msgid "Backups, explained"
 msgstr ""
 
-#: includes/class-dfb-support.php:293
+#: includes/class-dfb-support.php:291
 msgid "Backups, South Africa"
 msgstr ""
 
-#: includes/class-dfb-support.php:298
+#: includes/class-dfb-support.php:296
 msgid "Invoicing, explained"
 msgstr ""
 
-#: includes/class-dfb-support.php:303
+#: includes/class-dfb-support.php:301
 msgid "Invoicing, South Africa"
 msgstr ""
 
-#: includes/class-dfb-support.php:308
+#: includes/class-dfb-support.php:306
 msgid "Email that arrives"
 msgstr ""
 
-#: includes/class-dfb-support.php:315
+#: includes/class-dfb-support.php:313
 msgid "More from DadsFam"
 msgstr ""
 
-#: includes/class-dfb-support.php:317
+#: includes/class-dfb-support.php:315
 msgid "Everything here is built by the same two hands as this plugin. The free versions stay free."
 msgstr ""
 
-#: includes/class-dfb-support.php:328
+#: includes/class-dfb-support.php:326
 msgid "Available on WordPress.org"
 msgstr ""
 
-#: includes/class-dfb-support.php:337
+#: includes/class-dfb-support.php:335
 msgid "Guides and plain-English explainers"
 msgstr ""
 
-#: includes/class-dfb-support.php:350
+#: includes/class-dfb-support.php:348
 msgid "Need hosting or a domain?"
 msgstr ""
 
-#: includes/class-dfb-support.php:352
+#: includes/class-dfb-support.php:350
 msgid "SA Domainz does domain registration and WordPress hosting, run by the same family. Every site on it comes with these plugins already set up."
 msgstr ""
 
-#: includes/class-dfb-support.php:355
+#: includes/class-dfb-support.php:353
 msgid "Visit SA Domainz"
 msgstr ""
 
-#: includes/class-dfb-support.php:359
+#: includes/class-dfb-support.php:357
 msgid "DadsFam is a small family operation in Cape Town. The free plugins stay free; Pro is what keeps the lights on. Thank you for using them."
 msgstr ""
 

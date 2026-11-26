@@ -178,6 +178,35 @@ class DadsFam_Backups_Offsite {
 	}
 
 	/**
+	 * What to call a destination in plain words.
+	 *
+	 * "Amazon S3" is only true of Amazon. The same destination also talks to any
+	 * storage that speaks S3 (Wasabi, Backblaze, MinIO, a host's own), and
+	 * there the honest name is "S3 storage".
+	 *
+	 * @since 2.1.1
+	 *
+	 * @param string $key   Destination key.
+	 * @param string $label The name its driver gives it.
+	 * @return string
+	 */
+	public static function place_label( $key, $label = '' ) {
+		$key = (string) $key;
+		if ( 's3' === $key ) {
+			$settings = dadsfam_backups_offsite_settings();
+			$endpoint = isset( $settings['destinations']['s3']['endpoint'] ) ? strtolower( trim( (string) $settings['destinations']['s3']['endpoint'] ) ) : '';
+			if ( '' !== $endpoint ) {
+				$host = (string) preg_replace( '#^[a-z][a-z0-9+.\-]*://#', '', $endpoint );
+				$host = (string) preg_replace( '#[/:?\#].*$#', '', $host );
+				if ( 'amazonaws.com' !== $host && '.amazonaws.com' !== substr( $host, -14 ) && '.amazonaws.com.cn' !== substr( $host, -17 ) ) {
+					return __( 'S3 storage', 'dadsfam-backups' );
+				}
+			}
+		}
+		return '' !== (string) $label ? (string) $label : $key;
+	}
+
+	/**
 	 * Every off-site destination this site can use.
 	 *
 	 * Google Drive and OneDrive ship with the free plugin. Add-ons register
@@ -1035,7 +1064,7 @@ class DadsFam_Backups_Offsite {
 			}
 			switch ( $key ) {
 				case 's3':
-					$labels[] = __( 'Amazon S3', 'dadsfam-backups' );
+					$labels[] = self::place_label( 's3', __( 'Amazon S3', 'dadsfam-backups' ) );
 					break;
 				case 'ftp':
 					$labels[] = __( 'FTP', 'dadsfam-backups' );
